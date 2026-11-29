@@ -6,10 +6,10 @@ pluginManagement {
     }
 }
 
-rootProject.name = 'DNDTurn-neoforge-26.1'
+rootProject.name = 'Tactiweave-neoforge-26.1'
 
 include 'common'
 project(':common').projectDir = file('../../common')
 
 
-include 'character-content', 'mob-content'
+include 'TWClassical'

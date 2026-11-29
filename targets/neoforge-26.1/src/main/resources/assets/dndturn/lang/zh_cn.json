@@ -21,7 +21,7 @@
   "dndturn.inspection.type": "类型",
   "dndturn.inspection.dodging": "回避中",
   "dndturn.inspection.disengaged": "已撤离",
-  "key.category.dndturn.tactical": "DNDTurn 玩法原型",
+  "key.category.tactiweave.tactical": "Tactiweave 玩法原型",
   "key.dndturn.start": "进入 / 退出回合制战斗",
   "key.dndturn.exit": "退出回合制战斗",
   "key.dndturn.move": "切换战术移动",

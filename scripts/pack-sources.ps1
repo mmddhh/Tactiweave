@@ -46,7 +46,7 @@ if (-not (Test-Path -LiteralPath $RepositoryRoot -PathType Container)) {
 }
 
 if ([string]::IsNullOrWhiteSpace($OutputPath)) {
-    $OutputPath = Join-Path $RepositoryRoot 'build\DNDTurn-sources.zip'
+    $OutputPath = Join-Path $RepositoryRoot 'build\Tactiweave-sources.zip'
 }
 if ([string]::IsNullOrWhiteSpace($CommonRoot)) {
     $CommonRoot = Join-Path $RepositoryRoot 'common'

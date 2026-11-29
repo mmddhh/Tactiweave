@@ -4,7 +4,7 @@ def mainClasses = tasks.named('compileJava', JavaCompile).flatMap { it.destinati
 def compiler = tasks.named('compileJava', JavaCompile).flatMap { it.javaCompiler }
 def commonClasses = isCommon ? mainClasses : project(':common').layout.buildDirectory.dir('classes/java/main')
 def mixinTarget = project.projectDir.name == 'neoforge-26.1'
-def mixinConfig = layout.projectDirectory.file('src/main/resources/dndturn.mixins.json')
+def mixinConfig = layout.projectDirectory.file('src/main/resources/tactiweave.mixins.json')
 
 def compiledBoundaries = tasks.register('verifyCompiledBoundaries') {
     dependsOn tasks.named('classes')
@@ -16,7 +16,7 @@ def compiledBoundaries = tasks.register('verifyCompiledBoundaries') {
         def sharedPackages = fileTree(commonClasses).matching { include '**/*.class' }.files.collect {
             commonClasses.get().asFile.toPath().relativize(it.parentFile.toPath()).join('.')
         }.toSet()
-        def base = 'cc.sighs.dndturn.'
+        def base = 'cc.sighs.tactiweave.'
         def platform = base + 'platform.'
         fileTree(classes).matching { include '**/*.class' }.each { entry ->
             def pkg = classes.toPath().relativize(entry.parentFile.toPath()).join('.')
@@ -41,7 +41,7 @@ def compiledBoundaries = tasks.register('verifyCompiledBoundaries') {
                 ['net.minecraft.', 'net.neoforged.', 'net.minecraftforge.', 'net.fabricmc.',
                  'org.spongepowered.asm.mixin.', 'com.mojang.serialization.', platform].any { to.startsWith(it) } ||
                 from.startsWith(base + 'domain.') && to.startsWith(base + 'application.'))
-            forbidden |= to.startsWith(base + 'content.')
+            forbidden |= to.startsWith('cc.sighs.twclassical.')
             def server = platform + 'server.'
             if (to.startsWith('net.minecraft.client.') || to.startsWith(platform + 'client.')) clientReferences.add(from)
             def shared = ['network', 'projection', 'observation', 'spatial'].any { from.startsWith(platform + it + '.') }

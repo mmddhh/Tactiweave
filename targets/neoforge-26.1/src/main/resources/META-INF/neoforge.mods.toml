@@ -3,7 +3,7 @@ loaderVersion = "[4,)"
 license = "${mod_license}"
 
 [[mixins]]
-config = "dndturn.mixins.json"
+config = "tactiweave.mixins.json"
 
 [[mods]]
 modId = "${mod_id}"

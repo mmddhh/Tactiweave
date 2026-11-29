@@ -1,18 +1,24 @@
-# DNDTurn repository instructions
+# Tactiweave 开发约束
 
-Read the [development contract](docs/DEVELOPMENT.md) before changing a boundary. The [roadmap](docs/ROADMAP.md) records outstanding work and verification limits. The [content and CombatNexus design](docs/DNDTURN_REFACTOR.md) explains the intended integration. The README is for players.
+本文件维护仓库的长期开发约束。README 只保留面向玩家的项目简介。任务进度、验证结果和待决问题在对应的变更说明中记录。
 
-## Decide who owns the change
+## 模块与发布
 
-- Put new game content in a content mod. Ship supported first-party content as loader-discovered nested jars. A new class, race, equipment mapping, species action, spell or concrete effect belongs to its provider.
-- Keep common on Java 17 with pure domain and application code. Domain dependencies point inward. Target-specific loader, Minecraft, network, rendering and Mixin code belongs in the target. Keep packages distinct across modules.
-- Extend the existing owner of each fact or process. Trace creation, advancement, cancellation, merge, unload, restoration and disposal together. A query, cache, UI, adapter or content provider cannot grant itself authority to change the world.
-- Implement a playable or externally observable slice. Keep existing gameplay semantics during extraction. Record ambiguous product decisions in the roadmap and continue independent work.
+- common 使用 Java 17，承载平台无关的领域模型和应用逻辑。应用层依赖领域层。各 Minecraft 目标分别维护加载器、网络、渲染和 Mixin 集成，使用独立包名和发布产物。专服入口只能加载服务端可用的类。
+- Tactiweave 核心应能独立编译和启动。职业、种族、装备映射、法术、具体效果、生物行为及其表现由内容包提供。每个内容包声明自己的模组身份、资源和依赖。第一方内容以加载器可发现的 Jar-in-Jar 交付，与外部内容包使用相同的注册和校验入口。
+- 核心提供多项费用的原子校验、占用、确认、中断结算和受控恢复，并管理可增减的行动额度与动作内的分次执行。TWClassical 等内容包定义资源类型与上限、每回合授予的额度、额外攻击的等级与次数，以及休息的触发条件和恢复量。
+- 调整模块边界时保留既有玩法、公开内容 ID 和存档绑定。资源由一个模块负责，避免通过类路径顺序选择实现。
 
-## Change and verify
+## 状态与执行
 
-Inspect the actual branch, working tree, affected entry points and target sources first. Preserve unrelated edits. Check the target branch and merge base before merging. Commit, publish and push only on request.
+- 遭遇管理成员、先攻、回合和行动额度；角色状态管理角色选择、能力准备、资源和效果实例；过程所有者管理阶段、时钟、检查点和释放。Minecraft 管理实时实体、物品栏和世界状态。通过 CombatNexus 的公开接口执行数值结算，已计入原版有效属性的修正只计算一次。
+- 玩家和 AI 共用能力发现、校验、授权和执行路径。查询、预览和 UI 读取有界快照。服务端从连接确定身份，并在提交、接近目标后和产生世界效果前复核行为主体、能力来源、目标和版本。限制请求大小以及查询和寻路的累计开销。
+- 同一操作 ID 和载荷重试时返回已记录结果，拒绝冲突载荷。费用在动作被接受时结算一次。中断时保留已生效的部分，释放尚未确认的占用。结果未知时保留证据，禁止自动重放或退款。
+- 在遭遇开始或成员加入时绑定规则与内容版本。完整校验目录后再发布新版本。合并、卸载和恢复时保留成员绑定、剩余额度、未结算占用及延迟工作的顺序和剩余时间。持久化值检查点，待实体与区域可用后恢复。遇到无法读取的存档或配置时保留原数据并报告错误。
+- 分开管理遭遇成员和模拟范围。环境参与者在实体回合后推进受管工作，普通物理与同步世界响应继续运行。客户端只展示已确认的结果；切换世界、断线或取消选择后，丢弃过期回包。
 
-Choose the lowest layer that can observe the invariant. Prefer an existing test. A new assertion should identify the failure it detects. Verify publication boundaries against the distributable jar and runtime boundaries against the matching loader. Keep fixtures and debugging tools out of releases. Record the command, result and remaining gap when evidence changes.
+## 变更与验证
 
-Keep lasting engineering rules in the contract and open work in the roadmap. Keep temporary investigation notes, stage-specific checklists and dated acceptance pages out of the repository.
+- 修改前检查分支、工作区、正常调用入口和目标实现。沿现有所有者追踪创建、执行、中断、合并、恢复和清理。保留无关改动，合并前核对目标分支与共同祖先。仅在明确要求时提交、发布或推送。
+- 交付可玩或可观察的改动，在能观察对应行为的最低层验证。纯规则使用 common 测试，编解码使用目标测试，世界交互使用匹配加载器的 GameTest。真实输入、相机与多人表现使用客户端验证；跨进程恢复使用同一存档重启专服验证。
+- 从实际发布 JAR 检查加载器元数据、嵌套内容包和测试夹具隔离，并分别验证带内容包和仅核心的启动路径。共享 common 构建输出的目标应串行构建。交付时说明验证命令、结果和未覆盖范围。

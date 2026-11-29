@@ -1,0 +1,1781 @@
+{
+  "classes": [
+    {"id": "dndturn:barbarian", "version": 1, "name": "Barbarian", "hit_die": 12, "saves": ["str", "con"], "asi_levels": [4, 8, 12, 16, 19], "subclass_level": 3, "subclasses": ["dndturn:berserker", "dndturn:totem_warrior"], "equipment": {"0": [{"item": "dndturn:iron_greataxe", "count": 1}, {"item": "dndturn:iron_handaxe", "count": 1}, {"item": "dndturn:iron_handaxe", "count": 1}], "1": [{"item": "dndturn:iron_longsword", "count": 1}]}},
+    {"id": "dndturn:bard", "version": 1, "name": "Bard", "hit_die": 8, "saves": ["dex", "cha"], "asi_levels": [4, 8, 12, 16, 19], "subclass_level": 3, "subclasses": ["dndturn:lore", "dndturn:valor"], "equipment": {"0": [{"item": "dndturn:iron_leather_helmet", "count": 1}, {"item": "dndturn:iron_leather_chestplate", "count": 1}, {"item": "dndturn:iron_leather_leggings", "count": 1}, {"item": "dndturn:iron_leather_boots", "count": 1}, {"item": "dndturn:iron_rapier", "count": 1}, {"item": "dndturn:iron_dagger", "count": 1}], "1": [{"item": "dndturn:iron_leather_helmet", "count": 1}, {"item": "dndturn:iron_leather_chestplate", "count": 1}, {"item": "dndturn:iron_leather_leggings", "count": 1}, {"item": "dndturn:iron_leather_boots", "count": 1}, {"item": "dndturn:iron_longsword", "count": 1}, {"item": "dndturn:iron_dagger", "count": 1}]}},
+    {"id": "dndturn:cleric", "version": 1, "name": "Cleric", "hit_die": 8, "saves": ["wis", "cha"], "asi_levels": [4, 8, 12, 16, 19], "subclass_level": 1, "subclasses": ["dndturn:knowledge", "dndturn:life", "dndturn:light", "dndturn:nature", "dndturn:tempest", "dndturn:trickery", "dndturn:war"], "equipment": {"0": [{"item": "dndturn:iron_scale_mail_helmet", "count": 1}, {"item": "dndturn:iron_scale_mail_chestplate", "count": 1}, {"item": "dndturn:iron_scale_mail_leggings", "count": 1}, {"item": "dndturn:iron_scale_mail_boots", "count": 1}, {"item": "dndturn:iron_mace", "count": 1}, {"item": "minecraft:shield", "count": 1}], "1": [{"item": "dndturn:iron_scale_mail_helmet", "count": 1}, {"item": "dndturn:iron_scale_mail_chestplate", "count": 1}, {"item": "dndturn:iron_scale_mail_leggings", "count": 1}, {"item": "dndturn:iron_scale_mail_boots", "count": 1}, {"item": "dndturn:iron_warhammer", "count": 1}, {"item": "minecraft:shield", "count": 1}]}},
+    {"id": "dndturn:druid", "version": 1, "name": "Druid", "hit_die": 8, "saves": ["int", "wis"], "asi_levels": [4, 8, 12, 16, 19], "subclass_level": 2, "subclasses": ["dndturn:land", "dndturn:moon"], "equipment": {"0": [{"item": "dndturn:iron_leather_helmet", "count": 1}, {"item": "dndturn:iron_leather_chestplate", "count": 1}, {"item": "dndturn:iron_leather_leggings", "count": 1}, {"item": "dndturn:iron_leather_boots", "count": 1}, {"item": "dndturn:iron_quarterstaff", "count": 1}], "1": [{"item": "dndturn:iron_leather_helmet", "count": 1}, {"item": "dndturn:iron_leather_chestplate", "count": 1}, {"item": "dndturn:iron_leather_leggings", "count": 1}, {"item": "dndturn:iron_leather_boots", "count": 1}, {"item": "dndturn:iron_scimitar", "count": 1}, {"item": "minecraft:shield", "count": 1}]}},
+    {"id": "dndturn:fighter", "version": 1, "name": "Fighter", "hit_die": 10, "saves": ["str", "con"], "asi_levels": [4, 6, 8, 12, 14, 16, 19], "subclass_level": 3, "subclasses": ["dndturn:champion", "dndturn:battle_master", "dndturn:eldritch_knight"], "equipment": {"0": [{"item": "dndturn:iron_chain_mail_helmet", "count": 1}, {"item": "dndturn:iron_chain_mail_chestplate", "count": 1}, {"item": "dndturn:iron_chain_mail_leggings", "count": 1}, {"item": "dndturn:iron_chain_mail_boots", "count": 1}, {"item": "minecraft:shield", "count": 1}, {"item": "dndturn:iron_longsword", "count": 1}], "1": [{"item": "dndturn:iron_chain_mail_helmet", "count": 1}, {"item": "dndturn:iron_chain_mail_chestplate", "count": 1}, {"item": "dndturn:iron_chain_mail_leggings", "count": 1}, {"item": "dndturn:iron_chain_mail_boots", "count": 1}, {"item": "dndturn:iron_greatsword", "count": 1}]}},
+    {"id": "dndturn:monk", "version": 1, "name": "Monk", "hit_die": 8, "saves": ["str", "dex"], "asi_levels": [4, 8, 12, 16, 19], "subclass_level": 3, "subclasses": ["dndturn:open_hand", "dndturn:shadow", "dndturn:four_elements"], "equipment": {"0": [{"item": "dndturn:iron_shortsword", "count": 1}, {"item": "dndturn:iron_dagger", "count": 1}], "1": [{"item": "dndturn:iron_quarterstaff", "count": 1}]}},
+    {"id": "dndturn:paladin", "version": 1, "name": "Paladin", "hit_die": 10, "saves": ["wis", "cha"], "asi_levels": [4, 8, 12, 16, 19], "subclass_level": 3, "subclasses": ["dndturn:devotion", "dndturn:ancients", "dndturn:vengeance"], "equipment": {"0": [{"item": "dndturn:iron_chain_mail_helmet", "count": 1}, {"item": "dndturn:iron_chain_mail_chestplate", "count": 1}, {"item": "dndturn:iron_chain_mail_leggings", "count": 1}, {"item": "dndturn:iron_chain_mail_boots", "count": 1}, {"item": "minecraft:shield", "count": 1}, {"item": "dndturn:iron_longsword", "count": 1}], "1": [{"item": "dndturn:iron_plate_helmet", "count": 1}, {"item": "dndturn:iron_plate_chestplate", "count": 1}, {"item": "dndturn:iron_plate_leggings", "count": 1}, {"item": "dndturn:iron_plate_boots", "count": 1}, {"item": "dndturn:iron_greatsword", "count": 1}]}},
+    {"id": "dndturn:ranger", "version": 1, "name": "Ranger", "hit_die": 10, "saves": ["str", "dex"], "asi_levels": [4, 8, 12, 16, 19], "subclass_level": 3, "subclasses": ["dndturn:hunter", "dndturn:beast_master"], "equipment": {"0": [{"item": "dndturn:iron_leather_helmet", "count": 1}, {"item": "dndturn:iron_leather_chestplate", "count": 1}, {"item": "dndturn:iron_leather_leggings", "count": 1}, {"item": "dndturn:iron_leather_boots", "count": 1}, {"item": "dndturn:iron_shortsword", "count": 1}, {"item": "dndturn:iron_longbow", "count": 1}, {"item": "dndturn:iron_arrow", "count": 20}], "1": [{"item": "dndturn:iron_leather_helmet", "count": 1}, {"item": "dndturn:iron_leather_chestplate", "count": 1}, {"item": "dndturn:iron_leather_leggings", "count": 1}, {"item": "dndturn:iron_leather_boots", "count": 1}, {"item": "dndturn:iron_shortsword", "count": 1}, {"item": "dndturn:iron_shortsword", "count": 1}]}},
+    {"id": "dndturn:rogue", "version": 1, "name": "Rogue", "hit_die": 8, "saves": ["dex", "int"], "asi_levels": [4, 8, 10, 12, 16, 19], "subclass_level": 3, "subclasses": ["dndturn:thief", "dndturn:assassin", "dndturn:arcane_trickster"], "equipment": {"0": [{"item": "dndturn:iron_leather_helmet", "count": 1}, {"item": "dndturn:iron_leather_chestplate", "count": 1}, {"item": "dndturn:iron_leather_leggings", "count": 1}, {"item": "dndturn:iron_leather_boots", "count": 1}, {"item": "dndturn:iron_rapier", "count": 1}, {"item": "dndturn:iron_shortbow", "count": 1}, {"item": "dndturn:iron_arrow", "count": 20}], "1": [{"item": "dndturn:iron_leather_helmet", "count": 1}, {"item": "dndturn:iron_leather_chestplate", "count": 1}, {"item": "dndturn:iron_leather_leggings", "count": 1}, {"item": "dndturn:iron_leather_boots", "count": 1}, {"item": "dndturn:iron_shortsword", "count": 1}, {"item": "dndturn:iron_shortsword", "count": 1}]}},
+    {"id": "dndturn:sorcerer", "version": 1, "name": "Sorcerer", "hit_die": 6, "saves": ["con", "cha"], "asi_levels": [4, 8, 12, 16, 19], "subclass_level": 1, "subclasses": ["dndturn:draconic_bloodline", "dndturn:wild_magic"], "equipment": {"0": [{"item": "dndturn:iron_light_crossbow", "count": 1}, {"item": "dndturn:iron_dagger", "count": 1}, {"item": "dndturn:iron_bolt", "count": 20}], "1": [{"item": "dndturn:iron_quarterstaff", "count": 1}, {"item": "dndturn:iron_dagger", "count": 1}]}},
+    {"id": "dndturn:warlock", "version": 1, "name": "Warlock", "hit_die": 8, "saves": ["wis", "cha"], "asi_levels": [4, 8, 12, 16, 19], "subclass_level": 1, "subclasses": ["dndturn:archfey", "dndturn:fiend", "dndturn:great_old_one"], "equipment": {"0": [{"item": "dndturn:iron_light_crossbow", "count": 1}, {"item": "dndturn:iron_dagger", "count": 1}, {"item": "dndturn:iron_bolt", "count": 20}], "1": [{"item": "dndturn:iron_quarterstaff", "count": 1}, {"item": "dndturn:iron_dagger", "count": 1}]}},
+    {"id": "dndturn:wizard", "version": 1, "name": "Wizard", "hit_die": 6, "saves": ["int", "wis"], "asi_levels": [4, 8, 12, 16, 19], "subclass_level": 2, "subclasses": ["dndturn:abjuration", "dndturn:conjuration", "dndturn:divination", "dndturn:enchantment", "dndturn:evocation", "dndturn:illusion", "dndturn:necromancy", "dndturn:transmutation"], "equipment": {"0": [{"item": "dndturn:iron_quarterstaff", "count": 1}, {"item": "dndturn:iron_dagger", "count": 1}], "1": [{"item": "dndturn:iron_light_crossbow", "count": 1}, {"item": "dndturn:iron_dagger", "count": 1}, {"item": "dndturn:iron_bolt", "count": 20}]}}
+  ],
+  "races": [
+    {"id": "dndturn:dwarf", "version": 1, "name": "Dwarf", "speed": 25, "size": "medium", "ability_boosts": {"con": 2}, "subraces": {"dndturn:hill_dwarf": [2, 1], "dndturn:mountain_dwarf": [2, 2]}},
+    {"id": "dndturn:elf", "version": 1, "name": "Elf", "speed": 30, "size": "medium", "ability_boosts": {"dex": 2}, "subraces": {"dndturn:high_elf": [2, 1], "dndturn:wood_elf": [2, 1], "dndturn:dark_elf": [2, 1]}},
+    {"id": "dndturn:halfling", "version": 1, "name": "Halfling", "speed": 25, "size": "small", "ability_boosts": {"dex": 2}, "subraces": {"dndturn:lightfoot": [2, 1], "dndturn:stout": [2, 1]}},
+    {"id": "dndturn:human", "version": 1, "name": "Human", "speed": 30, "size": "medium", "ability_boosts": {"str": 1, "dex": 1, "con": 1, "int": 1, "wis": 1, "cha": 1}, "subraces": {"dndturn:standard_human": [1, 1, 1, 1, 1, 1], "dndturn:variant_human": [1, 1]}},
+    {"id": "dndturn:dragonborn", "version": 1, "name": "Dragonborn", "speed": 30, "size": "medium", "ability_boosts": {"str": 2, "cha": 1}, "subraces": {"dndturn:dragonborn": [2, 1], "dndturn:black": [2, 1], "dndturn:blue": [2, 1], "dndturn:brass": [2, 1], "dndturn:bronze": [2, 1], "dndturn:copper": [2, 1], "dndturn:gold": [2, 1], "dndturn:green": [2, 1], "dndturn:red": [2, 1], "dndturn:silver": [2, 1], "dndturn:white": [2, 1]}},
+    {"id": "dndturn:gnome", "version": 1, "name": "Gnome", "speed": 25, "size": "small", "ability_boosts": {"int": 2}, "subraces": {"dndturn:forest_gnome": [2, 1], "dndturn:rock_gnome": [2, 1]}},
+    {"id": "dndturn:half_elf", "version": 1, "name": "Half-Elf", "speed": 30, "size": "medium", "ability_boosts": {"cha": 2}, "subraces": {"dndturn:half_elf": [2, 1, 1]}},
+    {"id": "dndturn:half_orc", "version": 1, "name": "Half-Orc", "speed": 30, "size": "medium", "ability_boosts": {"str": 2, "con": 1}, "subraces": {"dndturn:half_orc": [2, 1]}},
+    {"id": "dndturn:tiefling", "version": 1, "name": "Tiefling", "speed": 30, "size": "medium", "ability_boosts": {"cha": 2, "int": 1}, "subraces": {"dndturn:tiefling": [2, 1]}}
+  ],
+  "mobs": [
+    {
+      "id": "dndturn:ghast",
+      "version": 1,
+      "abilities": {
+        "str": 17,
+        "dex": 17,
+        "con": 10,
+        "int": 10,
+        "wis": 12,
+        "cha": 8
+      },
+      "saves": {},
+      "speeds": {
+        "flying": 60
+      },
+      "resistances": [],
+      "immunities": [
+        "fire"
+      ],
+      "vulnerabilities": [],
+      "condition_immunities": [],
+      "traits": [],
+      "actions": [
+        {
+          "id": "fireball",
+          "kind": "SAVE_AREA",
+          "range_ticks": 60,
+          "damage": [
+            {
+              "dice": 1,
+              "sides": 6,
+              "flat": 0,
+              "type": "fire"
+            },
+            {
+              "dice": 0,
+              "sides": 0,
+              "flat": 10,
+              "type": "force"
+            }
+          ],
+          "save_ability": "dex",
+          "save_dc": 15,
+          "half_on_save": true,
+          "radius_ticks": 6
+        }
+      ],
+      "multiattack": 1,
+      "recharge_min": 0,
+      "legendary_resistance": 0
+    },
+    {
+      "id": "minecraft:creeper",
+      "version": 1,
+      "abilities": {
+        "str": 8,
+        "dex": 8,
+        "con": 8,
+        "int": 3,
+        "wis": 4,
+        "cha": 4
+      },
+      "saves": {},
+      "speeds": {
+        "ground": 25
+      },
+      "resistances": [],
+      "immunities": [],
+      "vulnerabilities": [],
+      "condition_immunities": [],
+      "traits": [
+        "易爆：受火焰伤害后第二个回合开始爆炸"
+      ],
+      "actions": [],
+      "multiattack": 1,
+      "recharge_min": 0,
+      "legendary_resistance": 0
+    },
+    {
+      "id": "minecraft:drowned",
+      "version": 1,
+      "abilities": {
+        "str": 13,
+        "dex": 6,
+        "con": 16,
+        "int": 3,
+        "wis": 6,
+        "cha": 5
+      },
+      "saves": {},
+      "speeds": {
+        "ground": 20,
+        "swimming": 20
+      },
+      "resistances": [],
+      "immunities": [
+        "poison"
+      ],
+      "vulnerabilities": [],
+      "condition_immunities": [
+        "poisoned"
+      ],
+      "traits": [
+        "水陆两栖",
+        "不死坚韧",
+        "感染"
+      ],
+      "actions": [
+        {
+          "id": "bash",
+          "kind": "ATTACK",
+          "attack_bonus": 3,
+          "reach_ticks": 5,
+          "range_ticks": 0,
+          "damage": [
+            {
+              "dice": 1,
+              "sides": 6,
+              "flat": 1,
+              "type": "bludgeoning"
+            }
+          ]
+        }
+      ],
+      "multiattack": 1,
+      "recharge_min": 0,
+      "legendary_resistance": 0
+    },
+    {
+      "id": "minecraft:husk",
+      "version": 1,
+      "abilities": {
+        "str": 13,
+        "dex": 6,
+        "con": 16,
+        "int": 3,
+        "wis": 6,
+        "cha": 5
+      },
+      "saves": {},
+      "speeds": {
+        "ground": 20
+      },
+      "resistances": [],
+      "immunities": [
+        "poison"
+      ],
+      "vulnerabilities": [],
+      "condition_immunities": [
+        "poisoned"
+      ],
+      "traits": [
+        "不死坚韧",
+        "感染"
+      ],
+      "actions": [
+        {
+          "id": "melee",
+          "kind": "ATTACK",
+          "attack_bonus": 3,
+          "reach_ticks": 3,
+          "damage": [
+            {
+              "dice": 1,
+              "sides": 6,
+              "flat": 1,
+              "type": "bludgeoning"
+            }
+          ],
+          "range_ticks": 0
+        }
+      ],
+      "multiattack": 1,
+      "recharge_min": 0,
+      "legendary_resistance": 0
+    },
+    {
+      "id": "minecraft:phantom",
+      "version": 1,
+      "abilities": {
+        "str": 15,
+        "dex": 16,
+        "con": 11,
+        "int": 2,
+        "wis": 12,
+        "cha": 6
+      },
+      "saves": {},
+      "speeds": {
+        "flying": 60
+      },
+      "resistances": [],
+      "immunities": [],
+      "vulnerabilities": [],
+      "condition_immunities": [],
+      "traits": [
+        "飞出触及范围不引发借机攻击"
+      ],
+      "actions": [
+        {
+          "id": "bite",
+          "kind": "ATTACK",
+          "attack_bonus": 4,
+          "reach_ticks": 5,
+          "range_ticks": 0,
+          "damage": [
+            {
+              "dice": 1,
+              "sides": 4,
+              "flat": 2,
+              "type": "piercing"
+            }
+          ]
+        }
+      ],
+      "multiattack": 1,
+      "recharge_min": 0,
+      "legendary_resistance": 0
+    },
+    {
+      "id": "minecraft:silverfish",
+      "version": 1,
+      "abilities": {
+        "str": 7,
+        "dex": 15,
+        "con": 11,
+        "int": 2,
+        "wis": 10,
+        "cha": 4
+      },
+      "saves": {},
+      "speeds": {
+        "ground": 30
+      },
+      "resistances": [],
+      "immunities": [],
+      "vulnerabilities": [],
+      "condition_immunities": [],
+      "traits": [
+        "至少一个未失能蠹虫在目标5尺内时攻击有优势"
+      ],
+      "actions": [
+        {
+          "id": "bite",
+          "kind": "ATTACK",
+          "attack_bonus": 4,
+          "reach_ticks": 5,
+          "range_ticks": 0,
+          "damage": [
+            {
+              "dice": 1,
+              "sides": 4,
+              "flat": 2,
+              "type": "piercing"
+            }
+          ]
+        }
+      ],
+      "multiattack": 1,
+      "recharge_min": 0,
+      "legendary_resistance": 0
+    },
+    {
+      "id": "minecraft:enderman",
+      "version": 1,
+      "abilities": {
+        "str": 15,
+        "dex": 16,
+        "con": 16,
+        "int": 12,
+        "wis": 14,
+        "cha": 10
+      },
+      "saves": {
+        "dex": 5
+      },
+      "speeds": {
+        "ground": 30
+      },
+      "resistances": [],
+      "immunities": [],
+      "vulnerabilities": [],
+      "condition_immunities": [],
+      "traits": [
+        "惧水",
+        "维度行者"
+      ],
+      "actions": [
+        {
+          "id": "slam",
+          "kind": "ATTACK",
+          "attack_bonus": 4,
+          "reach_ticks": 5,
+          "range_ticks": 0,
+          "damage": [
+            {
+              "dice": 1,
+              "sides": 8,
+              "flat": 2,
+              "type": "bludgeoning"
+            },
+            {
+              "dice": 1,
+              "sides": 4,
+              "flat": 0,
+              "type": "slashing"
+            }
+          ]
+        }
+      ],
+      "multiattack": 1,
+      "recharge_min": 0,
+      "legendary_resistance": 0
+    },
+    {
+      "id": "minecraft:slime",
+      "version": 1,
+      "abilities": {
+        "str": 15,
+        "dex": 6,
+        "con": 14,
+        "int": 2,
+        "wis": 6,
+        "cha": 1
+      },
+      "saves": {},
+      "speeds": {
+        "ground": 0
+      },
+      "resistances": [
+        "acid"
+      ],
+      "immunities": [
+        "lightning",
+        "slashing",
+        "bludgeoning",
+        "piercing"
+      ],
+      "vulnerabilities": [],
+      "condition_immunities": [
+        "blinded",
+        "charmed",
+        "deafened",
+        "exhaustion",
+        "frightened",
+        "prone"
+      ],
+      "traits": [
+        "分裂"
+      ],
+      "actions": [
+        {
+          "id": "slam",
+          "kind": "ATTACK",
+          "attack_bonus": 4,
+          "reach_ticks": 5,
+          "range_ticks": 0,
+          "damage": [
+            {
+              "dice": 2,
+              "sides": 6,
+              "flat": 2,
+              "type": "bludgeoning"
+            },
+            {
+              "dice": 1,
+              "sides": 6,
+              "flat": 0,
+              "type": "acid"
+            }
+          ]
+        }
+      ],
+      "multiattack": 1,
+      "recharge_min": 0,
+      "legendary_resistance": 0
+    },
+    {
+      "id": "minecraft:spider",
+      "version": 1,
+      "abilities": {
+        "str": 12,
+        "dex": 16,
+        "con": 13,
+        "int": 3,
+        "wis": 12,
+        "cha": 4
+      },
+      "saves": {},
+      "speeds": {
+        "ground": 40,
+        "climbing": 40
+      },
+      "resistances": [],
+      "immunities": [],
+      "vulnerabilities": [],
+      "condition_immunities": [],
+      "traits": [
+        "蛛行",
+        "蛛网感知",
+        "蛛网行者"
+      ],
+      "actions": [
+        {
+          "id": "bite",
+          "kind": "ATTACK",
+          "attack_bonus": 3,
+          "reach_ticks": 5,
+          "range_ticks": 0,
+          "damage": [
+            {
+              "dice": 1,
+              "sides": 6,
+              "flat": 1,
+              "type": "piercing"
+            }
+          ]
+        }
+      ],
+      "multiattack": 1,
+      "recharge_min": 0,
+      "legendary_resistance": 0
+    },
+    {
+      "id": "minecraft:cave_spider",
+      "version": 1,
+      "abilities": {
+        "str": 12,
+        "dex": 16,
+        "con": 13,
+        "int": 3,
+        "wis": 12,
+        "cha": 4
+      },
+      "saves": {},
+      "speeds": {
+        "ground": 40,
+        "climbing": 40
+      },
+      "resistances": [],
+      "immunities": [],
+      "vulnerabilities": [],
+      "condition_immunities": [],
+      "traits": [
+        "蛛行",
+        "蛛网感知",
+        "蛛网行者"
+      ],
+      "actions": [
+        {
+          "id": "melee",
+          "kind": "ATTACK",
+          "attack_bonus": 3,
+          "reach_ticks": 3,
+          "damage": [
+            {
+              "dice": 1,
+              "sides": 6,
+              "flat": 1,
+              "type": "piercing"
+            }
+          ],
+          "range_ticks": 0
+        }
+      ],
+      "multiattack": 1,
+      "recharge_min": 0,
+      "legendary_resistance": 0
+    },
+    {
+      "id": "minecraft:stray",
+      "version": 1,
+      "abilities": {
+        "str": 10,
+        "dex": 14,
+        "con": 15,
+        "int": 6,
+        "wis": 8,
+        "cha": 5
+      },
+      "saves": {},
+      "speeds": {
+        "ground": 30
+      },
+      "resistances": [],
+      "immunities": [
+        "poison"
+      ],
+      "vulnerabilities": [
+        "bludgeoning"
+      ],
+      "condition_immunities": [
+        "poisoned",
+        "exhaustion"
+      ],
+      "traits": [],
+      "actions": [
+        {
+          "id": "melee",
+          "kind": "ATTACK",
+          "attack_bonus": 4,
+          "reach_ticks": 3,
+          "damage": [
+            {
+              "dice": 1,
+              "sides": 6,
+              "flat": 2,
+              "type": "piercing"
+            }
+          ],
+          "range_ticks": 0
+        }
+      ],
+      "multiattack": 1,
+      "recharge_min": 0,
+      "legendary_resistance": 0
+    },
+    {
+      "id": "minecraft:skeleton",
+      "version": 1,
+      "abilities": {
+        "str": 10,
+        "dex": 14,
+        "con": 15,
+        "int": 6,
+        "wis": 8,
+        "cha": 5
+      },
+      "saves": {},
+      "speeds": {
+        "ground": 30
+      },
+      "resistances": [],
+      "immunities": [
+        "poison"
+      ],
+      "vulnerabilities": [
+        "bludgeoning"
+      ],
+      "condition_immunities": [
+        "poisoned",
+        "exhaustion"
+      ],
+      "traits": [],
+      "actions": [
+        {
+          "id": "arrow",
+          "kind": "ATTACK",
+          "attack_bonus": 4,
+          "reach_ticks": 0,
+          "range_ticks": 80,
+          "damage": [
+            {
+              "dice": 1,
+              "sides": 6,
+              "flat": 2,
+              "type": "piercing"
+            }
+          ]
+        }
+      ],
+      "multiattack": 1,
+      "recharge_min": 0,
+      "legendary_resistance": 0
+    },
+    {
+      "id": "minecraft:vex",
+      "version": 1,
+      "abilities": {
+        "str": 1,
+        "dex": 12,
+        "con": 11,
+        "int": 10,
+        "wis": 10,
+        "cha": 11
+      },
+      "saves": {},
+      "speeds": {
+        "flying": 50
+      },
+      "resistances": [
+        "acid",
+        "cold",
+        "fire",
+        "lightning",
+        "thunder",
+        "bludgeoning",
+        "piercing",
+        "slashing"
+      ],
+      "immunities": [
+        "necrotic",
+        "poison"
+      ],
+      "vulnerabilities": [],
+      "condition_immunities": [],
+      "traits": [
+        "可穿过生物和物件",
+        "飞出触及范围不引发借机攻击"
+      ],
+      "actions": [
+        {
+          "id": "slash",
+          "kind": "ATTACK",
+          "attack_bonus": 4,
+          "reach_ticks": 5,
+          "range_ticks": 0,
+          "damage": [
+            {
+              "dice": 3,
+              "sides": 4,
+              "flat": 0,
+              "type": "necrotic"
+            }
+          ]
+        }
+      ],
+      "multiattack": 1,
+      "recharge_min": 0,
+      "legendary_resistance": 0
+    },
+    {
+      "id": "minecraft:vindicator",
+      "version": 1,
+      "abilities": {
+        "str": 16,
+        "dex": 13,
+        "con": 10,
+        "int": 10,
+        "wis": 8,
+        "cha": 8
+      },
+      "saves": {},
+      "speeds": {
+        "ground": 35
+      },
+      "resistances": [],
+      "immunities": [],
+      "vulnerabilities": [],
+      "condition_immunities": [],
+      "traits": [],
+      "actions": [
+        {
+          "id": "axe",
+          "kind": "ATTACK",
+          "attack_bonus": 5,
+          "reach_ticks": 5,
+          "range_ticks": 0,
+          "damage": [
+            {
+              "dice": 1,
+              "sides": 12,
+              "flat": 4,
+              "type": "slashing"
+            }
+          ]
+        }
+      ],
+      "multiattack": 1,
+      "recharge_min": 0,
+      "legendary_resistance": 0
+    },
+    {
+      "id": "minecraft:witch",
+      "version": 1,
+      "abilities": {
+        "str": 10,
+        "dex": 12,
+        "con": 9,
+        "int": 14,
+        "wis": 12,
+        "cha": 10
+      },
+      "saves": {},
+      "speeds": {
+        "ground": 30
+      },
+      "resistances": [
+        "poison",
+        "acid"
+      ],
+      "immunities": [
+        "poison"
+      ],
+      "vulnerabilities": [],
+      "condition_immunities": [
+        "poisoned",
+        "blinded"
+      ],
+      "traits": [],
+      "actions": [],
+      "multiattack": 1,
+      "recharge_min": 5,
+      "legendary_resistance": 0
+    },
+    {
+      "id": "minecraft:zombie",
+      "version": 1,
+      "abilities": {
+        "str": 13,
+        "dex": 6,
+        "con": 16,
+        "int": 3,
+        "wis": 6,
+        "cha": 5
+      },
+      "saves": {},
+      "speeds": {
+        "ground": 20
+      },
+      "resistances": [],
+      "immunities": [
+        "poison"
+      ],
+      "vulnerabilities": [],
+      "condition_immunities": [
+        "poisoned"
+      ],
+      "traits": [
+        "不死坚韧",
+        "感染"
+      ],
+      "actions": [
+        {
+          "id": "bash",
+          "kind": "ATTACK",
+          "attack_bonus": 3,
+          "reach_ticks": 5,
+          "range_ticks": 0,
+          "damage": [
+            {
+              "dice": 1,
+              "sides": 6,
+              "flat": 1,
+              "type": "bludgeoning"
+            }
+          ]
+        }
+      ],
+      "multiattack": 1,
+      "recharge_min": 0,
+      "legendary_resistance": 0
+    },
+    {
+      "id": "minecraft:zombie_villager",
+      "version": 1,
+      "abilities": {
+        "str": 13,
+        "dex": 6,
+        "con": 16,
+        "int": 3,
+        "wis": 6,
+        "cha": 5
+      },
+      "saves": {},
+      "speeds": {
+        "ground": 20
+      },
+      "resistances": [],
+      "immunities": [
+        "poison"
+      ],
+      "vulnerabilities": [],
+      "condition_immunities": [
+        "poisoned"
+      ],
+      "traits": [
+        "不死坚韧",
+        "感染"
+      ],
+      "actions": [
+        {
+          "id": "bash",
+          "kind": "ATTACK",
+          "attack_bonus": 3,
+          "reach_ticks": 5,
+          "range_ticks": 0,
+          "damage": [
+            {
+              "dice": 1,
+              "sides": 6,
+              "flat": 1,
+              "type": "bludgeoning"
+            }
+          ]
+        }
+      ],
+      "multiattack": 1,
+      "recharge_min": 0,
+      "legendary_resistance": 0
+    },
+    {
+      "id": "minecraft:bogged",
+      "version": 1,
+      "abilities": {
+        "str": 10,
+        "dex": 14,
+        "con": 15,
+        "int": 6,
+        "wis": 8,
+        "cha": 5
+      },
+      "saves": {},
+      "speeds": {
+        "ground": 30
+      },
+      "resistances": [],
+      "immunities": [
+        "poison"
+      ],
+      "vulnerabilities": [
+        "bludgeoning"
+      ],
+      "condition_immunities": [
+        "poisoned",
+        "exhaustion"
+      ],
+      "traits": [],
+      "actions": [
+        {
+          "id": "melee",
+          "kind": "ATTACK",
+          "attack_bonus": 4,
+          "reach_ticks": 3,
+          "damage": [
+            {
+              "dice": 1,
+              "sides": 6,
+              "flat": 2,
+              "type": "piercing"
+            }
+          ],
+          "range_ticks": 0
+        }
+      ],
+      "multiattack": 1,
+      "recharge_min": 0,
+      "legendary_resistance": 0
+    },
+    {
+      "id": "minecraft:parched",
+      "version": 1,
+      "abilities": {
+        "str": 10,
+        "dex": 14,
+        "con": 15,
+        "int": 6,
+        "wis": 8,
+        "cha": 5
+      },
+      "saves": {},
+      "speeds": {
+        "ground": 30
+      },
+      "resistances": [],
+      "immunities": [
+        "poison"
+      ],
+      "vulnerabilities": [
+        "bludgeoning"
+      ],
+      "condition_immunities": [
+        "poisoned",
+        "exhaustion"
+      ],
+      "traits": [],
+      "actions": [
+        {
+          "id": "melee",
+          "kind": "ATTACK",
+          "attack_bonus": 4,
+          "reach_ticks": 3,
+          "damage": [
+            {
+              "dice": 1,
+              "sides": 6,
+              "flat": 2,
+              "type": "piercing"
+            }
+          ],
+          "range_ticks": 0
+        }
+      ],
+      "multiattack": 1,
+      "recharge_min": 0,
+      "legendary_resistance": 0
+    },
+    {
+      "id": "minecraft:creaking",
+      "version": 1,
+      "abilities": {
+        "str": 12,
+        "dex": 14,
+        "con": 11,
+        "int": 3,
+        "wis": 6,
+        "cha": 10
+      },
+      "saves": {},
+      "speeds": {
+        "ground": 35
+      },
+      "resistances": [
+        "bludgeoning",
+        "piercing",
+        "slashing",
+        "acid",
+        "cold",
+        "fire",
+        "force",
+        "lightning",
+        "necrotic",
+        "poison",
+        "psychic",
+        "radiant",
+        "thunder"
+      ],
+      "immunities": [],
+      "vulnerabilities": [],
+      "condition_immunities": [
+        "blinded",
+        "charmed",
+        "deafened",
+        "frightened",
+        "grappled",
+        "incapacitated",
+        "paralyzed",
+        "exhaustion",
+        "poisoned",
+        "prone",
+        "stunned",
+        "unconscious"
+      ],
+      "traits": [
+        "木头人",
+        "嘎枝之心"
+      ],
+      "actions": [
+        {
+          "id": "bash",
+          "kind": "ATTACK",
+          "attack_bonus": 4,
+          "reach_ticks": 5,
+          "range_ticks": 0,
+          "damage": [
+            {
+              "dice": 1,
+              "sides": 6,
+              "flat": 2,
+              "type": "bludgeoning"
+            }
+          ]
+        }
+      ],
+      "multiattack": 1,
+      "recharge_min": 0,
+      "legendary_resistance": 0
+    },
+    {
+      "id": "minecraft:pillager",
+      "version": 1,
+      "abilities": {
+        "str": 8,
+        "dex": 14,
+        "con": 10,
+        "int": 10,
+        "wis": 9,
+        "cha": 8
+      },
+      "saves": {},
+      "speeds": {
+        "ground": 30
+      },
+      "resistances": [],
+      "immunities": [],
+      "vulnerabilities": [],
+      "condition_immunities": [],
+      "traits": [],
+      "actions": [
+        {
+          "id": "crossbow",
+          "kind": "ATTACK",
+          "attack_bonus": 4,
+          "reach_ticks": 0,
+          "range_ticks": 80,
+          "damage": [
+            {
+              "dice": 1,
+              "sides": 6,
+              "flat": 3,
+              "type": "piercing"
+            }
+          ]
+        }
+      ],
+      "multiattack": 1,
+      "recharge_min": 0,
+      "legendary_resistance": 0
+    },
+    {
+      "id": "minecraft:ravager",
+      "version": 1,
+      "abilities": {
+        "str": 16,
+        "dex": 14,
+        "con": 13,
+        "int": 3,
+        "wis": 12,
+        "cha": 4
+      },
+      "saves": {},
+      "speeds": {
+        "ground": 35
+      },
+      "resistances": [
+        "bludgeoning"
+      ],
+      "immunities": [],
+      "vulnerabilities": [],
+      "condition_immunities": [],
+      "traits": [],
+      "actions": [
+        {
+          "id": "gore",
+          "kind": "ATTACK",
+          "attack_bonus": 6,
+          "reach_ticks": 5,
+          "range_ticks": 0,
+          "damage": [
+            {
+              "dice": 0,
+              "sides": 0,
+              "flat": 12,
+              "type": "bludgeoning"
+            }
+          ]
+        }
+      ],
+      "multiattack": 1,
+      "recharge_min": 0,
+      "legendary_resistance": 0
+    },
+    {
+      "id": "minecraft:warden",
+      "version": 1,
+      "abilities": {
+        "str": 17,
+        "dex": 12,
+        "con": 14,
+        "int": 8,
+        "wis": 12,
+        "cha": 10
+      },
+      "saves": {},
+      "speeds": {
+        "ground": 30
+      },
+      "resistances": [
+        "bludgeoning",
+        "piercing",
+        "slashing"
+      ],
+      "immunities": [],
+      "vulnerabilities": [],
+      "condition_immunities": [
+        "blinded"
+      ],
+      "traits": [
+        "循声辩位"
+      ],
+      "actions": [
+        {
+          "id": "slam",
+          "kind": "ATTACK",
+          "attack_bonus": 8,
+          "reach_ticks": 5,
+          "range_ticks": 0,
+          "damage": [
+            {
+              "dice": 0,
+              "sides": 0,
+              "flat": 15,
+              "type": "bludgeoning"
+            }
+          ]
+        },
+        {
+          "id": "sonic_boom",
+          "kind": "SAVE_AREA",
+          "range_ticks": 20,
+          "radius_ticks": 1,
+          "damage": [
+            {
+              "dice": 0,
+              "sides": 0,
+              "flat": 20,
+              "type": "thunder"
+            }
+          ],
+          "save_ability": "con",
+          "save_dc": 18,
+          "half_on_save": true
+        }
+      ],
+      "multiattack": 2,
+      "recharge_min": 0,
+      "legendary_resistance": 0
+    },
+    {
+      "id": "minecraft:blaze",
+      "version": 1,
+      "abilities": {
+        "str": 8,
+        "dex": 12,
+        "con": 13,
+        "int": 6,
+        "wis": 12,
+        "cha": 7
+      },
+      "saves": {},
+      "speeds": {
+        "ground": 30,
+        "flying": 30
+      },
+      "resistances": [],
+      "immunities": [
+        "fire"
+      ],
+      "vulnerabilities": [],
+      "condition_immunities": [],
+      "traits": [
+        "火焰本源"
+      ],
+      "actions": [
+        {
+          "id": "slam",
+          "kind": "ATTACK",
+          "attack_bonus": 3,
+          "reach_ticks": 5,
+          "range_ticks": 0,
+          "damage": [
+            {
+              "dice": 1,
+              "sides": 4,
+              "flat": 0,
+              "type": "bludgeoning"
+            },
+            {
+              "dice": 0,
+              "sides": 0,
+              "flat": 2,
+              "type": "fire"
+            }
+          ]
+        },
+        {
+          "id": "fireball_volley",
+          "kind": "ATTACK",
+          "attack_bonus": 5,
+          "reach_ticks": 0,
+          "range_ticks": 60,
+          "damage": [
+            {
+              "dice": 0,
+              "sides": 0,
+              "flat": 8,
+              "type": "fire"
+            }
+          ]
+        }
+      ],
+      "multiattack": 1,
+      "recharge_min": 0,
+      "legendary_resistance": 0
+    },
+    {
+      "id": "minecraft:ghast",
+      "version": 1,
+      "abilities": {
+        "str": 4,
+        "dex": 12,
+        "con": 8,
+        "int": 3,
+        "wis": 10,
+        "cha": 2
+      },
+      "saves": {},
+      "speeds": {
+        "flying": 25
+      },
+      "resistances": [],
+      "immunities": [
+        "fire"
+      ],
+      "vulnerabilities": [],
+      "condition_immunities": [],
+      "traits": [],
+      "actions": [
+        {
+          "id": "fireball",
+          "kind": "SAVE_AREA",
+          "range_ticks": 60,
+          "radius_ticks": 6,
+          "damage": [
+            {
+              "dice": 1,
+              "sides": 6,
+              "flat": 0,
+              "type": "fire"
+            },
+            {
+              "dice": 0,
+              "sides": 0,
+              "flat": 10,
+              "type": "force"
+            }
+          ],
+          "save_ability": "dex",
+          "save_dc": 15,
+          "half_on_save": true
+        }
+      ],
+      "multiattack": 1,
+      "recharge_min": 0,
+      "legendary_resistance": 0
+    },
+    {
+      "id": "minecraft:magma_cube",
+      "version": 1,
+      "abilities": {
+        "str": 15,
+        "dex": 6,
+        "con": 14,
+        "int": 2,
+        "wis": 6,
+        "cha": 1
+      },
+      "saves": {},
+      "speeds": {
+        "ground": 0
+      },
+      "resistances": [
+        "acid"
+      ],
+      "immunities": [
+        "fire",
+        "lightning",
+        "slashing",
+        "bludgeoning",
+        "piercing"
+      ],
+      "vulnerabilities": [],
+      "condition_immunities": [
+        "blinded",
+        "charmed",
+        "deafened",
+        "exhaustion",
+        "frightened",
+        "prone"
+      ],
+      "traits": [
+        "分裂"
+      ],
+      "actions": [
+        {
+          "id": "slam",
+          "kind": "ATTACK",
+          "attack_bonus": 4,
+          "reach_ticks": 5,
+          "range_ticks": 0,
+          "damage": [
+            {
+              "dice": 2,
+              "sides": 6,
+              "flat": 2,
+              "type": "bludgeoning"
+            },
+            {
+              "dice": 1,
+              "sides": 6,
+              "flat": 0,
+              "type": "fire"
+            }
+          ]
+        }
+      ],
+      "multiattack": 1,
+      "recharge_min": 0,
+      "legendary_resistance": 0
+    },
+    {
+      "id": "minecraft:piglin_brute",
+      "version": 1,
+      "abilities": {
+        "str": 16,
+        "dex": 12,
+        "con": 11,
+        "int": 7,
+        "wis": 7,
+        "cha": 7
+      },
+      "saves": {},
+      "speeds": {
+        "ground": 35
+      },
+      "resistances": [],
+      "immunities": [],
+      "vulnerabilities": [],
+      "condition_immunities": [],
+      "traits": [],
+      "actions": [
+        {
+          "id": "axe",
+          "kind": "ATTACK",
+          "attack_bonus": 5,
+          "reach_ticks": 5,
+          "range_ticks": 0,
+          "damage": [
+            {
+              "dice": 0,
+              "sides": 0,
+              "flat": 12,
+              "type": "slashing"
+            }
+          ]
+        }
+      ],
+      "multiattack": 1,
+      "recharge_min": 0,
+      "legendary_resistance": 0
+    },
+    {
+      "id": "minecraft:wither_skeleton",
+      "version": 1,
+      "abilities": {
+        "str": 14,
+        "dex": 8,
+        "con": 12,
+        "int": 3,
+        "wis": 12,
+        "cha": 2
+      },
+      "saves": {},
+      "speeds": {
+        "ground": 30
+      },
+      "resistances": [],
+      "immunities": [
+        "necrotic"
+      ],
+      "vulnerabilities": [],
+      "condition_immunities": [],
+      "traits": [],
+      "actions": [
+        {
+          "id": "sword",
+          "kind": "ATTACK",
+          "attack_bonus": 5,
+          "reach_ticks": 5,
+          "range_ticks": 0,
+          "damage": [
+            {
+              "dice": 0,
+              "sides": 0,
+              "flat": 4,
+              "type": "slashing"
+            },
+            {
+              "dice": 0,
+              "sides": 0,
+              "flat": 8,
+              "type": "necrotic"
+            }
+          ]
+        }
+      ],
+      "multiattack": 1,
+      "recharge_min": 0,
+      "legendary_resistance": 0
+    },
+    {
+      "id": "minecraft:piglin",
+      "version": 1,
+      "abilities": {
+        "str": 12,
+        "dex": 10,
+        "con": 8,
+        "int": 6,
+        "wis": 10,
+        "cha": 5
+      },
+      "saves": {},
+      "speeds": {
+        "ground": 30
+      },
+      "resistances": [],
+      "immunities": [],
+      "vulnerabilities": [],
+      "condition_immunities": [],
+      "traits": [],
+      "actions": [
+        {
+          "id": "weapon",
+          "kind": "ATTACK",
+          "attack_bonus": 5,
+          "reach_ticks": 5,
+          "range_ticks": 0,
+          "damage": [
+            {
+              "dice": 0,
+              "sides": 0,
+              "flat": 6,
+              "type": "slashing"
+            }
+          ]
+        },
+        {
+          "id": "crossbow",
+          "kind": "ATTACK",
+          "attack_bonus": 5,
+          "reach_ticks": 0,
+          "range_ticks": 80,
+          "damage": [
+            {
+              "dice": 0,
+              "sides": 0,
+              "flat": 6,
+              "type": "piercing"
+            }
+          ]
+        }
+      ],
+      "multiattack": 1,
+      "recharge_min": 0,
+      "legendary_resistance": 0
+    },
+    {
+      "id": "minecraft:hoglin",
+      "version": 1,
+      "abilities": {
+        "str": 14,
+        "dex": 5,
+        "con": 12,
+        "int": 3,
+        "wis": 10,
+        "cha": 10
+      },
+      "saves": {},
+      "speeds": {
+        "ground": 30
+      },
+      "resistances": [],
+      "immunities": [],
+      "vulnerabilities": [],
+      "condition_immunities": [],
+      "traits": [
+        "远离诡异菌"
+      ],
+      "actions": [
+        {
+          "id": "gore",
+          "kind": "ATTACK",
+          "attack_bonus": 6,
+          "reach_ticks": 5,
+          "range_ticks": 0,
+          "damage": [
+            {
+              "dice": 0,
+              "sides": 0,
+              "flat": 10,
+              "type": "piercing"
+            }
+          ]
+        }
+      ],
+      "multiattack": 1,
+      "recharge_min": 0,
+      "legendary_resistance": 0
+    },
+    {
+      "id": "minecraft:zoglin",
+      "version": 1,
+      "abilities": {
+        "str": 14,
+        "dex": 5,
+        "con": 12,
+        "int": 3,
+        "wis": 10,
+        "cha": 10
+      },
+      "saves": {},
+      "speeds": {
+        "ground": 30
+      },
+      "resistances": [],
+      "immunities": [],
+      "vulnerabilities": [],
+      "condition_immunities": [],
+      "traits": [
+        "远离诡异菌"
+      ],
+      "actions": [
+        {
+          "id": "gore",
+          "kind": "ATTACK",
+          "attack_bonus": 6,
+          "reach_ticks": 5,
+          "range_ticks": 0,
+          "damage": [
+            {
+              "dice": 0,
+              "sides": 0,
+              "flat": 10,
+              "type": "piercing"
+            }
+          ]
+        }
+      ],
+      "multiattack": 1,
+      "recharge_min": 0,
+      "legendary_resistance": 0
+    },
+    {
+      "id": "minecraft:endermite",
+      "version": 1,
+      "abilities": {
+        "str": 4,
+        "dex": 15,
+        "con": 6,
+        "int": 2,
+        "wis": 7,
+        "cha": 1
+      },
+      "saves": {},
+      "speeds": {
+        "ground": 25
+      },
+      "resistances": [],
+      "immunities": [],
+      "vulnerabilities": [],
+      "condition_immunities": [],
+      "traits": [],
+      "actions": [
+        {
+          "id": "bite",
+          "kind": "ATTACK",
+          "attack_bonus": 2,
+          "reach_ticks": 5,
+          "range_ticks": 0,
+          "damage": [
+            {
+              "dice": 0,
+              "sides": 0,
+              "flat": 2,
+              "type": "piercing"
+            }
+          ]
+        }
+      ],
+      "multiattack": 1,
+      "recharge_min": 0,
+      "legendary_resistance": 0
+    },
+    {
+      "id": "minecraft:shulker",
+      "version": 1,
+      "abilities": {
+        "str": 10,
+        "dex": 10,
+        "con": 10,
+        "int": 10,
+        "wis": 10,
+        "cha": 10
+      },
+      "saves": {},
+      "speeds": {
+        "ground": 0
+      },
+      "resistances": [],
+      "immunities": [
+        "fire"
+      ],
+      "vulnerabilities": [],
+      "condition_immunities": [
+        "restrained"
+      ],
+      "traits": [],
+      "actions": [],
+      "multiattack": 1,
+      "recharge_min": 0,
+      "legendary_resistance": 0
+    },
+    {
+      "id": "minecraft:ender_dragon",
+      "version": 1,
+      "abilities": {
+        "str": 23,
+        "dex": 14,
+        "con": 21,
+        "int": 14,
+        "wis": 13,
+        "cha": 17
+      },
+      "saves": {
+        "dex": 7,
+        "con": 10,
+        "wis": 6,
+        "cha": 8
+      },
+      "speeds": {
+        "flying": 60
+      },
+      "resistances": [],
+      "immunities": [
+        "acid"
+      ],
+      "vulnerabilities": [],
+      "condition_immunities": [],
+      "traits": [
+        "水陆两栖",
+        "传奇抗性3/日"
+      ],
+      "actions": [],
+      "multiattack": 3,
+      "recharge_min": 0,
+      "legendary_resistance": 0
+    },
+    {
+      "id": "minecraft:wither",
+      "version": 1,
+      "abilities": {
+        "str": 11,
+        "dex": 16,
+        "con": 16,
+        "int": 20,
+        "wis": 14,
+        "cha": 16
+      },
+      "saves": {
+        "con": 10,
+        "int": 12,
+        "wis": 9
+      },
+      "speeds": {
+        "flying": 60
+      },
+      "resistances": [
+        "cold",
+        "lightning",
+        "necrotic",
+        "bludgeoning",
+        "piercing",
+        "slashing"
+      ],
+      "immunities": [
+        "poison",
+        "fire"
+      ],
+      "vulnerabilities": [],
+      "condition_immunities": [],
+      "traits": [
+        "传奇抗性3/日",
+        "不死本源",
+        "悲恸",
+        "憎恶"
+      ],
+      "actions": [],
+      "multiattack": 1,
+      "recharge_min": 0,
+      "legendary_resistance": 0
+    },
+    {
+      "id": "minecraft:elder_guardian",
+      "version": 1,
+      "abilities": {
+        "str": 13,
+        "dex": 12,
+        "con": 10,
+        "int": 3,
+        "wis": 10,
+        "cha": 5
+      },
+      "saves": {},
+      "speeds": {
+        "swimming": 35
+      },
+      "resistances": [],
+      "immunities": [],
+      "vulnerabilities": [],
+      "condition_immunities": [],
+      "traits": [
+        "水中呼吸",
+        "刺球"
+      ],
+      "actions": [],
+      "multiattack": 1,
+      "recharge_min": 0,
+      "legendary_resistance": 0
+    },
+    {
+      "id": "minecraft:guardian",
+      "version": 1,
+      "abilities": {
+        "str": 13,
+        "dex": 12,
+        "con": 10,
+        "int": 3,
+        "wis": 10,
+        "cha": 5
+      },
+      "saves": {},
+      "speeds": {
+        "swimming": 35
+      },
+      "resistances": [],
+      "immunities": [],
+      "vulnerabilities": [],
+      "condition_immunities": [],
+      "traits": [
+        "水中呼吸",
+        "刺球"
+      ],
+      "actions": [],
+      "multiattack": 1,
+      "recharge_min": 0,
+      "legendary_resistance": 0
+    },
+    {
+      "id": "minecraft:evoker",
+      "version": 1,
+      "abilities": {
+        "str": 8,
+        "dex": 8,
+        "con": 12,
+        "int": 12,
+        "wis": 10,
+        "cha": 4
+      },
+      "saves": {},
+      "speeds": {
+        "ground": 30
+      },
+      "resistances": [],
+      "immunities": [],
+      "vulnerabilities": [],
+      "condition_immunities": [],
+      "traits": [],
+      "actions": [],
+      "multiattack": 1,
+      "recharge_min": 6,
+      "legendary_resistance": 0
+    }
+  ]
+}

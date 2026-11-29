@@ -8,5 +8,5 @@
 /build.gradle @build-maintainer
 /settings.gradle @build-maintainer
 /gradle.properties @build-maintainer
-/docs/ @docs-maintainer
+/README.md @docs-maintainer
 /.github/ @build-maintainer

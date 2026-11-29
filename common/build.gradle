@@ -2,7 +2,7 @@ plugins {
     id 'java-library'
 }
 
-group = 'cc.sighs.dndturn'
+group = 'cc.sighs.tactiweave'
 version = '1.0.0-SNAPSHOT'
 
 repositories {
@@ -12,6 +12,9 @@ repositories {
 java {
     toolchain.languageVersion = JavaLanguageVersion.of(17)
 }
+
+// Common tests exercise the bundled rules through the framework contracts.
+sourceSets.test.java.srcDir '../targets/neoforge-26.1/TWClassical/src/rules/java'
 
 dependencies {
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
@@ -28,4 +31,3 @@ tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
     options.release = 17
 }
-

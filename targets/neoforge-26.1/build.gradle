@@ -41,7 +41,7 @@ neoForge {
     version = neoforge_261_version
     mods {
         "${mod_id}" { sourceSet(sourceSets.main) }
-        dndturnTests {
+        tactiweaveTests {
             sourceSet(sourceSets.main)
             sourceSet(sourceSets.gameTest)
         }
@@ -76,14 +76,14 @@ neoForge {
                 programArgument providers.gradleProperty('gameTestSelection').get()
             }
             sourceSet = sourceSets.gameTest
-            loadedMods = [neoForge.mods.dndturnTests]
+            loadedMods = [neoForge.mods.tactiweaveTests]
         }
         restartGameTestServer {
             type = 'gameTestServer'
-            mainClass = 'cc.sighs.dndturn.gametest.RestartTestLauncher'
+            mainClass = 'cc.sighs.tactiweave.gametest.RestartTestLauncher'
             gameDirectory = layout.projectDirectory.dir(providers.gradleProperty('restartTestDirectory').getOrElse('run/restart-test'))
             sourceSet = sourceSets.gameTest
-            loadedMods = [neoForge.mods.dndturnTests]
+            loadedMods = [neoForge.mods.tactiweaveTests]
         }
         scheduledTickServer {
             type = 'gameTestServer'
@@ -93,7 +93,7 @@ neoForge {
             programArgument '--report'
             programArgument 'boundary-report.xml'
             sourceSet = sourceSets.gameTest
-            loadedMods = [neoForge.mods.dndturnTests]
+            loadedMods = [neoForge.mods.tactiweaveTests]
         }
     }
 }
@@ -129,7 +129,7 @@ configurations {
     runtimeClasspath.extendsFrom(localRuntimeOnly)
 }
 
-def contentProjects = [project(':character-content'), project(':mob-content')]
+def contentProjects = [project(':TWClassical')]
 configure(contentProjects) {
     apply plugin: 'java-library'
     group = rootProject.group
@@ -143,7 +143,8 @@ configure(contentProjects) {
         filesMatching('META-INF/neoforge.mods.toml') { expand metadata }
     }
 }
-sourceSets.gameTest.compileClasspath += project(':mob-content').sourceSets.main.output
+project(':TWClassical').sourceSets.main.java.srcDir project(':TWClassical').file('src/rules/java')
+sourceSets.gameTest.compileClasspath += project(':TWClassical').sourceSets.main.output
 contentProjects.each { content ->
     dependencies.add('jarJar', dependencies.project(path: content.path))
     dependencies.add('localRuntimeOnly', dependencies.project(path: content.path))
@@ -199,7 +200,7 @@ tasks.named('check') { dependsOn tasks.named('gameTestClasses') }
 tasks.register('verifyUiProjection', JavaExec) {
     dependsOn tasks.named('uiTestClasses')
     classpath = sourceSets.uiTest.runtimeClasspath
-    mainClass = 'cc.sighs.dndturn.platform.client.ui.OverlayUiChecks'
+    mainClass = 'cc.sighs.tactiweave.platform.client.ui.OverlayUiChecks'
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
     systemProperty 'java.awt.headless', 'true'
 }
@@ -208,7 +209,7 @@ tasks.named('check') { dependsOn tasks.named('verifyUiProjection') }
 tasks.register('verifyDebugDiagnostics', JavaExec) {
     dependsOn tasks.named('uiTestClasses')
     classpath = sourceSets.uiTest.runtimeClasspath
-    mainClass = 'cc.sighs.dndturn.platform.diagnostics.DebugDiagnosticsChecks'
+    mainClass = 'cc.sighs.tactiweave.platform.diagnostics.DebugDiagnosticsChecks'
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
 }
 tasks.named('check') { dependsOn tasks.named('verifyDebugDiagnostics') }
@@ -216,7 +217,7 @@ tasks.named('check') { dependsOn tasks.named('verifyDebugDiagnostics') }
 tasks.register('verifyControlPolicies', JavaExec) {
     dependsOn tasks.named('uiTestClasses')
     classpath = sourceSets.uiTest.runtimeClasspath
-    mainClass = 'cc.sighs.dndturn.platform.server.encounter.ControlPolicyChecks'
+    mainClass = 'cc.sighs.tactiweave.platform.server.encounter.ControlPolicyChecks'
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
 }
 tasks.named('check') { dependsOn tasks.named('verifyControlPolicies') }
@@ -271,7 +272,7 @@ tasks.named('verifyReleaseJar') {
     def release = tasks.named('jar', Jar).flatMap { it.archiveFile }
     doLast {
         new java.util.zip.ZipFile(release.get().asFile).withCloseable { jar ->
-            verifyMixins(jar, 'dndturn.mixins.json')
+            verifyMixins(jar, 'tactiweave.mixins.json')
             def indexEntry = jar.getEntry('META-INF/jarjar/metadata.json')
             if (indexEntry == null) throw new GradleException('Missing Jar-in-Jar metadata')
             def index = jar.getInputStream(indexEntry).withCloseable { new groovy.json.JsonSlurper().parse(it) }
@@ -287,6 +288,8 @@ tasks.named('verifyReleaseJar') {
                     }
                 }
                 new java.util.zip.ZipFile(providerFile).withCloseable { nested ->
+                    if (provider.name == 'TWClassical' && !nested.getEntry('data/twclassical/tactiweave/catalog.json'))
+                        throw new GradleException('Missing TWClassical catalog')
                     if (!nested.getEntry('META-INF/neoforge.mods.toml'))
                         throw new GradleException("Missing mod descriptor in ${provider.path}")
                     nested.entries().each { entry ->

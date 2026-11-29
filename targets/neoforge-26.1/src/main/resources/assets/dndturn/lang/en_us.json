@@ -21,7 +21,7 @@
   "dndturn.inspection.type": "Type",
   "dndturn.inspection.dodging": "Dodging",
   "dndturn.inspection.disengaged": "Disengaged",
-  "key.category.dndturn.tactical": "DNDTurn Prototype",
+  "key.category.tactiweave.tactical": "Tactiweave Prototype",
   "key.dndturn.start": "Enter / leave turn-based combat",
   "key.dndturn.exit": "Exit tactical combat",
   "key.dndturn.move": "Toggle tactical movement",
