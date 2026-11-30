@@ -57,7 +57,9 @@ final class ClassicalSleepChecks {
         };
         try {
             rules.set(GameRules.ADVANCE_TIME, true, level.getServer());
-            rules.set(GameRules.PLAYERS_SLEEPING_PERCENTAGE, 100, level.getServer());
+            // Other GameTest connections can outlive their batch. Keep the quorum at two sleepers.
+            int voters = (int) level.players().stream().filter(player -> !player.isSpectator()).count();
+            rules.set(GameRules.PLAYERS_SLEEPING_PERCENTAGE, 100 / voters + 1, level.getServer());
             level.clockManager().setTotalTicks(clock, 14000);
             var a = bed(h, first, new BlockPos(2, 6, 2));
             var b = bed(h, second, new BlockPos(4, 6, 2));

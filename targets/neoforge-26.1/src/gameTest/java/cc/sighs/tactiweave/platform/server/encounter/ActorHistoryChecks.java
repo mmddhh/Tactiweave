@@ -26,7 +26,7 @@ public final class ActorHistoryChecks {
         codec(h);
         var level = h.getLevel();
         var server = level.getServer();
-        var base = new BlockPos(99001, 151, 1);
+        var base = new BlockPos(119001, 151, 1);
         var forced = new ArrayList<net.minecraft.world.level.ChunkPos>();
         for (int x = (base.getX()-24)>>4; x <= (base.getX()+24)>>4; x++) for (int z=-2; z<=2; z++) {
             level.getChunk(x,z);
@@ -44,6 +44,7 @@ public final class ActorHistoryChecks {
         Runnable cleanup = () -> {
             UUID encounter = service.encounterOf(player.getUUID()); if (encounter != null) service.lifecycle().stop(encounter);
             mob.discard();
+            server.getPlayerList().remove(player);
             for (var chunk : forced) level.setChunkForced(chunk.x(),chunk.z(),false);
             forced.clear();
         };

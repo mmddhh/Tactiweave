@@ -212,7 +212,8 @@ public final class TacticalEffectChecks {
                         && captured.nativeState().controller() == cc.sighs.tactiweave.domain.actor.NativeActorObservation.Controller.MOB_AI
                         && captured.behavior() != null, "mob identity or unsupported inventory was fabricated as player state");
                 h.assertTrue(captured.nativeState().attributes().get("minecraft:movement_speed").modifiers().stream()
-                        .anyMatch(m -> "minecraft:speed".equals(m.nativeEffect())), "native potion contribution lost its source");
+                        .anyMatch(m -> "minecraft:speed".equals(m.nativeEffect())), "native potion contribution lost its source: "
+                                + captured.nativeState().attributes().get("minecraft:movement_speed") + " effects=" + body.getActiveEffects());
                 verifyCharacterPages(h, captured);
                 var trace = captured.nativeState().attributes().get("minecraft:armor");
                 h.assertTrue(trace.base() == 2.75 && trace.effective() == armor.getValue()

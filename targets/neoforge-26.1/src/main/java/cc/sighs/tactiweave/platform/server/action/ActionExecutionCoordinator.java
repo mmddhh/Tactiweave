@@ -619,8 +619,9 @@ public final class ActionExecutionCoordinator {
                     + " child=" + execution.action + " phase=" + execution.phase
                     + " failure=" + ActionFailure.classify(error) + " reason=" + error.getMessage());
                 execution.failure = ActionFailure.classify(error);
-                if (execution.action != null) finishAction(player, execution, OperationRecord.Outcome.UNKNOWN, "behavior step outcome uncertain: " + error.getMessage());
-                else cancel(execution.root.owner(), error.getMessage());
+                if (execution.action == null || execution.awaitingRangedRelease)
+                    cancel(execution.root.owner(), error.getMessage());
+                else finishAction(player, execution, OperationRecord.Outcome.UNKNOWN, "behavior step outcome uncertain: " + error.getMessage());
             }
         }
     }

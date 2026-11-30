@@ -85,7 +85,7 @@ final class ClassicalRest {
                 }
             }
         }
-        if (!recovery.isEmpty()) resources.recover(operation, recovery, costs);
+        resources.recover(operation, recovery, costs);
     }
 
     private static void spendDice(ServerPlayer player, CompoundTag tag, CharacterResources resources, UUID operation,
@@ -117,6 +117,9 @@ final class ClassicalRest {
 
     private static void applyHealing(ServerPlayer player, UUID request, String source, double amount, CompoundTag receipt) {
         receipt.putString("request", request.toString());
+        receipt.putString("target", player.getUUID().toString());
+        receipt.putString("instance", ServerRuntime.encounters(player.level().getServer())
+                .actorStates().context(player).instance().toString());
         receipt.putDouble("amount", amount);
         receipt.putString("result", "SUBMITTED");
         var settled = cc.sighs.tactiweave.platform.server.damage.CombatNexusAdapter.heal(player.level(), player, player,
@@ -174,12 +177,14 @@ final class ClassicalRest {
                 || player.swinging || player.isSprinting() || player.isSwimming() || player.isFallFlying()
                 || player.isPassenger() || !slept && dx * dx + dy * dy + dz * dz > 0.0001;
         if (interrupted) { tag.putInt("elapsed", 0); tag.remove("dice"); return; }
+        if (elapsed == 0 || !tag.contains("cycle")) tag.putString("cycle", UUID.randomUUID().toString());
         elapsed = elapsed + 1;
         long last = tag.getLongOr("longClock", Long.MIN_VALUE / 2);
         boolean longRest = (slept || elapsed >= 8 * HOUR) && clock - last >= 24L * HOUR;
         if (longRest || elapsed % HOUR == 0) {
             if (tag.contains("settlement") && !tag.getCompoundOrEmpty("settlement").getBooleanOr("complete", false)) return;
-            var operation = UUID.nameUUIDFromBytes((player.getUUID() + "/rest/" + tick + "/" + longRest)
+            var operation = UUID.nameUUIDFromBytes((player.getUUID() + "/rest/" + tag.getStringOr("cycle", "")
+                    + "/" + (longRest ? "long" : Integer.toString(elapsed / HOUR)))
                     .getBytes(StandardCharsets.UTF_8));
             var actor = runtime.actorStates().state(player.getUUID()).persistent().character();
             var definition = ServerRuntime.content(level.getServer()).current().classes().get(actor.progression().classId());

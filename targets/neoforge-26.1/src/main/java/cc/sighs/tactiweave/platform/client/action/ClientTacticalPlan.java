@@ -424,8 +424,8 @@ public final class ClientTacticalPlan {
     }
 
     static String attackForSelection(boolean selected, boolean empty, String preferred, java.util.List<ActionProtocol.Ability> candidates) {
-        if (!selected || empty) return "dndturn:intrinsic_melee";
-        return candidates.stream().filter(a -> a.kind() == ActionIntent.Capability.ATTACK && !a.id().equals("dndturn:intrinsic_melee"))
+        var kind = !selected || empty ? GrantEvidence.Kind.INTRINSIC : GrantEvidence.Kind.EQUIPMENT;
+        return candidates.stream().filter(a -> a.kind() == ActionIntent.Capability.ATTACK && a.source().kind() == kind)
             .sorted(java.util.Comparator.comparing(a -> !a.id().equals(preferred)))
             .map(ActionProtocol.Ability::id).findFirst().orElse(null);
     }

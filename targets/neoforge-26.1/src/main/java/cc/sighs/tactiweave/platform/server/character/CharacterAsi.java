@@ -27,6 +27,7 @@ public final class CharacterAsi {
         if (!character.created()) throw new IllegalStateException("character has not been created");
         if (character.progression().pendingAsi() <= 0) throw new IllegalStateException("no pending ASI");
         JsonObject root = new JsonObject();
+        root.addProperty("revision", Long.toString(current.revision()));
         JsonObject abilities = new JsonObject();
         for (Ability ability : Ability.values()) abilities.addProperty(key(ability), character.abilities().score(ability));
         root.add("abilities", abilities);
@@ -41,6 +42,9 @@ public final class CharacterAsi {
         if (!character.created()) throw new IllegalStateException("character has not been created");
         if (character.progression().pendingAsi() <= 0) throw new IllegalStateException("no pending ASI");
         JsonObject root = JsonParser.parseString(json).getAsJsonObject();
+        if (service.isMember(player.getUUID()) || !root.has("revision")
+                || !Long.toString(current.revision()).equals(root.get("revision").getAsString()))
+            throw new IllegalStateException("character sheet has changed");
         String mode = root.get("mode").getAsString();
         var array = root.getAsJsonArray("abilities");
         Set<Ability> picked = new HashSet<>();

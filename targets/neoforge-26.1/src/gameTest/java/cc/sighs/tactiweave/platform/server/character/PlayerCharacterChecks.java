@@ -27,6 +27,10 @@ public final class PlayerCharacterChecks {
     public static void registerPolicy() {
         var id = new cc.sighs.tactiweave.domain.character.CharacterPolicy.Reference("test:alternate_creation", 1);
         CharacterContentLoader.registerPolicy(id, new cc.sighs.tactiweave.domain.character.CharacterPolicy() {
+            public ExperienceTable experienceTable(cc.sighs.tactiweave.domain.character.CatalogDefaults defaults) {
+                return new ExperienceTable(List.of(0, 50, 250));
+            }
+            public int carryingCapacity(cc.sighs.tactiweave.domain.character.CharacterState character) { return 75; }
             public cc.sighs.tactiweave.domain.character.CharacterState create(
                     cc.sighs.tactiweave.domain.character.CharacterClass definition,
                     cc.sighs.tactiweave.domain.character.CharacterRace race, ActorStates.Creation selection) {
@@ -170,6 +174,19 @@ public final class PlayerCharacterChecks {
         helper.assertTrue(fighter.attacks().get(3) == 1 && fighter.attacks().get(4) == 2
                 && fighter.attacks().get(10) == 3 && fighter.attacks().get(19) == 4, "fighter Extra Attack progression");
         checkClassicalRestAndPreparation(helper, player, resources);
+        PlayerCharacterService.addExperience(player, 2400);
+        var actors = ServerRuntime.encounters(player.level().getServer()).actorStates();
+        long revision = actors.state(player.getUUID()).revision();
+        String choice = "{\"mode\":\"plus2\",\"abilities\":[\"con\"],\"revision\":\"%d\"}";
+        boolean stale = false;
+        try { CharacterAsi.apply(player, choice.formatted(revision - 1)); }
+        catch (IllegalStateException expected) { stale = true; }
+        helper.assertTrue(stale && revision == actors.state(player.getUUID()).revision(), "stale ASI page changed character");
+        player.setHealth(3);
+        float maximum = player.getMaxHealth();
+        CharacterAsi.apply(player, choice.formatted(revision));
+        helper.assertTrue(player.getHealth() == 3 && player.getMaxHealth() == maximum + 4,
+                "level four Constitution improvement did not preserve injuries or update maximum HP");
         checkCreationDelivery(helper);
         checkStartingShot(helper, "ranger", "0", "iron_longbow", "iron_arrow");
         checkStartingShot(helper, "rogue", "0", "iron_shortbow", "iron_arrow");
@@ -214,6 +231,16 @@ public final class PlayerCharacterChecks {
                 + clericState.modifier(Ability.INT) + clericState.proficiencyBonus();
             helper.assertTrue(commands.execute("tactiweave check religion", cleric.createCommandSourceStack()) == check,
                 "background proficiency missing from skill check");
+            var armorSlots = List.of(net.minecraft.world.entity.EquipmentSlot.HEAD, net.minecraft.world.entity.EquipmentSlot.CHEST,
+                net.minecraft.world.entity.EquipmentSlot.LEGS, net.minecraft.world.entity.EquipmentSlot.FEET);
+            var names = List.of("helmet", "chestplate", "leggings", "boots");
+            for (int i = 0; i < armorSlots.size(); i++) cleric.setItemSlot(armorSlots.get(i),
+                new ItemStack(CharacterEquipment.resolve("dndturn:iron_plate_" + names.get(i))));
+            var rolls = net.minecraft.util.RandomSource.create(43);
+            int stealth = Math.min(1 + rolls.nextInt(20), 1 + rolls.nextInt(20)) + clericState.modifier(Ability.DEX);
+            cleric.getRandom().setSeed(43);
+            helper.assertTrue(commands.execute("tactiweave check stealth", cleric.createCommandSourceStack()) == stealth,
+                "complete plate set did not impose disadvantage on Stealth");
             commands.execute("tactiweave spells prepare healing_word", cleric.createCommandSourceStack());
             helper.assertTrue(actors.snapshots().captureActor(actors.context(cleric)).abilities().stream()
                     .anyMatch(a -> a.id().equals("twclassical:healing_word_1")), "prepared spell missing from actor bindings");
@@ -228,6 +255,11 @@ public final class PlayerCharacterChecks {
             helper.assertTrue(actors.snapshots().captureActor(actors.context(cleric)).abilities().stream()
                 .anyMatch(a -> a.id().equals("twclassical:healing_word_1")), "sheet selection did not prepare Healing Word");
             var milestone = level.getServer().getAdvancements().get(net.minecraft.resources.Identifier.withDefaultNamespace("adventure/kill_a_mob"));
+            boolean denied = false;
+            try { commands.execute("tactiweave character xp add 300", cleric.createCommandSourceStack()); }
+            catch (com.mojang.brigadier.exceptions.CommandSyntaxException expected) { denied = true; }
+            helper.assertTrue(denied && actors.state(cleric.getUUID()).persistent().character().progression().experience() == 0,
+                "non-admin experience command was accepted");
             for (String criterion : milestone.value().criteria().keySet()) cleric.getAdvancements().award(milestone, criterion);
             helper.assertTrue(commands.execute("tactiweave milestones", cleric.createCommandSourceStack()) == 300
                 && commands.execute("tactiweave milestones", cleric.createCommandSourceStack()) == 0
@@ -254,7 +286,10 @@ public final class PlayerCharacterChecks {
                 var accepted = catalogs.reload();
                 PlayerCharacterService.create(player, "test:fighter", "human", new AbilityScores(12,12,12,12,12,12));
                 helper.assertTrue(player.getMaxHealth() == 26, "alternate provider creation or HP policy was bypassed");
-                var levelled = PlayerCharacterService.addExperience(player, 300);
+                var levelled = PlayerCharacterService.addExperience(player, 50);
+                var sheet = com.google.gson.JsonParser.parseString(CharacterSheet.json(player, levelled)).getAsJsonObject();
+                helper.assertTrue(levelled.progression().level() == 2 && sheet.get("expToNext").getAsInt() == 250
+                    && sheet.get("weightCapacity").getAsInt() == 75, "alternate growth or page policy was bypassed");
                 helper.assertTrue(levelled.progression().pendingAsi() == 1
                     && levelled.progression().classId().equals("test:fighter"), "world class lost its own ASI schedule");
                 java.nio.file.Files.writeString(file, definition.replace("\"base\":[]",

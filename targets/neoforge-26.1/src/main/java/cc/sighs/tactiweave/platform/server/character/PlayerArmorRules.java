@@ -18,18 +18,20 @@ public final class PlayerArmorRules {
     /** Returns -1 when the target is not a created player character and native AC must remain authoritative. */
     public static int armorClass(LivingEntity target, CharacterState character, cc.sighs.tactiweave.domain.character.RulesCatalog catalog) {
         if (!(target instanceof Player player) || character == null || !character.created()) return -1;
-        var set = wornSet(player,catalog.armorBindings());
+        var armor = wornArmor(player, catalog);
         int dex = character.modifier(cc.sighs.tactiweave.domain.character.Ability.DEX);
         boolean shield = player.getOffhandItem().is(Items.SHIELD) || player.getMainHandItem().is(Items.SHIELD);
         var definition = catalog.requireClass(character.progression().classId());
         if (definition.policy() != null)
-            return CharacterContentLoader.policy(definition).armorClass(character, set == null ? null : set.rule(), shield);
-        return set == null
+            return CharacterContentLoader.policy(definition).armorClass(character, armor, shield);
+        return armor == null
             ? CharacterRules.armorClass(ArmorCategory.NONE, 0, dex, shield)
-            : CharacterRules.armorClass(set.rule().category(), set.rule().baseAc(), dex, shield);
+            : CharacterRules.armorClass(armor.category(), armor.baseAc(), dex, shield);
     }
 
-    private static cc.sighs.tactiweave.domain.character.EquipmentRules.ArmorBinding wornSet(Player player, Map<String, cc.sighs.tactiweave.domain.character.EquipmentRules.ArmorBinding> bindings) {
+    public static cc.sighs.tactiweave.domain.character.EquipmentRules.Armor wornArmor(Player player,
+            cc.sighs.tactiweave.domain.character.RulesCatalog catalog) {
+        var bindings = catalog.armorBindings();
         cc.sighs.tactiweave.domain.character.EquipmentRules.ArmorBinding found = null;
         for (EquipmentSlot slot : new EquipmentSlot[] {EquipmentSlot.HEAD, EquipmentSlot.CHEST,
                 EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
@@ -40,7 +42,7 @@ public final class PlayerArmorRules {
             if (found == null) found = profile;
             else if (!found.setId().equals(profile.setId()) || !found.rule().equals(profile.rule())) return null;
         }
-        return found;
+        return found == null ? null : found.rule();
     }
 
 }

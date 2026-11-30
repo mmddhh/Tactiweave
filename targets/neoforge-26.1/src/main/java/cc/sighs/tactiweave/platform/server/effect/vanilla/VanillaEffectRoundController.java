@@ -530,6 +530,17 @@ public final class VanillaEffectRoundController {
         try {
             if(!engine.beginOperation(child,permit)) throw new IllegalStateException("periodic damage admission failed");
             admitted=true;frame.damageSource=source;frame.priorInvulnerability=target.invulnerableTime;
+            if (frame.effect.equals("minecraft:on_fire")) {
+                var receipt = cc.sighs.tactiweave.platform.server.damage.CombatNexusAdapter.apply(
+                    level, source, target, operation, "combatnexus:fire", (float) frame.amount, null);
+                frame.accepted = receipt.outcome() == OperationRecord.Outcome.COMPLETED
+                    || receipt.outcome() == OperationRecord.Outcome.PARTIAL;
+                engine.publish(root.encounterId(), operation, 0, receipt.outcome(), frame.effect + " " + receipt.reason(),
+                    0, receipt.health(), true);
+                if (receipt.outcome() == OperationRecord.Outcome.UNKNOWN)
+                    throw new IllegalStateException("turn-end fire outcome unknown");
+                return frame.accepted;
+            }
             frame.accepted=target.hurtServer(level,source,(float)frame.amount);
             if(frame.accepted) target.invulnerableTime=0;
             else if(target.invulnerableTime==0) target.invulnerableTime=frame.priorInvulnerability;

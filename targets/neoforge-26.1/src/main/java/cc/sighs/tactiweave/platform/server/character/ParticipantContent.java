@@ -25,7 +25,10 @@ public record ParticipantContent(UUID actor, String definitionId, int definition
             throw new IllegalArgumentException("participant character content mismatch");
     }
     public int movementTicks(int base) {
+        return movementTicks(base, null);
+    }
+    public int movementTicks(int base, cc.sighs.tactiweave.domain.character.EquipmentRules.Armor armor) {
         if (characterClass == null || characterClass.policy() == null) return base;
-        return CharacterContentLoader.policy(characterClass).movementTicks(characterRace, base);
+        return CharacterContentLoader.policy(characterClass).movementTicks(character, characterRace, armor, base);
     }
 }

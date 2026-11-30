@@ -2,6 +2,9 @@ package cc.sighs.tactiweave.platform.server.fact;
 
 import cc.sighs.tactiweave.domain.actor.NativeAttributeObservation;
 import cc.sighs.tactiweave.platform.server.entity.LiveActorContext;
+import io.github.fatalitaya.combatnexus.combat.api.CombatWorldSessions;
+import io.github.fatalitaya.combatnexus.combat.api.WorldLookup;
+import io.github.fatalitaya.combatnexus.effect.api.EffectContributionIdentity;
 import java.util.*;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -17,7 +20,11 @@ public final class NativeAttributeCapture {
     }
     public static final class Budget {
         private int remaining = 2048;
-        private void visit() { if (--remaining < 0) throw new ScanLimit(); }
+        private void visit() { visit(1); }
+        private void visit(int count) {
+            if (count > remaining) throw new ScanLimit();
+            remaining -= count;
+        }
     }
     public static NativeAttributeObservation capture(LiveActorContext actor, Holder<Attribute> type, Budget budget) {
         actor.verifyCurrent();
@@ -25,6 +32,7 @@ public final class NativeAttributeCapture {
         if (attribute == null) return null;
         double base = attribute.getBaseValue(), effective = attribute.getValue();
         var active = attribute.getModifiers();
+        if (active.isEmpty()) return new NativeAttributeObservation(base, effective, List.of(), true);
         // Do not sort or copy an unbounded third-party collection.
         if (active.size() > 64) return new NativeAttributeObservation(base, effective, List.of(), false);
         var modifiers = active.stream().sorted(Comparator.comparing(m -> m.id().toString())).toList();
@@ -55,6 +63,20 @@ public final class NativeAttributeCapture {
                         effects.computeIfAbsent(modifier, unused -> new ArrayList<>()).add(
                                 BuiltInRegistries.MOB_EFFECT.getKey(effect.getEffect().value()).toString());
                 });
+            }
+            if (actor.level() instanceof WorldLookup world) {
+                String attributeId = type.unwrapKey().orElseThrow().identifier().toString();
+                for (var effect : CombatWorldSessions.managedEffects(world, actor.id(), budget::visit)) {
+                    var nativeId = effect.display().nativeId();
+                    if (nativeId == null) continue;
+                    for (var contribution : effect.attributes()) {
+                        budget.visit();
+                        if (!attributeId.equals(contribution.attribute().toString())) continue;
+                        var id = EffectContributionIdentity.id(effect, contribution);
+                        var modifier = attribute.getModifier(net.minecraft.resources.Identifier.parse(id.toString()));
+                        if (modifier != null) effects.computeIfAbsent(modifier, unused -> new ArrayList<>()).add(nativeId.toString());
+                    }
+                }
             }
         } catch (ScanLimit limit) {
             complete = false;

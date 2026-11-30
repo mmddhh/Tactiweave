@@ -1,6 +1,7 @@
 package cc.sighs.tactiweave.domain.encounter;
 
 import cc.sighs.tactiweave.application.planning.MovementPlanner;
+import cc.sighs.tactiweave.domain.ability.ActionCost;
 import cc.sighs.tactiweave.domain.encounter.operation.OperationRecord;
 import cc.sighs.tactiweave.domain.encounter.operation.ProjectileOrigin;
 import cc.sighs.tactiweave.domain.resolution.CombatRules;
@@ -12,6 +13,25 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class EncounterAuthorityTest {
+    @Test
+    void eachDiscreteCostDebitsAndRefundsOnlyItsOwnAllowance() {
+        for (var point : java.util.List.of(ActionCost.CommitPoint.LEGAL_ATTACK, ActionCost.CommitPoint.ACCEPTED_EFFECT)) {
+            for (var resource : java.util.List.of(ActionCost.Resource.ACTION, ActionCost.Resource.BONUS, ActionCost.Resource.REACTION)) {
+                var economy = new ActionEconomy(30, new TurnAllowance(1, 1, 1, 1, Set.of()));
+                var before = economy.balance();
+                var cost = new ActionCost(resource, point);
+                UUID operation = UUID.randomUUID();
+                assertTrue(economy.spendManualCost(cost, "test:ability", operation));
+                assertEquals(resource == ActionCost.Resource.ACTION ? 0 : 1, economy.balance().actions());
+                assertEquals(resource == ActionCost.Resource.BONUS ? 0 : 1, economy.balance().bonusActions());
+                assertEquals(resource == ActionCost.Resource.REACTION ? 0 : 1, economy.balance().reactions());
+                assertFalse(economy.spendManualCost(cost, "test:ability", UUID.randomUUID()));
+                assertTrue(economy.refund(operation));
+                assertEquals(before, economy.balance());
+                assertFalse(economy.refund(operation));
+            }
+        }
+    }
     @Test
     void interruptedDrawReturnsOnlyItsOwnDebitAcrossCheckpoint() {
         var attack = cc.sighs.tactiweave.domain.ability.ActionCost.ATTACK;

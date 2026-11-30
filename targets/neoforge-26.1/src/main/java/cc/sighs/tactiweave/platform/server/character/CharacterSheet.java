@@ -50,8 +50,10 @@ public final class CharacterSheet {
         root.addProperty("subclass", progression.subclassId());
         root.addProperty("level", progression.level());
         root.addProperty("exp", progression.experience());
-        root.addProperty("expLevelStart", catalog.defaults().experienceForLevel(progression.level()));
-        root.addProperty("expToNext", catalog.defaults().experienceForLevel(progression.level() + 1));
+        var policy = CharacterContentLoader.policy(definition);
+        var experience = policy.experienceTable(catalog.defaults());
+        root.addProperty("expLevelStart", experience.threshold(progression.level()));
+        root.addProperty("expToNext", experience.threshold(progression.level() + 1));
         root.addProperty("proficiency", progression.proficiencyBonus());
         root.add("pools", new Gson().toJsonTree(new CharacterResources(player).pools()));
         root.addProperty("created", true);
@@ -89,7 +91,7 @@ public final class CharacterSheet {
         scores.addProperty("wis", abilities.wisdom());
         scores.addProperty("cha", abilities.charisma());
         root.add("abilities", scores);
-        root.addProperty("weightCapacity", abilities.strength() * 15);
+        root.addProperty("weightCapacity", policy.carryingCapacity(character));
         root.addProperty("ac", cc.sighs.tactiweave.domain.resolution.RuleResolver.armorClass(
             ServerRuntime.encounters(player.level().getServer()).actorStates().snapshots().defense(player)));
         root.addProperty("hp", player.getHealth());

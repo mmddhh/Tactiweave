@@ -19,6 +19,7 @@ final class ClassicalBackgrounds {
     static void commands(RegisterCommandsEvent event) {
         var background = Commands.literal("background");
         var check = Commands.literal("check");
+        check.then(Commands.literal("stealth").executes(c -> roll(c.getSource().getPlayerOrException(), new Skill("stealth", Ability.DEX))));
         BACKGROUNDS.forEach((id, skill) -> {
             background.then(Commands.literal(id).executes(c -> choose(c.getSource().getPlayerOrException(), id)));
             check.then(Commands.literal(skill.id()).executes(c -> roll(c.getSource().getPlayerOrException(), skill)));
@@ -56,6 +57,11 @@ final class ClassicalBackgrounds {
         boolean trained = skill.equals(BACKGROUNDS.get(state.extension().values().get("background")));
         int bonus = state.modifier(skill.ability()) + (trained ? state.proficiencyBonus() : 0);
         int die = 1 + player.getRandom().nextInt(20);
+        if (skill.id().equals("stealth")) {
+            var catalog = ServerRuntime.content(player.level().getServer()).current();
+            var armor = cc.sighs.tactiweave.platform.server.character.PlayerArmorRules.wornArmor(player, catalog);
+            if (armor != null && armor.stealth()) die = Math.min(die, 1 + player.getRandom().nextInt(20));
+        }
         player.sendSystemMessage(Component.translatable("background.twclassical.check", skill.id(), die, bonus, die + bonus));
         return die + bonus;
     }

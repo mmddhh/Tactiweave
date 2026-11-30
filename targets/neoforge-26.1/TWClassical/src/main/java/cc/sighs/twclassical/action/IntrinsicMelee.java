@@ -43,6 +43,10 @@ public final class IntrinsicMelee extends AbilityAdapter {
         return actor.level().clip(new ClipContext(eye, target.getEyePosition(), ClipContext.Block.COLLIDER,
             ClipContext.Fluid.NONE, actor.body())).getType() == HitResult.Type.MISS;
     }
+    public cc.sighs.tactiweave.platform.network.ActionProtocol.EntityGeometry entityGeometry(LiveActorContext actor) {
+        // Points in adjacent unit cells can be just under two blocks apart along each axis.
+        return new cc.sighs.tactiweave.platform.network.ActionProtocol.EntityGeometry(Math.sqrt(12), 1, true);
+    }
     public void start(LiveActorContext actor, AbilityExecutionContext execution) {
         execution.melee();
     }

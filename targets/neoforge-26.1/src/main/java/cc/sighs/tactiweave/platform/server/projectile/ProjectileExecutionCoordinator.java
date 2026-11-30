@@ -561,8 +561,8 @@ public final class ProjectileExecutionCoordinator {
                     profile = MobAttackProfiles.of(livingOwner, contentCache.find(encounterId).content());
             }
             // A captured launch already fixed the total with its own bonus; recompute from those dice only.
-            int attackBonus = profile != null ? profile.attackBonus()
-                : launchTrace != null ? launchTrace.rollTotal() - launchTrace.selectedDie()
+            int attackBonus = launchTrace != null ? launchTrace.rollTotal() - launchTrace.selectedDie()
+                : profile != null ? profile.attackBonus()
                 : CombatRules.ATTACK_BONUS;
             var damagePlan = damageResolution.resolveAttack(encounterId, armorClass, reduction, origin.arrowBaseDamage(),
                 mode, launchTrace, attackBonus, profile);

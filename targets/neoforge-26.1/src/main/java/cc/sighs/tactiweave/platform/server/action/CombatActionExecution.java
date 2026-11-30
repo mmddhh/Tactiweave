@@ -570,11 +570,10 @@ public final class CombatActionExecution implements cc.sighs.tactiweave.platform
             profile = contentCache.attackProfile(state.id(), player.getUUID());
             if (profile == null) profile = MobAttackProfiles.of(player, contentCache.find(state.id()).content());
         }
-        double base = 0;
-        var plan = damageResolution.resolveAttack(state.id(), ac, reduction, base, mode, null,
+        var plan = damageResolution.resolveAttack(state.id(), ac, reduction, 0, mode, null,
             profile == null ? CombatRules.ATTACK_BONUS : profile.attackBonus(), profile);
         var roll = plan.roll();
-        return attackTrace(operation, targetId, mode, roll, ac, base, reduction,
+        return attackTrace(operation, targetId, mode, roll, ac, plan.input().baseDamage(), reduction,
             plan.damage(), false, 0, 0, null);
     }
     private void requireThread() { if (!server.isSameThread()) throw new IllegalStateException("combat action requires server thread"); }

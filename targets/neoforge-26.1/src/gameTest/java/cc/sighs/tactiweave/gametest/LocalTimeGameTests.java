@@ -1490,7 +1490,9 @@ public final class LocalTimeGameTests {
         helper.assertTrue(opening.phase() == EncounterPhase.CANDIDATE && player.getUUID().equals(opening.current()),
             "five-round fixture did not arrange the player's candidate opener");
         service.combat().attack(player, zombie.getUUID(), UUID.randomUUID(), opening.version());
-        for (int tick = 1; tick <= 200; tick++) {
+        // Each round includes the complete environment clock and the mob's staged attack.
+        final int deadline = 400;
+        for (int tick = 1; tick <= deadline; tick++) {
             final int observedTick = tick;
             helper.runAtTickTime(tick, () -> {
                 if (closed.get()) return;
@@ -1590,7 +1592,7 @@ public final class LocalTimeGameTests {
                                     "DISENGAGE remained active after its turn ended");
                         }
                     }
-                    if (observedTick == 200) {
+                    if (observedTick == deadline) {
                         String diagnosis = "round=" + state.round() + " phase=" + state.phase()
                             + " current=" + state.current() + " player=" + player.getUUID()
                             + " zombie=" + zombie.getUUID() + " env=" + state.environmentRemaining()

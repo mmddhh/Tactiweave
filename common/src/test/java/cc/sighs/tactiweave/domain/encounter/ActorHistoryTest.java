@@ -97,6 +97,23 @@ class ActorHistoryTest {
         assertEquals(1.0, owner.state(actor).persistent().resources().get("test:resource"));
         assertNotNull(owner.faultReason(actor));
     }
+    @Test void outstandingHoldKeepsReservationEvidenceThroughExpiryAndRestore() {
+        var owner = owner(1);
+        owner.setRecordedTick(1);
+        UUID root = UUID.randomUUID();
+        var costs = Map.of("test:mana", 1);
+        var reserve = new ActorStates.Command(UUID.randomUUID(), actor, 1,
+                List.of(new ActorStates.ReserveCosts(root, costs, costs)));
+        owner.apply(reserve);
+        assertEquals(0, owner.expireHistory(100, 10));
+        var restored = restore(owner);
+        assertEquals(reserve, restored.receipt(reserve.operation()).command());
+        restored.apply(new ActorStates.Command(UUID.randomUUID(), actor, 2,
+                List.of(new ActorStates.SettleCosts(root, true))));
+        restored.expireHistory(101, 10);
+        assertNull(restored.receipt(reserve.operation()));
+    }
+
     @Test void expireHistoryDropsOnlyOldTerminalUnreferencedRecords() {
         var owner = owner(10);
         owner.setRecordedTick(1000);

@@ -10,15 +10,10 @@ public record CatalogDefaults(MobDefinition mob, List<Integer> experience, TurnA
     public static final CatalogDefaults EMPTY = new CatalogDefaults(null, List.of(), TurnAllowance.EMPTY, Map.of());
 
     public CatalogDefaults {
-        experience = List.copyOf(experience);
+        experience = new CharacterPolicy.ExperienceTable(experience).thresholds();
         java.util.Objects.requireNonNull(turns);
         classes = Map.copyOf(classes);
         classes.keySet().forEach(cc.sighs.tactiweave.domain.fact.FactKey::requireId);
-        if (experience.size() > DndLeveling.MAX_LEVEL || !experience.isEmpty() && experience.get(0) != 0)
-            throw new IllegalArgumentException("invalid experience table");
-        for (int n = 1; n < experience.size(); n++)
-            if (experience.get(n) <= experience.get(n - 1))
-                throw new IllegalArgumentException("experience thresholds must increase");
     }
 
     public TurnAllowance allowance(CharacterState character) {
@@ -29,13 +24,10 @@ public record CatalogDefaults(MobDefinition mob, List<Integer> experience, TurnA
     }
 
     public int levelForExperience(int xp) {
-        if (experience.isEmpty()) throw new IllegalStateException("no experience progression installed");
-        int level = 1;
-        while (level < experience.size() && xp >= experience.get(level)) level++;
-        return level;
+        return new CharacterPolicy.ExperienceTable(experience).level(xp);
     }
 
     public int experienceForLevel(int level) {
-        return level < 1 || level > experience.size() ? 0 : experience.get(level - 1);
+        return new CharacterPolicy.ExperienceTable(experience).threshold(level);
     }
 }

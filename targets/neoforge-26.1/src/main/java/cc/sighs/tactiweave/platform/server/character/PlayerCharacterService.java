@@ -106,7 +106,8 @@ public final class PlayerCharacterService {
         var progression = character.progression();
         int oldLevel = progression.level();
         int experience = DndLeveling.addExperience(progression.experience(), amount);
-        int newLevel = catalog.defaults().levelForExperience(experience);
+        var policy = CharacterContentLoader.policy(characterClass);
+        int newLevel = policy.experienceTable(catalog.defaults()).level(experience);
         progression = progression.withExperience(experience).withLevel(newLevel);
         for (int level = oldLevel + 1; level <= newLevel; level++)
             if (characterClass.asiLevels().contains(level)) progression = progression.grantAsiLevel(level);
@@ -114,7 +115,7 @@ public final class PlayerCharacterService {
         var command = new ActorStates.Command(operation, player.getUUID(), current.revision(),
             changes(current, characterClass, new ActorStates.Character(next, null, amount)), null);
         actors.command(new LiveActorContext(player), command);
-        if (newLevel != oldLevel) applyMaxHealth(player, CharacterContentLoader.policy(characterClass).maxHealth(characterClass, next));
+        if (newLevel != oldLevel) applyMaxHealth(player, policy.maxHealth(characterClass, next));
         return next;
     }
 

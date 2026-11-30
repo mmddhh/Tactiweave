@@ -94,14 +94,11 @@ final class LocalActionPreview {
                 return !geometry.sight() || p.level().clip(new ClipContext(eye, entity.getEyePosition(), ClipContext.Block.COLLIDER,
                     ClipContext.Fluid.NONE, p)).getType() == HitResult.Type.MISS;
             }
-            if (p.getDimensions(p.getPose()).makeBoundingBox(f.x,f.y,f.z).intersects(entity.getBoundingBox())) return false;
-            if (behavior.equals("dndturn:intrinsic_melee") || behavior.equals("dndturn:melee")) {
-                if (new GridCell((int)Math.floor(f.x),(int)Math.floor(f.y),(int)Math.floor(f.z))
-                    .chebyshev(new GridCell(entity.blockPosition().getX(),entity.blockPosition().getY(),entity.blockPosition().getZ()))>1) return false;
-            } else if (projectile == null && !"dndturn:entity_item".equals(behavior)) return false;
-            double reach=projectile != null?6:3;
-            if (f.distanceToSqr(entity.position())>reach*reach) return false;
-            end=entity.getEyePosition();
+            // Providers without local targeting geometry are still available through server offers.
+            if (projectile == null) return false;
+            if (p.getDimensions(p.getPose()).makeBoundingBox(f.x,f.y,f.z).intersects(entity.getBoundingBox())
+                    || f.distanceToSqr(entity.position()) > 36) return false;
+            end = entity.getEyePosition();
         } else {
             end=new Vec3(target.cell().x()+target.x(),target.cell().y()+target.y(),target.cell().z()+target.z());
             double range=projectile != null?6:p.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.BLOCK_INTERACTION_RANGE);

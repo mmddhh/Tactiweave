@@ -13,6 +13,12 @@ final class ClassicalCharacterPolicy implements CharacterPolicy {
     private static final java.util.Set<String> SIMPLE = java.util.Set.of("club", "dagger", "greatclub", "handaxe", "javelin",
         "light_hammer", "mace", "quarterstaff", "sickle", "spear", "light_crossbow", "dart", "shortbow", "sling");
     public int movementTicks(CharacterRace race, int base) { return Math.clamp(race.speed(), 1, 120); }
+    public int movementTicks(CharacterState character, CharacterRace race, EquipmentRules.Armor armor, int base) {
+        int speed = movementTicks(race, base);
+        if (armor != null && character.abilities().strength() < armor.strength() && !race.id().equals("dndturn:dwarf"))
+            return Math.max(1, speed - 10);
+        return speed;
+    }
     public int weaponProficiency(CharacterState state, String item, EquipmentRules.Weapon weapon) {
         if (!cc.sighs.twclassical.characters.IronEquipment.WEAPONS.containsKey(item)) return 0;
         var name = item.substring("dndturn:iron_".length());

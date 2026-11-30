@@ -68,6 +68,10 @@ public abstract class PlayerBehavior extends MinecraftAbilityAdapter {
     /** No replay: persisted evidence cannot prove that Minecraft side effects did not happen. */
     public String recoveryReason() { return "behavior execution evidence uncertain; not replayed"; }
     protected double entityRange() { return 3; }
+    @Override public cc.sighs.tactiweave.platform.network.ActionProtocol.EntityGeometry entityGeometry(LiveActorContext actor) {
+        return definition().targets().contains(ActionIntent.TargetKind.ENTITY)
+                ? new cc.sighs.tactiweave.platform.network.ActionProtocol.EntityGeometry(entityRange(), 0, true) : null;
+    }
     protected ClipContext.Fluid fluids(ServerPlayer player, ActionIntent intent) { return ClipContext.Fluid.NONE; }
     public boolean canExecute(ServerPlayer player, ActionIntent intent, Vec3 feet) {
         if (intent.target().kind() == ActionIntent.TargetKind.SELF) return true;

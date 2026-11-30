@@ -134,6 +134,10 @@ public final class ActionPlanChecks {
     private static ActionProtocol.Ability attackAbility(String id) {
         return new ActionProtocol.Ability(id, "攻击",
             ActionIntent.Capability.ATTACK,
-            java.util.Set.of(ActionIntent.TargetKind.ENTITY), 1, null);
+            java.util.Set.of(ActionIntent.TargetKind.ENTITY), 1,
+            id.equals("dndturn:intrinsic_melee")
+                ? cc.sighs.tactiweave.domain.ability.GrantEvidence.intrinsic("test:natural", 1, UUID.randomUUID(), UUID.randomUUID())
+                : cc.sighs.tactiweave.domain.ability.GrantEvidence.equipment(ActionIntent.Hand.MAIN_HAND,
+                    new ActionIntent.ItemReference(3, "test-item")));
     }
 }

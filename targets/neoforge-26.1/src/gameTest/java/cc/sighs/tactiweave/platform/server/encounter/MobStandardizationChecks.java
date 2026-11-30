@@ -243,11 +243,13 @@ public final class MobStandardizationChecks {
             mob.discard(); player.discard(); if (opponent != null) opponent.discard();
             for(long key:forced){var c=ChunkPos.unpack(key);level.setChunkForced(c.x(),c.z(),false);} forced.clear();
         };
+        UUID[] operation={null}, encounter={null};
         h.runAtTickTime(299, () -> {
-            try { h.fail("ranged encounter timed out before its projectile and retaliation settled"); }
+            try { h.fail("ranged encounter timed out before its projectile and retaliation settled: " +
+                    (encounter[0] == null ? "waiting for shooter" : service.lifecycle().results(encounter[0], 0, 128)
+                        .results().stream().map(r -> r.snapshot().kind() + "/" + r.reason() + "/" + r.actualDamage()).toList())); }
             finally { cleanup.run(); }
         });
-        UUID[] operation={null}, encounter={null};
         h.startSequence().thenIdle(20).thenExecute(()->{
             // The field admits a mob with an actual directed lock; presence alone is not enough.
             mob.setTarget(player);

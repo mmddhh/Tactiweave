@@ -23,7 +23,6 @@ public final class CharacterResources {
         actors = runtime.actorStates();
         var encounter = runtime.encounterOf(player.getUUID());
         var binding = encounter == null ? null : runtime.contentCache().find(encounter);
-        if (encounter != null && binding == null) throw new IllegalStateException("encounter character catalog unavailable");
         if (encounter != null && binding == null) throw new IllegalStateException("encounter resource catalog unavailable");
         catalog = binding == null ? ServerRuntime.content(server).current() : binding.contentFor(player.getUUID());
         character = binding == null ? actors.state(player.getUUID()).persistent().character() : binding.require(player.getUUID()).character();
@@ -60,12 +59,14 @@ public final class CharacterResources {
             if (pool == null) throw new IllegalArgumentException("unknown character resource: " + key);
             limits.put(key, pool.capacity());
         }
-        var commandId = UUID.nameUUIDFromBytes((id + "/reserve").getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        command(commandId, List.of(new ActorStates.ReserveCosts(id, costs, limits)));
+        command(reservationId(id), List.of(new ActorStates.ReserveCosts(id, costs, limits)));
         return id;
     }
 
     public Set<UUID> reservations() { return actors.state(player.getUUID()).persistent().resourceHolds().keySet(); }
+    public static UUID reservationId(UUID id) {
+        return UUID.nameUUIDFromBytes((id + "/reserve").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
     public static UUID settlementId(UUID id) {
         return UUID.nameUUIDFromBytes((id + "/settle").getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
@@ -76,7 +77,8 @@ public final class CharacterResources {
     /** A trusted provider selects the trigger and amounts. Actor state settles the complete exchange atomically. */
     public void recover(UUID operation, Map<String, Integer> amounts, Map<String, Integer> costs) {
         var rules = pools();
-        var recovery = PoolCosts.amounts(amounts);
+        // A rest with only healing still needs an actor-side acceptance receipt.
+        var recovery = amounts.isEmpty() && costs.isEmpty() ? Map.<String, Integer>of() : PoolCosts.amounts(amounts);
         for (var entry : recovery.entrySet()) {
             var pool = rules.get(entry.getKey());
             if (pool == null || entry.getValue() > pool.capacity()) throw new IllegalArgumentException("invalid recovery amount");
@@ -91,7 +93,7 @@ public final class CharacterResources {
             changes.add(new ActorStates.ReserveCosts(operation, costs, limits));
             changes.add(new ActorStates.SettleCosts(operation, true));
         }
-        changes.add(new ActorStates.RecoverPools(recovery));
+        if (!recovery.isEmpty()) changes.add(new ActorStates.RecoverPools(recovery));
         command(operation, changes);
     }
     private void command(UUID id, List<ActorStates.Change> changes) {

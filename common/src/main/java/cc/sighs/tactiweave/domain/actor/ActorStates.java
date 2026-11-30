@@ -318,7 +318,9 @@ public final class ActorStates {
                 if (liveInvocations.contains(invocation.operation())) { live = true; break; }
             if (live) continue;
             if (receipt.command().changes().stream().anyMatch(change ->
-                    change instanceof Character character && character.awardedExperience() != null)) continue;
+                    change instanceof Character character && character.awardedExperience() != null
+                    || change instanceof ReserveCosts reserve && state(receipt.command().actor())
+                        .persistent().resourceHolds().containsKey(reserve.reservation()))) continue;
             receipts.remove(entry.getKey());
             creations.remove(entry.getKey());
             removed++;

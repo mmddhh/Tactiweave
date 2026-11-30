@@ -617,7 +617,9 @@ public final class EncounterLifecycleCoordinator {
         var capturedContent = contentCache.prepareStart(encounterId, entities, actorStates);
         var turns = new java.util.HashMap<UUID, cc.sighs.tactiweave.domain.encounter.TurnAllowance>();
         capturedContent.participants().forEach((id, participant) -> {
-            budgets.put(id, participant.movementTicks(budgets.get(id)));
+            var armor = resolve(id) instanceof ServerPlayer player
+                    ? cc.sighs.tactiweave.platform.server.character.PlayerArmorRules.wornArmor(player, capturedContent.content()) : null;
+            budgets.put(id, participant.movementTicks(budgets.get(id), armor));
             turns.put(id, capturedContent.content().defaults().allowance(participant.character()));
         });
         contentCache.install(capturedContent);
@@ -1131,7 +1133,19 @@ public final class EncounterLifecycleCoordinator {
         projectiles.expireOrigins(retention);
     }
     private void resolveRestoredWork(UUID encounterId) {
-        for (var evidence : List.copyOf(persistence.checkpoints().values())) {
+        var checkpoints = persistence.checkpoints();
+        for (UUID owner : engine.stateView(encounterId).members().keySet()) {
+            for (UUID operation : actorStates.state(owner).persistent().resourceHolds().keySet()) {
+                var checkpoint = checkpoints.get(operation);
+                if (checkpoint != null && checkpoint.resourceCost() != null && owner.equals(checkpoint.owner())
+                        && encounterId.equals(engine.canonicalEncounterId(checkpoint.encounter()))) continue;
+                UUID audit = UUID.nameUUIDFromBytes((owner + "/" + operation + "/orphan-hold").getBytes(StandardCharsets.UTF_8));
+                // The independent actor save has no encounter timestamp for a missing checkpoint.
+                engine.recordRestoredUnknown(encounterId, audit, owner, owner, null, 0,
+                        "resource reservation without matching checkpoint: " + operation);
+            }
+        }
+        for (var evidence : checkpoints.values()) {
             if (!engine.canonicalEncounterId(evidence.encounter()).equals(encounterId)) continue;
             try {
                 reconcileResourceCost(evidence);
@@ -1140,6 +1154,7 @@ public final class EncounterLifecycleCoordinator {
                 engine.recordRestoredUnknown(encounterId, audit, evidence.owner(), evidence.owner(), null,
                     evidence.tick(), "resource settlement requires review: " + evidence.operation());
                 LOGGER.warn("Resource settlement retained for review, operation={}", evidence.operation(), conflict);
+                continue;
             }
             if (evidence.phase() == AbilityCheckpoint.Phase.TERMINAL) continue;
             if (engine.pendingOperation(encounterId, evidence.operation()) == null) continue;
@@ -1163,19 +1178,26 @@ public final class EncounterLifecycleCoordinator {
     }
     private void reconcileResourceCost(AbilityCheckpoint evidence) {
         var cost = evidence.resourceCost();
-        if (cost == null || !(resolve(evidence.owner()) instanceof ServerPlayer player)) return;
+        if (cost == null) return;
         var held = actorStates.state(evidence.owner()).persistent().resourceHolds().get(evidence.operation());
-        boolean accepted = cost.stage() == AbilityCheckpoint.CostStage.ACCEPTED
-            || cost.stage() == AbilityCheckpoint.CostStage.CONFIRMED
-            || cost.child() != null && engine.acceptedResourceStep(engine.canonicalEncounterId(evidence.encounter()),
+        boolean accepted = cost.child() != null && engine.acceptedResourceStep(engine.canonicalEncounterId(evidence.encounter()),
                 evidence.operation(), cost.child());
+        if (!accepted && (cost.stage() == AbilityCheckpoint.CostStage.ACCEPTED
+                || cost.stage() == AbilityCheckpoint.CostStage.CONFIRMED))
+            throw new IllegalStateException("missing encounter admission for accepted cost");
+        var reservation = actorStates.receipt(cc.sighs.tactiweave.platform.server.character.CharacterResources.reservationId(evidence.operation()));
+        if (reservation != null && (!reservation.command().actor().equals(evidence.owner())
+                || reservation.command().changes().size() != 1
+                || !(reservation.command().changes().getFirst() instanceof cc.sighs.tactiweave.domain.actor.ActorStates.ReserveCosts reserve)
+                || !reserve.reservation().equals(evidence.operation()) || !reserve.costs().equals(cost.amounts())))
+            throw new IllegalStateException("resource reservation receipt conflicts with checkpoint");
         var receipt = actorStates.receipt(cc.sighs.tactiweave.platform.server.character.CharacterResources.settlementId(evidence.operation()));
         if (receipt != null) {
             var changes = receipt.command().changes();
             if (!receipt.command().actor().equals(evidence.owner()) || changes.size() != 1
                     || !(changes.get(0) instanceof cc.sighs.tactiweave.domain.actor.ActorStates.SettleCosts settlement)
                     || !settlement.reservation().equals(evidence.operation()) || held != null
-                    || accepted && !settlement.commit() || cost.stage() == AbilityCheckpoint.CostStage.DECLINED && settlement.commit())
+                    || settlement.commit() != accepted || cost.stage() == AbilityCheckpoint.CostStage.DECLINED && settlement.commit())
                 throw new IllegalStateException("inconsistent resource settlement receipt");
             return;
         }
@@ -1187,6 +1209,9 @@ public final class EncounterLifecycleCoordinator {
             return;
         }
         if (!cost.amounts().equals(held)) throw new IllegalStateException("checkpoint resource costs conflict");
+        if (!(resolve(evidence.owner()) instanceof ServerPlayer player)
+                || !evidence.ownerInstance().equals(((PresentationIdentity) player).tactiweave$presentationInstance()))
+            throw new IllegalStateException("resource owner instance unavailable or replaced");
         var resources = new cc.sighs.tactiweave.platform.server.character.CharacterResources(player);
         switch (cost.stage()) {
             case ACCEPTED, CONFIRMED -> resources.settle(evidence.operation(), true);

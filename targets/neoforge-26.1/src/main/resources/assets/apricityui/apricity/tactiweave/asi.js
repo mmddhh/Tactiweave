@@ -76,7 +76,7 @@
 
     confirmEl.addEventListener("click", function () {
       if (picked.length !== needed()) return;
-      payloadEl.value = JSON.stringify({ mode: mode, abilities: picked });
+      payloadEl.value = JSON.stringify({ mode: mode, abilities: picked, revision: data.revision });
     });
 
     if (msgEl) {
