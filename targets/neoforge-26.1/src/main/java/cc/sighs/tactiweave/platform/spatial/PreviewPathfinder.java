@@ -38,6 +38,9 @@ public final class PreviewPathfinder {
     private final Map<BlockPos, net.minecraft.world.level.block.state.BlockState> observed = new LinkedHashMap<>();
     private Iterator<Map.Entry<BlockPos, net.minecraft.world.level.block.state.BlockState>> observations;
     private Set<GridCell> goals = Set.of();
+    private java.util.function.Predicate<Vec3> approach;
+    private Vec3 approachCenter;
+    private double approachRange;
     private GridCell reached;
     private long order;
     private boolean finished;
@@ -204,12 +207,24 @@ public final class PreviewPathfinder {
     }
     /** Incremental multi-goal A*: stop at the first valid goal, never await every candidate. */
     public void begin(Set<GridCell> targets) {
-        goals = Set.copyOf(targets); finished = goals.isEmpty(); reached = null;
+        approach = null;
+        goals = Set.copyOf(targets);
+        resetSearch(goals.isEmpty());
+    }
+    public void beginApproach(Vec3 center, double range, java.util.function.Predicate<Vec3> legal) {
+        approachCenter = center;
+        approachRange = range;
+        approach = Objects.requireNonNull(legal);
+        resetSearch(false);
+    }
+    private void resetSearch(boolean empty) {
+        finished = empty; reached = null;
         open.clear(); distances.clear(); parents.clear(); order = 0;
         if (!finished) { distances.put(root, 0.0); open.add(new Open(root,0,heuristic(root),0,order++)); }
     }
     private double heuristic(GridCell cell) {
         Vec3 from = surfaces.get(cell);
+        if (approach != null) return Math.max(0, Math.hypot(from.x - approachCenter.x, from.z - approachCenter.z) - approachRange);
         // Unresolved surfaces may have fractional heights. Horizontal distance remains
         // a lower bound, including the exact fractional start and selected endpoint.
         return goals.stream().mapToDouble(goal -> {
@@ -222,7 +237,9 @@ public final class PreviewPathfinder {
         while (!finished && expansions-- > 0 && !open.isEmpty()) {
             Open item = open.remove(); var from = item.cell();
             if (distances.get(from) != item.distance()) continue;
-            if (goals.contains(from)) { reached = from; finished = true; break; }
+            if (approach == null ? goals.contains(from) : approach.test(surfaces.get(from))) {
+                reached = from; finished = true; break;
+            }
             if (item.steps() >= MAX_STEPS) continue;
             Vec3 a = surfaces.get(from);
             for (int dx=-1;dx<=1;dx++) for (int dz=-1;dz<=1;dz++) {

@@ -66,7 +66,7 @@ final class ClassicalRest {
             int level = character.progression().level();
             String sorcery = "twclassical:sorcerous_restoration", arcane = "twclassical:arcane_recovery";
             if (pools.containsKey(sorcery) && pools.get(sorcery).available() > 0
-                    && pools.get("twclassical:sorcery_points").expended() > 0) {
+                    && pools.containsKey("twclassical:sorcery_points") && pools.get("twclassical:sorcery_points").expended() > 0) {
                 recovery.put("twclassical:sorcery_points", level / 2);
                 costs = Map.of(sorcery, 1);
             }
@@ -88,7 +88,8 @@ final class ClassicalRest {
         if (!recovery.isEmpty()) resources.recover(operation, recovery, costs);
     }
 
-    private static void spendDice(ServerPlayer player, CompoundTag tag, CharacterResources resources) {
+    private static void spendDice(ServerPlayer player, CompoundTag tag, CharacterResources resources, UUID operation,
+                                  CompoundTag receipt) {
         int requested = tag.getIntOr("dice", 0);
         tag.remove("dice");
         if (requested <= 0 || player.getHealth() >= player.getMaxHealth()) return;
@@ -99,10 +100,31 @@ final class ClassicalRest {
         int sides = ServerRuntime.content(server).current().requireClass(character.progression().classId()).hitDie();
         int modifier = character.abilities().modifier(Ability.CON);
         for (int i = 0; i < Math.min(requested, pool.available()) && player.getHealth() < player.getMaxHealth(); i++) {
-            var hold = resources.reserve(Map.of("twclassical:hit_dice", 1));
+            UUID request = UUID.nameUUIDFromBytes((operation + "/die/" + i).getBytes(StandardCharsets.UTF_8));
+            if (ServerRuntime.encounters(server).actorStates().receipt(CharacterResources.settlementId(request)) != null
+                    || resources.reservations().contains(request))
+                throw new IllegalStateException("hit die already reserved or settled; healing outcome requires review");
+            var step = new CompoundTag();
+            receipt.put("die_" + i, step);
+            int roll = 1 + player.getRandom().nextInt(sides);
+            step.putInt("roll", roll);
+            step.putInt("modifier", modifier);
+            var hold = resources.reserve(request, Map.of("twclassical:hit_dice", 1));
             resources.settle(hold, true);
-            player.heal(Math.max(1, 1 + player.getRandom().nextInt(sides) + modifier));
+            applyHealing(player, request, "twclassical:hit_dice", Math.max(1, roll + modifier), step);
         }
+    }
+
+    private static void applyHealing(ServerPlayer player, UUID request, String source, double amount, CompoundTag receipt) {
+        receipt.putString("request", request.toString());
+        receipt.putDouble("amount", amount);
+        receipt.putString("result", "SUBMITTED");
+        var settled = cc.sighs.tactiweave.platform.server.damage.CombatNexusAdapter.heal(player.level(), player, player,
+            request, source, amount);
+        receipt.putString("result", settled.outcome().name());
+        receipt.putDouble("recovered", settled.actualRecovery());
+        if (settled.outcome() == io.github.fatalitaya.combatnexus.combat.healing.api.HealingSettlement.Outcome.UNKNOWN)
+            throw new IllegalStateException("rest healing outcome unknown");
     }
 
     private static CompoundTag data(ServerPlayer player) {
@@ -127,7 +149,8 @@ final class ClassicalRest {
         if (!(event.getEntity() instanceof ServerPlayer player) || player.isSpectator()) return;
         var level = player.level();
         var runtime = ServerRuntime.existingEncounter(level.getServer());
-        if (runtime == null || !runtime.actorStates().state(player.getUUID()).persistent().character().created()) return;
+        if (runtime == null || runtime.actorStates().unavailable(player.getUUID()) != null
+                || !runtime.actorStates().state(player.getUUID()).persistent().character().created()) return;
         var tag = data(player);
         long tick = level.getGameTime();
         long clock = level.getServer().overworld().getDefaultClockTime();
@@ -155,16 +178,35 @@ final class ClassicalRest {
         long last = tag.getLongOr("longClock", Long.MIN_VALUE / 2);
         boolean longRest = (slept || elapsed >= 8 * HOUR) && clock - last >= 24L * HOUR;
         if (longRest || elapsed % HOUR == 0) {
+            if (tag.contains("settlement") && !tag.getCompoundOrEmpty("settlement").getBooleanOr("complete", false)) return;
             var operation = UUID.nameUUIDFromBytes((player.getUUID() + "/rest/" + tick + "/" + longRest)
                     .getBytes(StandardCharsets.UTF_8));
+            var actor = runtime.actorStates().state(player.getUUID()).persistent().character();
+            var definition = ServerRuntime.content(level.getServer()).current().classes().get(actor.progression().classId());
+            if (definition == null || !ClassicalDefaults.POLICY.equals(definition.policy())) return;
             var resources = new CharacterResources(player);
-            recover(player, resources, operation, longRest);
-            if (!longRest) spendDice(player, tag, resources);
-            if (longRest) {
-                tag.remove("dice");
-                player.setHealth(player.getMaxHealth());
-                tag.putLong("longClock", clock);
-                elapsed = 0;
+            var receipt = new CompoundTag();
+            receipt.putString("operation", operation.toString());
+            receipt.putLong("tick", tick);
+            receipt.putBoolean("long", longRest);
+            tag.put("settlement", receipt);
+            try {
+                if (runtime.actorStates().receipt(operation) != null)
+                    throw new IllegalStateException("rest recovery already recorded; healing outcome requires review");
+                recover(player, resources, operation, longRest);
+                receipt.putBoolean("poolsSettled", true);
+                if (longRest) {
+                    tag.remove("dice");
+                    applyHealing(player, operation, "twclassical:long_rest", Math.max(0, player.getMaxHealth() - player.getHealth()), receipt);
+                    tag.putLong("longClock", clock);
+                    elapsed = 0;
+                } else spendDice(player, tag, resources, operation, receipt);
+                receipt.putBoolean("complete", true);
+            } catch (RuntimeException failure) {
+                receipt.putString("failure", failure.getClass().getSimpleName());
+                com.mojang.logging.LogUtils.getLogger().error("Rest settlement {} requires review", operation, failure);
+                player.sendSystemMessage(Component.translatable("rest.twclassical.review", operation.toString()));
+                return;
             }
             player.sendSystemMessage(Component.translatable(longRest ? "rest.twclassical.long" : "rest.twclassical.short"));
         }

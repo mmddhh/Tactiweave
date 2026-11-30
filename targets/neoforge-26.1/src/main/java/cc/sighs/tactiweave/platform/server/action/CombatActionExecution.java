@@ -153,9 +153,10 @@ public final class CombatActionExecution implements cc.sighs.tactiweave.platform
     public static boolean inMeleeReach(LivingEntity actor, LivingEntity target) {
         BlockPos from = actor.blockPosition();
         BlockPos to = target.blockPosition();
-        return from.distManhattan(to) <= 3
+        int reach = cc.sighs.tactiweave.platform.server.character.PlayerWeaponRules.meleeReach(actor);
+        return (!(actor instanceof ServerPlayer) || actor.distanceToSqr(target) <= 9)
             && new GridCell(from.getX(), from.getY(), from.getZ()).chebyshev(
-                new GridCell(to.getX(), to.getY(), to.getZ())) <= CombatRules.MELEE_RANGE
+                new GridCell(to.getX(), to.getY(), to.getZ())) <= reach
             && actor.hasLineOfSight(target);
     }
 

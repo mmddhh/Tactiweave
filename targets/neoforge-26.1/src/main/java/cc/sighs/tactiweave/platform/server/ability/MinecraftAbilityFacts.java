@@ -14,6 +14,7 @@ import net.minecraft.world.phys.Vec3;
 public interface MinecraftAbilityFacts {
     /** Explicit opt-in: the adapter must evaluate facet geometry, target facts and reach. */
     default boolean supportsPersistentSource() { return false; }
+    default boolean discoversNativeSources() { return true; }
     default boolean supportsBodyFacet() { return false; }
     GrantEvidence source(LiveActorContext actor, ActionIntent.Hand hand);
     default List<GrantEvidence> sources(LiveActorContext actor) {
@@ -38,6 +39,7 @@ public interface MinecraftAbilityFacts {
     /** Planning may choose an interior position to accommodate native arrival tolerance; execution keeps the rule range. */
     default boolean canPlanExecutionFrom(LiveActorContext actor, ActionIntent intent, Vec3 feet) { return canExecute(actor, intent, feet); }
     default int approachRadius() { return 4; }
+    default cc.sighs.tactiweave.platform.network.ActionProtocol.EntityGeometry entityGeometry(LiveActorContext actor) { return null; }
     /** Additional declared native/world reads; uninstalled providers remain explicitly unsupported. */
     default FactSlice captureAdditional(LiveActorContext actor, ActionIntent intent,
             StateView state, ReadContract reads) {

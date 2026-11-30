@@ -54,14 +54,24 @@ public final class RestartHistoryChecks {
                     && checkpoint.release() == cc.sighs.tactiweave.platform.server.checkpoint.AbilityCheckpoint.Release.RELEASED,
                     "shutdown lost the active phase or control release evidence");
                 service.world().beforeLevelTick(level);
-                var terminal = service.lifecycle().results(activeEncounter, 0, 128).results().stream()
-                    .filter(r -> r.snapshot().operationId().equals(activeOperation) && r.terminal()).toList();
-                helper.assertTrue(terminal.size() == 1 && terminal.getFirst().outcome() == OperationRecord.Outcome.INTERRUPTED,
-                    "approach recovery did not produce one interrupted result: " + terminal);
-                helper.assertTrue(!service.actions().running(checkpoint.owner())
-                    && !service.movement().hasPlayerMoveLease(checkpoint.owner()), "restart restored an old control lease");
-                System.out.println("TACTIWEAVE_RESTART_VERIFY_PASS encounter="+encounter+" operation="+operation);
-                releaseChunks.run();helper.succeed();return;
+                helper.assertTrue(service.lifecycle().results(activeEncounter, 0, 128).results().stream()
+                    .noneMatch(r -> r.snapshot().operationId().equals(activeOperation) && r.terminal()),
+                    "recovery ran before the player reconnected");
+                var returning = TestPlayers.survival(helper, checkpoint.owner());
+                returning.setPos(pos.getX() - 1.5, pos.getY(), pos.getZ() + .5);
+                returning.connection.resetPosition();
+                helper.runAtTickTime(30, () -> {
+                    service.world().beforeLevelTick(level);
+                    var terminal = service.lifecycle().results(activeEncounter, 0, 128).results().stream()
+                        .filter(r -> r.snapshot().operationId().equals(activeOperation) && r.terminal()).toList();
+                    helper.assertTrue(terminal.size() == 1 && terminal.getFirst().outcome() == OperationRecord.Outcome.INTERRUPTED,
+                        "approach recovery did not produce one interrupted result: " + terminal);
+                    helper.assertTrue(!service.actions().running(checkpoint.owner())
+                        && !service.movement().hasPlayerMoveLease(checkpoint.owner()), "restart restored an old control lease");
+                    System.out.println("TACTIWEAVE_RESTART_VERIFY_PASS encounter="+encounter+" operation="+operation);
+                    releaseChunks.run(); helper.succeed();
+                });
+                return;
             }
             for(var p:BlockPos.betweenClosed(pos.offset(-3,-1,-3),pos.offset(3,3,3)))
                 level.setBlockAndUpdate(p,p.getY()<pos.getY()?Blocks.STONE.defaultBlockState():Blocks.AIR.defaultBlockState());

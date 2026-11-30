@@ -107,7 +107,9 @@ public final class CombatStructureChecks {
                 h.assertTrue(encounter != null && runtime.state(encounter).members().containsKey(cow.getUUID()), "fixture membership missing");
                 var engine = ActionTestAccess.authority(runtime.actions());
                 engine.setHostile(encounter, player.getUUID(), cow.getUUID(), true);
-                runtime.combat().endCurrentTurn(encounter, UUID.randomUUID(), engine.view(encounter).version());
+                var defenderTurn = runtime.combat().endCurrentTurn(encounter, UUID.randomUUID(), engine.view(encounter).version());
+                if (defenderTurn.snapshot().owner().equals(engine.stateView(encounter).current()))
+                    defenderTurn = runtime.combat().endCurrentTurn(encounter, UUID.randomUUID(), engine.view(encounter).version());
                 LivingEntity attacker = engine.view(encounter).current().equals(player.getUUID()) ? player : cow;
                 LivingEntity defender = attacker == player ? cow : player;
                 var actor = new LiveActorContext(defender); var states = runtime.actorStates();
@@ -122,7 +124,7 @@ public final class CombatStructureChecks {
                         Set.of(EncounterPhase.ACTIVE), 4, engine.stateView(encounter).round(), false));
                 UUID blocker = UUID.randomUUID();
                 runtime.processes().open(blocker, process("test:blocker"), new ProcessState.Owner(ProcessState.Ownership.ACTOR, actor.id()),
-                        attack, attack, encounter, actor.instance(), 30, "EXECUTE");
+                        defenderTurn.snapshot().operationId(), defenderTurn.snapshot().operationId(), encounter, actor.instance(), 30, "EXECUTE");
                 var source = level.damageSources().source(TacticalDamageContext.DAMAGE_TYPE, attacker);
                 int[] incoming = {0};
                 java.util.function.Consumer<net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent> listener = event -> {

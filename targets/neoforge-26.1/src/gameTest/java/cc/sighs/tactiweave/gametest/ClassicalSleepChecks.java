@@ -13,6 +13,32 @@ import net.minecraft.world.level.gamerules.GameRules;
 final class ClassicalSleepChecks {
     private static final String WIND = "twclassical:second_wind";
     private ClassicalSleepChecks() {}
+    static void camp(GameTestHelper h) {
+        var player = TestPlayers.survival(h);
+        var level = h.getLevel();
+        var floor = h.absolutePos(new BlockPos(2, 6, 2));
+        level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+        player.setPos(floor.getX() + .5, floor.getY() + 1, floor.getZ() + .5);
+        player.connection.resetPosition();
+        PlayerCharacterService.create(player, "fighter", "human", new AbilityScores(15, 15, 14, 10, 8, 8));
+        var account = new CharacterResources(player);
+        account.settle(account.reserve(Map.of(WIND, 2)), true);
+        // Drive the player tick that an embedded connection otherwise receives from client movement.
+        h.onEachTick(player::doTick);
+        h.runAtTickTime(990, () -> h.assertTrue(account.pools().get(WIND).available() == 0, "short rest settled early"));
+        h.runAtTickTime(1020, () -> h.assertTrue(account.pools().get(WIND).available() == 1, "continuous short rest failed"));
+        h.runAtTickTime(7990, () -> {
+            player.setHealth(1);
+            account.settle(account.reserve(Map.of(WIND, 2)), true);
+        });
+        h.runAtTickTime(8020, () -> {
+            try {
+                h.assertTrue(account.pools().get(WIND).available() == 2 && player.getHealth() == player.getMaxHealth(),
+                    "continuous long rest did not settle resources and healing");
+                h.succeed();
+            } finally { level.getServer().getPlayerList().remove(player); }
+        });
+    }
     static void run(GameTestHelper h) {
         var level = h.getLevel();
         var clock = level.dimensionType().defaultClock().orElseThrow();

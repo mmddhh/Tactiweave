@@ -32,8 +32,13 @@ public final class MovementPlanner {
 
     public static Proposal propose(GridCell start, java.util.Set<GridCell> goals, int maxCost, int maxNodes,
                                    long probeVersion, CellProbe probe) {
+        return approach(start, java.util.Set.copyOf(goals)::contains, maxCost, maxNodes, probeVersion, probe);
+    }
+
+    public static Proposal approach(GridCell start, java.util.function.Predicate<GridCell> goal, int maxCost, int maxNodes,
+                                    long probeVersion, CellProbe probe) {
         Objects.requireNonNull(start);
-        goals = java.util.Set.copyOf(goals);
+        Objects.requireNonNull(goal);
         Objects.requireNonNull(probe);
         if (maxCost < 0 || maxNodes < 1) throw new IllegalArgumentException("planner budget");
         record Node(GridCell cell, int cost) {}
@@ -45,7 +50,7 @@ public final class MovementPlanner {
         while (!queue.isEmpty()) {
             Node node = queue.remove();
             if (node.cost() != distance.getOrDefault(node.cell(), Integer.MAX_VALUE)) continue;
-            if (goals.contains(node.cell())) {
+            if (goal.test(node.cell())) {
                 ArrayDeque<GridCell> reverse = new ArrayDeque<>();
                 GridCell cursor = node.cell();
                 while (!cursor.equals(start)) {

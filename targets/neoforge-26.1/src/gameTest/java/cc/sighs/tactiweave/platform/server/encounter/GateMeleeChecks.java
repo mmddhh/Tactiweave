@@ -179,6 +179,10 @@ public final class GateMeleeChecks {
         var scores = new cc.sighs.tactiweave.domain.character.AbilityScores(15, 15, 14, 10, 8, 8);
         cc.sighs.tactiweave.platform.server.character.PlayerCharacterService.create(player, "fighter", "human", scores);
         cc.sighs.tactiweave.platform.server.character.PlayerCharacterService.addExperience(player, 6500);
+        cc.sighs.tactiweave.platform.server.character.CharacterSubclass.apply(player, "dndturn:champion");
+        var resources = new cc.sighs.tactiweave.platform.server.character.CharacterResources(player);
+        resources.settle(resources.reserve(Map.of("twclassical:second_wind", 1)), true);
+        player.setHealth(1);
         player.getInventory().setItem(0, new ItemStack(Items.STONE));
         player.getInventory().setSelectedSlot(0);
         service.lifecycle().requestStart(player, UUID.randomUUID());
@@ -191,7 +195,6 @@ public final class GateMeleeChecks {
         var target = new ActionIntent.Target(ActionIntent.TargetKind.ENTITY, dimension, mob.getUUID(), null, -1, 0, 0, 0);
         player.setHealth(1);
         use(h, service, player, encounter, self, "twclassical:second_wind");
-        var resources = new cc.sighs.tactiweave.platform.server.character.CharacterResources(player);
         h.assertTrue(player.getHealth() > 1 && resources.pools().get("twclassical:second_wind").expended() == 1
                 && service.state(encounter).members().get(player.getUUID()).balance().bonusActions() == 0, "Second Wind cost or healing");
         use(h, service, player, encounter, self, "twclassical:action_surge");
@@ -203,9 +206,11 @@ public final class GateMeleeChecks {
             service.combat().endCurrentTurn(encounter, UUID.randomUUID(), service.state(encounter).version());
         h.assertTrue(player.getUUID().equals(service.state(encounter).current()), "fighter turn did not resume");
         int remaining = service.state(encounter).members().get(player.getUUID()).balance().actions();
+        checkDrawCancellation(h, service, player, encounter, target);
         use(h, service, player, encounter, target, "dndturn:melee");
         member = service.state(encounter).members().get(player.getUUID());
         h.assertTrue(member.balance().actions() == remaining && member.balance().stepsLeft() == 0, "follow-up charged another action");
+        cc.sighs.tactiweave.gametest.AbilityPageChecks.verify(h, service, encounter, player, self);
         service.lifecycle().stop(encounter);
         var cleric = TestPlayers.survival(h);
         try {
@@ -213,6 +218,7 @@ public final class GateMeleeChecks {
             player.setPos(player.position().add(128, 0, 0));
             cleric.connection.resetPosition();
             cc.sighs.tactiweave.platform.server.character.PlayerCharacterService.create(cleric, "cleric", "human", scores);
+            cc.sighs.tactiweave.platform.server.character.CharacterSubclass.apply(cleric, "dndturn:life");
             cleric.level().getServer().getCommands().getDispatcher().execute("tactiweave spells prepare healing_word", cleric.createCommandSourceStack());
             ((net.minecraft.world.entity.Mob)mob).setTarget(cleric);
             service.lifecycle().requestStart(cleric, UUID.randomUUID());
@@ -221,10 +227,20 @@ public final class GateMeleeChecks {
             for (int n = 0; n < 3 && !cleric.getUUID().equals(service.state(spellEncounter).current()); n++)
                 service.combat().endCurrentTurn(spellEncounter, UUID.randomUUID(), service.state(spellEncounter).version());
             mob.setHealth(1);
+            cleric.getRandom().setSeed(837);
+            var dice = net.minecraft.util.RandomSource.create(837);
+            int modifier = service.actorStates().state(cleric.getUUID()).persistent().character()
+                .modifier(cc.sighs.tactiweave.domain.character.Ability.WIS);
+            float expected = Math.min(mob.getMaxHealth(), 1 + 2 + dice.nextInt(4) + dice.nextInt(4) + modifier + 3);
             use(h, service, cleric, spellEncounter, target, "twclassical:healing_word_1");
             var slot = new cc.sighs.tactiweave.platform.server.character.CharacterResources(cleric).pools().get("twclassical:spell_slot_1");
-            h.assertTrue(mob.getHealth() > 1 && slot.available() == 1 && service.state(spellEncounter).members()
+            h.assertTrue(mob.getHealth() == expected && slot.available() == 1 && service.state(spellEncounter).members()
                     .get(cleric.getUUID()).balance().bonusActions() == 0, "Healing Word lost its target, spell-slot cost or bonus action");
+            mob.setHealth(mob.getMaxHealth());
+            service.combat().random(spellEncounter).setSeed(0);
+            use(h, service, cleric, spellEncounter, target, "twclassical:sacred_flame");
+            h.assertTrue(mob.getHealth() < mob.getMaxHealth() && new cc.sighs.tactiweave.platform.server.character.CharacterResources(cleric)
+                .pools().get("twclassical:spell_slot_1").available() == 1, "Sacred Flame damage or cantrip cost incorrect");
         } catch (com.mojang.brigadier.exceptions.CommandSyntaxException error) { throw new IllegalStateException(error); }
         finally {
             UUID active = service.encounterOf(cleric.getUUID());
@@ -232,6 +248,33 @@ public final class GateMeleeChecks {
             cleric.level().getServer().getPlayerList().remove(cleric);
         }
     }
+    private static void checkDrawCancellation(GameTestHelper h, EncounterRuntime service,
+            net.minecraft.server.level.ServerPlayer player, UUID encounter, ActionIntent.Target target) {
+        var inventory = player.getInventory();
+        var original = inventory.getItem(0);
+        var ammunition = inventory.getItem(1);
+        inventory.setItem(0, new ItemStack(Items.BOW));
+        inventory.setItem(1, new ItemStack(Items.ARROW, 2));
+        try {
+            var before = service.state(encounter).members().get(player.getUUID()).balance();
+            var options = service.actions().selectAndDiscover(player, new ActionProtocol.Query(service.generation(), encounter,
+                UUID.randomUUID(), target, ActionIntent.Hand.MAIN_HAND, 0, System.nanoTime(), null));
+            var offer = options.offers().stream().filter(o -> o.intent().behaviorId().equals("dndturn:bow")).findFirst().orElseThrow();
+            UUID op = UUID.randomUUID();
+            service.actions().request(player, new ActionProtocol.Request(service.generation(), encounter, op, options.version(), offer.intent(), false));
+            h.assertTrue(service.actions().running(player.getUUID()) && player.isUsingItem(), "bow did not start charging");
+            service.actions().cancel(player.getUUID(), "cancel draw");
+            service.actions().cancel(player.getUUID(), "repeat cancellation");
+            var after = service.state(encounter).members().get(player.getUUID()).balance();
+            h.assertTrue(after.actions() == before.actions() && after.stepsLeft() == before.stepsLeft()
+                && java.util.Objects.equals(after.sequence(), before.sequence()) && inventory.countItem(Items.ARROW) == 2,
+                "cancelled draw changed turn budget, sequence or ammunition");
+        } finally {
+            inventory.setItem(0, original);
+            inventory.setItem(1, ammunition);
+        }
+    }
+
     private static void use(GameTestHelper h, EncounterRuntime service, net.minecraft.server.level.ServerPlayer player,
                             UUID encounter, ActionIntent.Target target, String ability) {
         var options = service.actions().selectAndDiscover(player, new ActionProtocol.Query(service.generation(), encounter,

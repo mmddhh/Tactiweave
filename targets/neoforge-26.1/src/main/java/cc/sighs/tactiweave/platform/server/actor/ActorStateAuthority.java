@@ -81,7 +81,7 @@ public final class ActorStateAuthority {
         try {
             restored = saved.restore();
             for (var receipt : restored.receipts()) {
-                if (receipt.command().changes().size() == 1 && receipt.command().changes().getFirst() instanceof ActorStates.Character change
+                if (!receipt.command().changes().isEmpty() && receipt.command().changes().getFirst() instanceof ActorStates.Character change
                     && change.creation() != null && restored.creation(receipt.command().operation()) == null) {
                     restored.finishCreation(receipt.command().operation(), new ActorStates.CreationOutcome(null, List.of(), true));
                     dirty = true;
@@ -105,8 +105,35 @@ public final class ActorStateAuthority {
     }
     private void thread() { if (!server.isSameThread()) throw new IllegalStateException("actor server thread required"); }
     private void available() { if (recoveryFailure != null) throw new IllegalStateException("actor checkpoint unavailable; original retained", recoveryFailure); }
-    public ActorStates.State state(UUID actor) { thread(); available(); return owner.state(actor); }
-    public String fault(UUID actor) { thread(); available(); return owner.faultReason(actor); }
+    public String unavailable(UUID id) {
+        thread();
+        if (recoveryFailure != null) return "Actor checkpoint unavailable: " + recoveryFailure.getMessage();
+        var missing = saved.unavailable(id);
+        if (missing != null) return missing;
+        var character = owner.state(id).persistent().character();
+        if (!character.created()) return null;
+        var runtime = cc.sighs.tactiweave.platform.server.runtime.ServerRuntime.existingEncounter(server);
+        if (runtime == null || runtime.actorStates() != this) return null;
+        var encounter = runtime.encounterOf(id);
+        var bound = encounter == null ? null : runtime.contentCache().find(encounter);
+        if (encounter != null && (bound == null || !bound.participants().containsKey(id))) return "Encounter character catalog unavailable";
+        var catalog = bound == null ? cc.sighs.tactiweave.platform.server.runtime.ServerRuntime.content(server).current() : bound.contentFor(id);
+        var progression = character.progression();
+        var definition = catalog.classes().get(progression.classId());
+        if (definition == null) return "Missing character class: " + progression.classId();
+        if (!catalog.races().containsKey(progression.raceId())) return "Missing character race: " + progression.raceId();
+        if (definition.policy() != null && cc.sighs.tactiweave.platform.server.character.CharacterContentLoader.registeredPolicy(definition.policy()) == null)
+            return "Missing character policy: " + definition.policy().id() + "@" + definition.policy().version();
+        if (character.extension() != null && !character.extension().policy().equals(definition.policy()))
+            return "Character extension requires policy " + character.extension().policy();
+        return null;
+    }
+    private void requireAvailable(UUID id) {
+        String reason = unavailable(id);
+        if (reason != null) throw new IllegalStateException(reason);
+    }
+    public ActorStates.State state(UUID actor) { requireAvailable(actor); return owner.state(actor); }
+    public String fault(UUID actor) { var reason = unavailable(actor); return reason == null ? owner.faultReason(actor) : reason; }
     public TriggeredExecutionRecord invocation(UUID operation) { thread(); available(); return owner.invocation(operation); }
     public void intervention(UUID operation, Intervention decision) {
         thread(); available(); owner.intervention(operation, decision); dirty = true;
@@ -151,11 +178,17 @@ public final class ActorStateAuthority {
     /** Trusted integration command, never a packet handler or implicit query mutation. */
     public ActorStates.State command(LiveActorContext actor, ActorStates.Command command) {
         thread(); actor.verifyCurrent();
-        available();
+        requireAvailable(actor.id()); requireAvailable(command.operation());
         if (!actor.id().equals(command.actor())) throw new IllegalArgumentException("actor command identity");
         if (!draining) resumeReactions(actor);
         if (owner.receipt(command.operation()) != null) return owner.apply(command);
         for (var change : command.changes()) {
+            if (change instanceof ActorStates.Character character && character.state().extension() != null) {
+                var extension = character.state().extension();
+                var policy = cc.sighs.tactiweave.platform.server.character.CharacterContentLoader.registeredPolicy(extension.policy());
+                if (policy == null) throw new IllegalArgumentException("character extension policy unavailable");
+                policy.validateExtension(extension);
+            }
             if (change instanceof ActorStates.Learn learn) {
                 var definition = AbilityAdapterRegistry.definitions().require(learn.grant().ability(), learn.grant().version());
                 definition.validateLearning(learn.grant().requiresPreparation());
@@ -183,7 +216,7 @@ public final class ActorStateAuthority {
         advance(actor, clock, null);
     }
     public void advance(UUID actor, EffectDefinition.Clock clock, UUID cause) {
-        thread(); if (recoveryFailure != null) return; var before = owner.state(actor);
+        thread(); if (unavailable(actor) != null) return; var before = owner.state(actor);
         var reduction = owner.lifecycle(actor, new ActorStates.Advance(clock));
         dirty |= before != owner.state(actor);
         var state = owner.state(actor);
@@ -206,7 +239,7 @@ public final class ActorStateAuthority {
     }
     public void simulated(LivingEntity entity) {
         thread();
-        if (recoveryFailure != null) return;
+        if (unavailable(entity.getUUID()) != null) return;
         if (!ActorDefinitions.hasProviders() && owner.state(entity.getUUID()).revision() == 0) return;
         // Post can follow a tick which removed, transferred or replaced the original entity.
         if (!(entity.level() instanceof net.minecraft.server.level.ServerLevel level)
@@ -219,7 +252,7 @@ public final class ActorStateAuthority {
         if (advanced.add(actor.id())) advance(actor.id(), EffectDefinition.Clock.SIMULATION_STEP);
     }
     public void death(UUID actor) {
-        thread(); if (recoveryFailure != null) return; var before = owner.state(actor); owner.lifecycle(actor, new ActorStates.Death());
+        thread(); if (unavailable(actor) != null) return; var before = owner.state(actor); owner.lifecycle(actor, new ActorStates.Death());
         for (var invocation : owner.invocations()) if (invocation.event().actor().equals(actor) && invocation.status() == TriggeredExecutionRecord.Status.PENDING)
             invocationStatus(invocation.operation(), TriggeredExecutionRecord.Status.REJECTED, "actor died before triggered execution");
         dirty |= before != owner.state(actor); detach(actor);
@@ -228,7 +261,7 @@ public final class ActorStateAuthority {
     public void endServerTick(long tick) {
         thread();
         recordedTick = tick;
-        owner.setRecordedTick(tick);
+        if (recoveryFailure == null) owner.setRecordedTick(tick);
         advanced.clear();
     }
     public ActorStates.Receipt receipt(UUID operation) { thread(); available(); return owner.receipt(operation); }
@@ -268,7 +301,7 @@ public final class ActorStateAuthority {
         thread(); actor.verifyCurrent(); available();
         if (draining) throw new EffectWave.Fault("EFFECT_REENTRANT_DISPATCH");
         if (!actor.id().equals(event.actor())) throw new IllegalArgumentException("activation actor");
-        if (owner.faultReason(actor.id()) != null) throw new IllegalStateException("actor rules quarantined");
+        if (fault(actor.id()) != null) throw new IllegalStateException("actor rules quarantined");
         enrollDefinition(actor);
         owner.registerReactions(ActorActivations.root(event), actor.id(), List.of(event)); dirty = true;
     }
@@ -276,7 +309,7 @@ public final class ActorStateAuthority {
     void dispatch(LiveActorContext actor, ActorActivations.Event event) {
         thread(); actor.verifyCurrent();
         if (recoveryFailure != null || AbilityAdapterRegistry.activations().isEmpty()) return;
-        if (owner.faultReason(actor.id()) != null) return;
+        if (fault(actor.id()) != null) return;
         try {
             deferEvent(actor, event);
             beginReactions(ActorActivations.root(event));
@@ -412,8 +445,8 @@ public final class ActorStateAuthority {
     }
     public void turnStarted(UUID encounter, long round, UUID actor) {
         thread();
-        if (recoveryFailure != null) return;
-        if (actor == null || owner.state(actor).revision() == 0 || owner.faultReason(actor) != null) return;
+        if (actor == null || unavailable(actor) != null) return;
+        if (owner.state(actor).revision() == 0 || owner.faultReason(actor) != null) return;
         try { turnStartedChecked(encounter, round, actor); }
         catch (RuntimeException failure) {
             owner.fault(actor, "TURN_START_FAILED:" + failure.getClass().getSimpleName()); dirty = true;

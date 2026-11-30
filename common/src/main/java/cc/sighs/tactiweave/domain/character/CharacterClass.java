@@ -9,7 +9,11 @@ import java.util.Set;
 /** Content definition of a player class. JSON content resolves to this immutable value. */
 public record CharacterClass(String id, int version, String name, int hitDie, Set<Ability> saveProficiencies,
                              Set<Integer> asiLevels, int subclassLevel, List<String> subclasses,
-                             Map<String, List<Stack>> equipment) {
+                             Map<String, List<Stack>> equipment, CharacterPolicy.Reference policy) {
+    public CharacterClass(String id, int version, String name, int hitDie, Set<Ability> saveProficiencies,
+                          Set<Integer> asiLevels, int subclassLevel, List<String> subclasses, Map<String, List<Stack>> equipment) {
+        this(id, version, name, hitDie, saveProficiencies, asiLevels, subclassLevel, subclasses, equipment, null);
+    }
     public record Stack(String item, int count) {
         public Stack {
             requireId(item);

@@ -1,4 +1,11 @@
 {
+  "background.twclassical.unavailable": "Choose a background once, outside an encounter, for a living Classical character.",
+  "background.twclassical.required": "Choose a character background first.",
+  "background.twclassical.chosen": "Chose %s and gained proficiency in %s.",
+  "background.twclassical.check": "%s check rolled %s on d20 with modifier %s, for a total of %s.",
+  "milestones.twclassical.unavailable": "Claim milestones with a living Classical character outside an encounter.",
+  "milestones.twclassical.claimed": "Claimed %s milestone XP.",
+  "rest.twclassical.review": "Rest settlement %s requires review. Its effects have been retained.",
   "class.dndclasses.barbarian": "Barbarian",
   "class.dndclasses.bard": "Bard",
   "class.dndclasses.cleric": "Cleric",

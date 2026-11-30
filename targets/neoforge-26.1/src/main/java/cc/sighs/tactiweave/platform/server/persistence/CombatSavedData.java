@@ -68,9 +68,9 @@ public final class CombatSavedData extends SavedData {
 
     private static void restoreCatalogDefaults(com.google.gson.JsonObject catalog) {
         if (catalog.has("defaults")) return;
-        var defaults = cc.sighs.tactiweave.platform.server.character.CharacterContentLoader.installedDefaults();
-        if (defaults.mob() == null || !defaults.mob().id().equals("twclassical:default_mob"))
-            throw new IllegalStateException("legacy encounter requires the original default rules");
+        if (!catalog.keySet().equals(java.util.Set.of("revision", "classes", "races", "mobs", "weapons", "armor")))
+            throw new IllegalStateException("unrecognized legacy catalog layout");
+        var defaults = cc.sighs.tactiweave.platform.server.character.CharacterContentLoader.preDefaultsCatalog();
         catalog.add("defaults", GSON.toJsonTree(defaults));
     }
 

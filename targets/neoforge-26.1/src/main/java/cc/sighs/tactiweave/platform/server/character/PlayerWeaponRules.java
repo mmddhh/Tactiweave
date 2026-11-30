@@ -6,6 +6,7 @@ import cc.sighs.tactiweave.domain.resolution.AttackProfile;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
+import java.util.UUID;
 
 /** Turn-based d20 weapon profile for player attacks; class kits only, no real-time combat hooks. */
 public final class PlayerWeaponRules {
@@ -29,8 +30,24 @@ public final class PlayerWeaponRules {
             ? (character.modifier(Ability.DEX) > character.modifier(Ability.STR) ? Ability.DEX : Ability.STR)
             : spec.ability();
         int sides = spec.versatileSides() > 0 && offhandEmpty ? spec.versatileSides() : spec.sides();
-        int attackBonus = character.progression().proficiencyBonus() + character.modifier(ability);
+        var definition = catalog.requireClass(character.progression().classId());
+        int proficiency = definition.policy() == null ? character.progression().proficiencyBonus()
+            : CharacterContentLoader.policy(definition).weaponProficiency(character, itemId, spec);
+        int attackBonus = proficiency + character.modifier(ability);
         int damageBonus = Math.max(0, character.modifier(ability));
         return new AttackProfile(attackBonus, spec.dice(), sides, damageBonus, spec.damageType());
+    }
+    public static int meleeReach(net.minecraft.world.entity.LivingEntity actor) {
+        if (!(actor instanceof ServerPlayer player)) return 1;
+        var runtime = cc.sighs.tactiweave.platform.server.runtime.ServerRuntime.encounters(player.level().getServer());
+        UUID encounter = runtime.encounterOf(player.getUUID());
+        if (encounter == null) return 1;
+        var binding = runtime.contentCache().find(encounter);
+        if (binding == null) return 1;
+        var participant = binding.require(player.getUUID());
+        var definition = participant.characterClass();
+        if (definition == null || definition.policy() == null) return 1;
+        var weapon = binding.contentFor(player.getUUID()).weapons().get(BuiltInRegistries.ITEM.getKey(player.getMainHandItem().getItem()).toString());
+        return weapon == null ? 1 : Math.clamp(CharacterContentLoader.policy(definition).meleeReach(weapon), 1, 16);
     }
 }

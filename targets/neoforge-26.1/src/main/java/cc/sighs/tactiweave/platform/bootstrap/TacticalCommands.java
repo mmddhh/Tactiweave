@@ -52,6 +52,7 @@ public final class TacticalCommands {
                                                     .executes(TacticalCommands::createCharacter))))))))))
                 .then(Commands.literal("xp")
                     .then(Commands.literal("add")
+                        .requires(Commands.hasPermission(Commands.LEVEL_ADMINS))
                         .then(Commands.argument("amount", IntegerArgumentType.integer(1, 1_000_000))
                             .executes(TacticalCommands::addExperience))))
                 .then(Commands.literal("asi").executes(context -> {

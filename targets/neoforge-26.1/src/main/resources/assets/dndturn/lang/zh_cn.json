@@ -1,4 +1,9 @@
 {
+  "screen.tactiweave.previousPage": "上一页",
+  "screen.tactiweave.nextPage": "下一页",
+  "screen.tactiweave.prepare": "准备",
+  "screen.tactiweave.unprepare": "取消准备",
+  "message.tactiweave.no_character_content": "当前没有可用的角色内容。",
   "dndturn.inspection.open": "调查",
   "dndturn.inspection.title": "调查信息",
   "dndturn.inspection.refresh": "刷新",

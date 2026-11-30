@@ -1,4 +1,9 @@
 {
+  "screen.tactiweave.previousPage": "Previous page",
+  "screen.tactiweave.nextPage": "Next page",
+  "screen.tactiweave.prepare": "Prepare",
+  "screen.tactiweave.unprepare": "Unprepare",
+  "message.tactiweave.no_character_content": "No character content is available.",
   "dndturn.inspection.open": "Investigate",
   "dndturn.inspection.title": "Investigation",
   "dndturn.inspection.refresh": "Refresh",

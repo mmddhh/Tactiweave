@@ -31,9 +31,14 @@ public final class EffectWave {
         var ordered = proposals.stream().sorted(Comparator.comparingLong(Proposal::eventSequence)
                 .thenComparing(Proposal::instance).thenComparing(Proposal::trigger)).toList();
         var writes = new LinkedHashMap<Object, List<ActorStates.Change>>();
+        var recoveredPools = new HashSet<String>();
         int count = 0;
         for (var proposal : ordered) for (var change : proposal.changes()) {
             if (++count > MAX_MUTATIONS) throw new Fault("EFFECT_MUTATION_LIMIT");
+            if (change instanceof ActorStates.RecoverPools recovery) {
+                for (String pool : recovery.amounts().keySet())
+                    if (!recoveredPools.add(pool)) throw new Fault("EFFECT_WRITE_CONFLICT");
+            }
             Object key = key(before, change);
             writes.computeIfAbsent(key, ignored -> new ArrayList<>()).add(change);
         }
@@ -76,6 +81,7 @@ public final class EffectWave {
             return new Key("effect", effect.key());
         }
         if (change instanceof ActorStates.Resource resource) return new Key("resource", resource.key());
+        if (change instanceof ActorStates.RecoverPools recovery) return new Key("recovery", recovery.amounts().keySet());
         if (change instanceof ActorStates.Character) return new Key("character", "all");
         if (change instanceof ActorStates.Learn learn) return new Key("grant", learn.grant().id());
         if (change instanceof ActorStates.Forget forget) return new Key("grant", forget.grant());

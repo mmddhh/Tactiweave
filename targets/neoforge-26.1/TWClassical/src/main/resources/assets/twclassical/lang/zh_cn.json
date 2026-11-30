@@ -1,4 +1,11 @@
 {
+  "background.twclassical.unavailable": "在遭遇外可以为尚无背景的 Classical 角色选择一次背景。",
+  "background.twclassical.required": "请先选择角色背景。",
+  "background.twclassical.chosen": "已选择背景 %s，获得 %s 熟练。",
+  "background.twclassical.check": "%s 检定：d20 掷出 %s，调整值 %s，合计 %s。",
+  "milestones.twclassical.unavailable": "请在遭遇外使用存活的 Classical 角色领取里程碑奖励。",
+  "milestones.twclassical.claimed": "本次领取了 %s 点里程碑经验。",
+  "rest.twclassical.review": "休息结算 %s 需要核对，已生效的结果已保留。",
   "class.dndclasses.barbarian": "野蛮人",
   "class.dndclasses.bard": "吟游诗人",
   "class.dndclasses.cleric": "牧师",

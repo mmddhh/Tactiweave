@@ -31,13 +31,14 @@ public abstract class RangedItemUse extends PlayerBehavior {
         aim(player, root.target());
         try (var launch = new TacticalLaunchContext(player.getUUID(), root.encounterId(), child, root.target(), execution.launchTrace, root.operationId(), root.intent())) {
             InteractionResult result = player.gameMode.useItem(player, player.level(), stack(player, execution.root.intent()), hand(execution.root.intent()));
+            execution.spawned.addAll(launch.spawned());
             actions.confirmSourceChange(player, execution);
             if (player.isUsingItem()) {
                 execution.useIdentity = ((PresentationUseIdentity)player).tactiweave$useIdentity();
+                execution.awaitingRangedRelease = execution.spawned.isEmpty();
                 engine.publish(root.encounterId(), child, execution.actionStep++, OperationRecord.Outcome.ACCEPTED, "ranged attack charging", 0, 0, false);
                 actions.send(player, root, null, true, "charging ranged attack");
-            } else actions.finishAction(player, execution, result.consumesAction() ? OperationRecord.Outcome.COMPLETED : OperationRecord.Outcome.REJECTED,
-                result.consumesAction() ? "projectile launch accepted" : "projectile launch rejected");
+            } else finishLaunch(actions, player, execution, result.consumesAction());
         } catch (RuntimeException failure) {
             actions.finishAction(player, execution, OperationRecord.Outcome.UNKNOWN, "projectile launch outcome unknown");
         }
@@ -47,24 +48,38 @@ public abstract class RangedItemUse extends PlayerBehavior {
         if (!player.isUsingItem()) throw new IllegalStateException("ranged charge interrupted");
         aim(player, execution.root.target());
         try (var launch = new TacticalLaunchContext(player.getUUID(), execution.root.encounterId(), execution.action, execution.root.target(), execution.launchTrace, execution.root.operationId(), execution.root.intent())) {
+            execution.awaitingRangedRelease = false;
             ActiveBodyControl.tickUse(player);
             ItemStack weapon = stack(player, execution.root.intent());
             actions.confirmSourceChange(player, execution);
             if (weapon.getItem() instanceof BowItem && player.getTicksUsingItem() >= 20) {
                 player.releaseUsingItem();
+                execution.spawned.addAll(launch.spawned());
                 actions.confirmSourceChange(player, execution);
-                actions.finishAction(player, execution, OperationRecord.Outcome.COMPLETED, "bow released");
+                finishLaunch(actions, player, execution, true);
             } else if (weapon.getItem() instanceof CrossbowItem && net.minecraft.world.item.CrossbowItem.isCharged(weapon)) {
                 player.releaseUsingItem();
                 InteractionResult result = player.gameMode.useItem(player, player.level(), weapon, hand(execution.root.intent()));
+                execution.spawned.addAll(launch.spawned());
                 actions.confirmSourceChange(player, execution);
-                actions.finishAction(player, execution, result.consumesAction() ? OperationRecord.Outcome.COMPLETED : OperationRecord.Outcome.REJECTED,
-                    "crossbow release " + (result.consumesAction() ? "accepted" : "rejected"));
+                finishLaunch(actions, player, execution, result.consumesAction());
+            } else {
+                execution.spawned.addAll(launch.spawned());
+                execution.awaitingRangedRelease = execution.spawned.isEmpty();
             }
         } catch (RuntimeException failure) {
             actions.finishAction(player, execution, OperationRecord.Outcome.UNKNOWN, "ranged execution outcome unknown");
         }
     }
+    private static void finishLaunch(ActionExecutionCoordinator actions, ServerPlayer player,
+                                     ActionExecutionCoordinator.Execution execution, boolean consumed) {
+        if (!execution.spawned.isEmpty())
+            actions.finishAction(player, execution, OperationRecord.Outcome.COMPLETED, "projectile launch observed");
+        else if (consumed)
+            actions.finishAction(player, execution, OperationRecord.Outcome.UNKNOWN, "native use consumed without observed launch");
+        else actions.finishAction(player, execution, OperationRecord.Outcome.REJECTED, "projectile launch rejected");
+    }
+
     private static void aim(ServerPlayer player, UUID target) {
         var entity = player.level().getEntity(target);
         if (entity == null) throw new IllegalStateException("target unavailable");

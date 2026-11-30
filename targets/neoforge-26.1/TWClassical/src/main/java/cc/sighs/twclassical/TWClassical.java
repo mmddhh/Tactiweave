@@ -20,6 +20,8 @@ public final class TWClassical {
     public TWClassical(IEventBus modBus) {
         ClassicalDefaults.register();
         ClassicalRest.register();
+        NeoForge.EVENT_BUS.addListener(ClassicalMilestones::commands);
+        NeoForge.EVENT_BUS.addListener(ClassicalBackgrounds::commands);
         DndEquipmentItems.register(modBus);
         ClassicalEffects.register();
         ClassicalActions.register();

@@ -47,7 +47,7 @@ public final class CharacterSubclass {
         var current = service.actorStates().state(player.getUUID());
         service.actorStates().command(new LiveActorContext(player),
             new ActorStates.Command(UUID.randomUUID(), player.getUUID(), current.revision(),
-                List.of(new ActorStates.Character(next)), null));
+                PlayerCharacterService.changes(current, entry, new ActorStates.Character(next)), null));
         PacketDistributor.sendToPlayer(player, new CharacterProtocol.Reply(true, "Subclass selected"));
     }
 

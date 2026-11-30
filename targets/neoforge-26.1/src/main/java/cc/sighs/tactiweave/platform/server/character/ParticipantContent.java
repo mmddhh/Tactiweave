@@ -24,4 +24,8 @@ public record ParticipantContent(UUID actor, String definitionId, int definition
         if (character.created() != (characterClass != null) || character.created() != (characterRace != null))
             throw new IllegalArgumentException("participant character content mismatch");
     }
+    public int movementTicks(int base) {
+        if (characterClass == null || characterClass.policy() == null) return base;
+        return CharacterContentLoader.policy(characterClass).movementTicks(characterRace, base);
+    }
 }

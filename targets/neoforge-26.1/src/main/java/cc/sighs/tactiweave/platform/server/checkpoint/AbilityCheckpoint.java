@@ -14,13 +14,32 @@ public record AbilityCheckpoint(UUID operation, UUID encounter, UUID owner, UUID
                                 SourceChange sourceChange, String observationFailure,
                                 Release release, String releaseReason,
                                 ExecutionRequest ruleRequest,
-                                List<NativeObservation> details, List<cc.sighs.tactiweave.domain.encounter.operation.ResolvedDamageStep> damageSteps) {
+                                List<NativeObservation> details, List<cc.sighs.tactiweave.domain.encounter.operation.ResolvedDamageStep> damageSteps,
+                                Healing healing, ResourceCost resourceCost) {
+    public enum CostStage { PREFLIGHT, HELD, DECLINED, ACCEPTED, CONFIRMED }
+    public record ResourceCost(Map<String, Integer> amounts, CostStage stage, UUID child) {
+        public ResourceCost {
+            amounts = cc.sighs.tactiweave.domain.actor.PoolCosts.amounts(amounts);
+            Objects.requireNonNull(stage);
+        }
+        public ResourceCost at(CostStage next) { return new ResourceCost(amounts, next, child); }
+    }
+    public record Healing(UUID target, UUID instance, List<Integer> dice, int modifier, int amount,
+                          String result, double recovered) {
+        public Healing {
+            Objects.requireNonNull(target); Objects.requireNonNull(instance); Objects.requireNonNull(result);
+            dice = List.copyOf(dice);
+            if (dice.size() > 64 || dice.stream().anyMatch(d -> d < 1 || d > 100)
+                    || amount < 0 || !Double.isFinite(recovered) || recovered < 0 || result.length() > 64)
+                throw new IllegalArgumentException("invalid healing evidence");
+        }
+    }
     public AbilityCheckpoint(UUID operation, UUID encounter, UUID owner, UUID ownerInstance,
             ActionIntent invocation, Phase phase, AbilityCheckpoint.ExecutionClock clock, long tick, long executionSteps,
             UUID movement, UUID action, Sample before, Sample observed, SourceChange sourceChange, String observationFailure,
             Release release, String releaseReason, ExecutionRequest ruleRequest) {
         this(operation, encounter, owner, ownerInstance, invocation, phase, clock, tick, executionSteps, movement, action,
-                before, observed, sourceChange, observationFailure, release, releaseReason, ruleRequest, List.of(), List.of());
+                before, observed, sourceChange, observationFailure, release, releaseReason, ruleRequest, List.of(), List.of(), null, null);
     }
     public static final int MAX_OBSERVED_BLOCKS = 256;
     public enum ExecutionClock { AUTHORIZED_EXECUTION_STEP }

@@ -286,6 +286,28 @@ public final class EncounterAuthority {
         Encounter encounter = require(encounterId);
         return encounter.operations.pending.get(operationId);
     }
+    public int nextResultStep(UUID encounterId, UUID operationId) {
+        var encounter = require(encounterId);
+        if (!encounter.operations.pending.containsKey(operationId)) throw new IllegalStateException("operation not pending");
+        return encounter.operations.stepResults.getOrDefault(operationId, Map.of()).size();
+    }
+    /** Tests only persisted admission evidence. A world observation alone does not accept a cost. */
+    public boolean acceptedResourceStep(UUID encounterId, UUID root, UUID child) {
+        var encounter = require(encounterId);
+        var step = encounter.operations.causes.get(child);
+        if (step == null) return false;
+        if (!root.equals(step.parentId())) throw new IllegalStateException("resource step parent mismatch");
+        if (operationCost(encounter, step).commitPoint() == ActionCost.CommitPoint.LEGAL_ATTACK) return true;
+        var first = encounter.operations.stepResults.getOrDefault(child, Map.of()).get(0);
+        return first != null && first.failure().code() != ActionFailure.Code.UNCONFIRMED_ADMISSION && commitsAcceptedEffect(first.outcome());
+    }
+
+    private static boolean commitsAcceptedEffect(OperationRecord.Outcome outcome) {
+        return switch (outcome) {
+            case ACCEPTED, COMPLETED, PARTIAL, UNKNOWN -> true;
+            default -> false;
+        };
+    }
 
     public UUID operationRoot(UUID encounterId, UUID operationId) {
         if (closedEncounters.containsKey(encounterId)) {
@@ -331,8 +353,13 @@ public final class EncounterAuthority {
         int count = 0;
         for (UUID operationId : pendingChildrenFirst(encounter).stream().map(OperationRecord.Snapshot::operationId).toList()) {
             int step = encounter.operations.stepResults.getOrDefault(operationId, Map.of()).size();
+            var snapshot = encounter.operations.pending.get(operationId);
+            boolean admissionUnknown = step == 0 && operationCost(encounter, snapshot).commitPoint() == ActionCost.CommitPoint.ACCEPTED_EFFECT;
+            var failure = admissionUnknown
+                ? new ActionFailure.Details(ActionFailure.Code.UNCONFIRMED_ADMISSION, ActionFailure.Retry.RECOVERY_REVIEW)
+                : ActionFailure.Details.UNKNOWN;
             publish(encounterId, operationId, step, OperationRecord.Outcome.UNKNOWN,
-                reason, 0, 0, true);
+                reason, 0, 0, true, null, null, failure);
             count++;
         }
         if (encounter.authorizedEnvironmentStep != null) {
@@ -1002,11 +1029,8 @@ public final class EncounterAuthority {
                 || definition.cost().requiresReaction() && !member.economy.hasReaction()
                 || resourcePending(encounter, snapshot.owner(), definition.cost().resource())) return false;
         long nextVersion = Math.addExact(encounter.version, 1);
-        if (definition.cost().commitPoint() == ActionCost.CommitPoint.LEGAL_ATTACK) {
-            if (definition.cost().requiresBonus()) member.economy.spendBonus();
-            else if (definition.cost().requiresReaction()) member.economy.spendReaction();
-            else if (definition.cost().requiresAction()) member.economy.spendAction();
-        }
+        if (definition.cost().commitPoint() == ActionCost.CommitPoint.LEGAL_ATTACK
+                && !member.economy.spendAbilityCost(definition.cost(), null, snapshot.operationId())) return false;
         encounter.operations.childrenByRoot.merge(rootOf(encounter, parent), 1, Integer::sum);
         encounter.operations.pending.put(snapshot.operationId(), snapshot); encounter.operations.causes.put(snapshot.operationId(), snapshot);
         setVersion(encounter, nextVersion);
@@ -1044,13 +1068,19 @@ public final class EncounterAuthority {
     }
 
     /** Refund the action of a sustained use interrupted before it produced an effect. */
-    public boolean refundUseAction(UUID encounterId, UUID owner) {
-        Encounter encounter = encounters.get(encounterId);
-        if (encounter == null) return false;
-        Member member = encounter.members.get(owner);
-        if (member == null || !member.economy.refundAction()) return false;
-        setVersion(encounter, Math.addExact(encounter.version, 1));
-        return true;
+    public void interruptRangedStep(UUID encounterId, UUID child, int step, String reason,
+                                    boolean stillCharging, boolean releasedCleanly, boolean observedUnchanged) {
+        var encounter = require(encounterId);
+        var snapshot = encounter.operations.causes.get(child);
+        if (snapshot == null || snapshot.kind() != OperationRecord.Kind.ATTACK || snapshot.parentId() == null)
+            throw new IllegalStateException("ranged attack step required");
+        String detail = stillCharging && releasedCleanly && observedUnchanged
+            ? "Cancelled before projectile release: " + reason : reason;
+        publish(encounterId, child, step, OperationRecord.Outcome.INTERRUPTED, detail, 0, 0, true);
+        var member = encounter.members.get(snapshot.owner());
+        if (stillCharging && releasedCleanly && observedUnchanged && member != null && member.economy.refund(child)
+                && member.economy.clearOpeningCost(child))
+            member.preserveSpentActionOnNextTurn = false;
     }
 
     /** Register a projectile's first causal attack during an authorized environment step. */
@@ -1106,6 +1136,7 @@ public final class EncounterAuthority {
         long nextVersion = Math.addExact(encounter.version, 1);
         Map<UUID, InitiativeRoll> rolls = encounter.phase == EncounterPhase.CANDIDATE
             ? sampleInitiatives(encounter) : Map.of();
+        member.economy.openingCost(ActionCost.Resource.ACTION, snapshot.operationId());
         member.preserveSpentActionOnNextTurn = true;
         boolean activated = encounter.phase == EncounterPhase.CANDIDATE;
         if (encounter.phase == EncounterPhase.CANDIDATE) {
@@ -1123,7 +1154,10 @@ public final class EncounterAuthority {
     /** Charge one action to a member's next own turn; used by immediate out-of-turn settlements. */
     public void preserveActionOnNextTurn(UUID encounterId, UUID member) {
         Member target = require(encounterId).members.get(member);
-        if (target != null) target.preserveSpentActionOnNextTurn = true;
+        if (target != null) {
+            target.economy.openingCost(ActionCost.Resource.ACTION, null);
+            target.preserveSpentActionOnNextTurn = true;
+        }
     }
 
     /** A verified item launch may produce one bounded causal effect in an authorized environment step.
@@ -1318,8 +1352,9 @@ public final class EncounterAuthority {
         long nextVersion = Math.addExact(encounter.version, 1);
         Map<UUID, InitiativeRoll> initiativeRolls = encounter.phase == EncounterPhase.CANDIDATE
             && snapshot.kind() == OperationRecord.Kind.ATTACK ? sampleInitiatives(encounter) : Map.of();
-        if (operationCost(encounter, snapshot).requiresAction()
-            && operationCost(encounter, snapshot).commitPoint() == ActionCost.CommitPoint.LEGAL_ATTACK) member.economy.spendStep(stepAbility, snapshot.operationId());
+        var stepCost = operationCost(encounter, snapshot);
+        if (stepCost.commitPoint() == ActionCost.CommitPoint.LEGAL_ATTACK
+            && !member.economy.spendManualCost(stepCost, stepAbility, snapshot.operationId())) return false;
         if (snapshot.kind() == OperationRecord.Kind.DODGE) member.dodging = true;
         if (snapshot.kind() == OperationRecord.Kind.DISENGAGE) member.disengaged = true;
         if (snapshot.kind() == OperationRecord.Kind.DASH) member.economy.addMovement(member.movementBudget);
@@ -1327,8 +1362,10 @@ public final class EncounterAuthority {
         if (activated) {
             encounter.hostile.add(new Relation(snapshot.owner(), snapshot.target()));
             activate(encounter, initiativeRolls);
-            if (!snapshot.owner().equals(currentId(encounter)))
+            if (!snapshot.owner().equals(currentId(encounter)) && stepCost.commitPoint() == ActionCost.CommitPoint.LEGAL_ATTACK) {
+                member.economy.openingCost(stepCost.resource(), snapshot.operationId());
                 member.preserveSpentActionOnNextTurn = true;
+            }
         }
         encounter.operations.pending.put(snapshot.operationId(), snapshot);
         encounter.operations.causes.put(snapshot.operationId(), snapshot);
@@ -1423,10 +1460,9 @@ public final class EncounterAuthority {
             && !encounter.hostile.isEmpty() ? sampleInitiatives(encounter) : Map.of();
         OperationRecord.Result result = new OperationRecord.Result(snapshot, step, outcome, reason,
             movementTicks, damage, nextVersion, terminal, trace, conclusion, failure);
-        boolean commitAction = snapshot.kind() != OperationRecord.Kind.PLAN
+        boolean commitAction = failure.code() != ActionFailure.Code.UNCONFIRMED_ADMISSION && snapshot.kind() != OperationRecord.Kind.PLAN
             && operationCost(encounter, snapshot).commitPoint() == ActionCost.CommitPoint.ACCEPTED_EFFECT && step == 0
-            && (outcome == OperationRecord.Outcome.ACCEPTED || outcome == OperationRecord.Outcome.COMPLETED
-                || outcome == OperationRecord.Outcome.PARTIAL || outcome == OperationRecord.Outcome.UNKNOWN);
+            && commitsAcceptedEffect(outcome);
         boolean reactionCost = operationCost(encounter, snapshot).requiresReaction();
         boolean bonusCost = operationCost(encounter, snapshot).requiresBonus();
         if (commitAction && (member == null || (bonusCost ? !member.economy.hasBonus() : reactionCost ? !member.economy.hasReaction() : !member.economy.hasAction())))
@@ -1435,10 +1471,11 @@ public final class EncounterAuthority {
             && encounter.operations.pending.values().stream().anyMatch(child -> operationId.equals(child.parentId())
                 && (snapshot.kind() == OperationRecord.Kind.PLAN || child.kind() == OperationRecord.Kind.TRIGGERED)))
             throw new IllegalStateException("child operation still executing");
-        if (commitAction) {
-            if (bonusCost) member.economy.spendBonus();
-            else if (reactionCost) member.economy.spendReaction();
-            else member.economy.spendAction();
+        if (commitAction && !member.economy.spendAbilityCost(operationCost(encounter, snapshot), null, operationId))
+            throw new IllegalStateException("reserved action unavailable");
+        if (commitAction && snapshot.kind() == OperationRecord.Kind.ATTACK && !snapshot.owner().equals(currentId(encounter))) {
+            member.economy.openingCost(operationCost(encounter, snapshot).resource(), operationId);
+            member.preserveSpentActionOnNextTurn = true;
         }
         if (member != null) member.economy.spendMovement(movementTicks);
         setVersion(encounter, nextVersion);

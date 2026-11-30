@@ -32,19 +32,21 @@ public final class ActorStates {
         }
         public static State empty() { return new State(0, ActorPersistentState.empty(), ActorRuntimeState.empty()); }
     }
-    public sealed interface Change extends RuleEmission permits Learn, Forget, Prepare, Resource, ReserveCosts, SettleCosts, RecoverPools, Character, Apply, Remove, AddStacks, ConsumeStacks, RefreshDuration, Advance, Death {}
-    public record AddStacks(UUID effect, int count) implements Change {
+    public sealed interface Change permits WaveChange, ReserveCosts, SettleCosts, Advance, Death {}
+    public sealed interface WaveChange extends Change, RuleEmission permits Learn, Forget, Prepare, Resource, RecoverPools,
+            Character, Apply, Remove, AddStacks, ConsumeStacks, RefreshDuration {}
+    public record AddStacks(UUID effect, int count) implements WaveChange {
         public AddStacks { Objects.requireNonNull(effect); if (count < 1 || count > 64) throw new IllegalArgumentException("stack delta"); }
     }
-    public record ConsumeStacks(UUID effect, int count) implements Change {
+    public record ConsumeStacks(UUID effect, int count) implements WaveChange {
         public ConsumeStacks { Objects.requireNonNull(effect); if (count < 1 || count > 64) throw new IllegalArgumentException("stack delta"); }
     }
-    public record RefreshDuration(UUID effect, long duration) implements Change {
+    public record RefreshDuration(UUID effect, long duration) implements WaveChange {
         public RefreshDuration { Objects.requireNonNull(effect); if (duration < 1) throw new IllegalArgumentException("effect duration"); }
     }
-    public record Learn(ActorPersistentState.Learned grant) implements Change { public Learn { Objects.requireNonNull(grant); } }
-    public record Forget(UUID grant) implements Change { public Forget { Objects.requireNonNull(grant); } }
-    public record Prepare(Set<UUID> grants) implements Change { public Prepare { grants = Set.copyOf(grants); } }
+    public record Learn(ActorPersistentState.Learned grant) implements WaveChange { public Learn { Objects.requireNonNull(grant); } }
+    public record Forget(UUID grant) implements WaveChange { public Forget { Objects.requireNonNull(grant); } }
+    public record Prepare(Set<UUID> grants) implements WaveChange { public Prepare { grants = Set.copyOf(grants); } }
     public record ReserveCosts(UUID reservation, Map<String, Integer> costs, Map<String, Integer> capacities) implements Change {
         public ReserveCosts {
             Objects.requireNonNull(reservation);
@@ -55,10 +57,10 @@ public final class ActorStates {
     public record SettleCosts(UUID reservation, boolean commit) implements Change {
         public SettleCosts { Objects.requireNonNull(reservation); }
     }
-    public record RecoverPools(Map<String, Integer> amounts) implements Change {
+    public record RecoverPools(Map<String, Integer> amounts) implements WaveChange {
         public RecoverPools { amounts = PoolCosts.amounts(amounts); }
     }
-    public record Resource(ResourceKey key, double delta, boolean create) implements Change {
+    public record Resource(ResourceKey key, double delta, boolean create) implements WaveChange {
         public Resource { Objects.requireNonNull(key); if (!Double.isFinite(delta)) throw new IllegalArgumentException("resource delta"); }
     }
     public record Creation(String revision, String characterClass, String race, String subrace, String subclass,
@@ -76,12 +78,17 @@ public final class ActorStates {
             if (targets.size() > 6) throw new IllegalArgumentException("allocation bound");
         }
     }
-    public record Character(CharacterState state, Creation creation) implements Change {
+    public record Character(CharacterState state, Creation creation, Integer awardedExperience) implements WaveChange {
+        public Character(CharacterState state, Creation creation) { this(state, creation, null); }
         public Character(CharacterState state) { this(state, null); }
-        public Character { Objects.requireNonNull(state); }
+        public Character {
+            Objects.requireNonNull(state);
+            if (awardedExperience != null && (awardedExperience <= 0 || creation != null))
+                throw new IllegalArgumentException("invalid experience reward");
+        }
     }
-    public record Apply(EffectInstance effect) implements Change { public Apply { Objects.requireNonNull(effect); } }
-    public record Remove(UUID effect) implements Change { public Remove { Objects.requireNonNull(effect); } }
+    public record Apply(EffectInstance effect) implements WaveChange { public Apply { Objects.requireNonNull(effect); } }
+    public record Remove(UUID effect) implements WaveChange { public Remove { Objects.requireNonNull(effect); } }
     public record Advance(EffectDefinition.Clock clock) implements Change { public Advance { Objects.requireNonNull(clock); } }
     public record Death() implements Change {}
     public record Command(UUID operation, UUID actor, long expectedRevision, List<Change> changes, UUID cause,
@@ -310,6 +317,8 @@ public final class ActorStates {
             for (TriggeredExecutionRecord invocation : receipt.command().invocations())
                 if (liveInvocations.contains(invocation.operation())) { live = true; break; }
             if (live) continue;
+            if (receipt.command().changes().stream().anyMatch(change ->
+                    change instanceof Character character && character.awardedExperience() != null)) continue;
             receipts.remove(entry.getKey());
             creations.remove(entry.getKey());
             removed++;
@@ -411,7 +420,7 @@ public final class ActorStates {
     public CreationOutcome creation(UUID operation) { return creations.get(operation); }
     public void finishCreation(UUID operation, CreationOutcome outcome) {
         var receipt = Objects.requireNonNull(receipts.get(operation));
-        if (receipt.command().changes().size() != 1 || !(receipt.command().changes().get(0) instanceof Character change)
+        if (receipt.command().changes().isEmpty() || !(receipt.command().changes().get(0) instanceof Character change)
             || change.creation() == null) throw new IllegalArgumentException("missing creation command");
         var previous = creations.putIfAbsent(operation, Objects.requireNonNull(outcome));
         if (previous != null && !previous.equals(outcome)) throw new IllegalStateException("conflicting creation evidence");

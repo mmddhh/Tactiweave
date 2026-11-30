@@ -6,7 +6,7 @@ import cc.sighs.tactiweave.domain.character.EquipmentRules.*;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-final class IronEquipment {
+public final class IronEquipment {
     static Map<String, Armor> armorProfiles() {
         var combined = new LinkedHashMap<>(ARMOR);
         combined.put("minecraft:leather",new Armor(ArmorCategory.LIGHT,11,0,false));

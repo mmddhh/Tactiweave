@@ -8,6 +8,7 @@ import java.io.StringReader;
 import com.google.gson.stream.JsonReader;
 import cc.sighs.tactiweave.domain.character.Ability;
 import cc.sighs.tactiweave.domain.character.CharacterClass;
+import cc.sighs.tactiweave.domain.character.CharacterPolicy;
 import cc.sighs.tactiweave.domain.character.CharacterRace;
 import cc.sighs.tactiweave.domain.character.RulesCatalog;
 import com.google.gson.JsonElement;
@@ -36,7 +37,34 @@ public final class CharacterContentLoader {
     private static final Map<String, EquipmentRules.Armor> armor = new LinkedHashMap<>();
     private static CatalogDefaults defaults = CatalogDefaults.EMPTY;
     private static boolean frozen;
+    private static final Set<String> ordinaryAmmo = new java.util.HashSet<>(Set.of("minecraft:arrow"));
+
+    public static synchronized void registerOrdinaryAmmo(Set<String> ids) {
+        ids.forEach(cc.sighs.tactiweave.domain.fact.FactKey::requireId);
+        if (frozen || !java.util.Collections.disjoint(ordinaryAmmo, ids) || ordinaryAmmo.size() + ids.size() > RulesCatalog.MAX_ENTRIES)
+            throw new IllegalStateException("duplicate, excessive or late ammunition registration");
+        ordinaryAmmo.addAll(ids);
+    }
+    public static boolean ordinaryAmmo(String id) { return ordinaryAmmo.contains(id); }
     private static boolean hasTurnDefaults;
+    private static final Map<CharacterPolicy.Reference, CharacterPolicy> policies = new LinkedHashMap<>();
+    private static CharacterPolicy.Reference legacyPolicy;
+
+    public static synchronized void registerPolicy(CharacterPolicy.Reference reference, CharacterPolicy policy, boolean legacy) {
+        java.util.Objects.requireNonNull(reference);
+        java.util.Objects.requireNonNull(policy);
+        if (frozen || policies.size() >= RulesCatalog.MAX_ENTRIES || policies.containsKey(reference) || legacy && legacyPolicy != null)
+            throw new IllegalStateException("character policy registration conflict");
+        policies.put(reference, policy);
+        if (legacy) legacyPolicy = reference;
+    }
+    static CharacterPolicy policy(CharacterClass definition) {
+        var reference = definition.policy() == null ? legacyPolicy : definition.policy();
+        var policy = policies.get(reference);
+        if (policy == null) throw new IllegalStateException("character policy unavailable for " + definition.id());
+        return policy;
+    }
+    public static CharacterPolicy registeredPolicy(CharacterPolicy.Reference reference) { return policies.get(reference); }
 
     public static synchronized void registerDefaults(CatalogDefaults value) {
         if (frozen || hasTurnDefaults || value.equals(CatalogDefaults.EMPTY))
@@ -60,6 +88,17 @@ public final class CharacterContentLoader {
         var combined = new LinkedHashMap<>(defaults.classes());
         combined.putAll(entries);
         return combined;
+    }
+    private static CatalogDefaults preDefaultsCatalog;
+
+    /** Rules for the historical six-field RulesCatalog, before providers could define defaults. */
+    public static synchronized void registerPreDefaultsCatalog(CatalogDefaults historical) {
+        if (frozen || preDefaultsCatalog != null) throw new IllegalStateException("legacy catalog rules already registered or frozen");
+        preDefaultsCatalog = java.util.Objects.requireNonNull(historical);
+    }
+    public static CatalogDefaults preDefaultsCatalog() {
+        if (preDefaultsCatalog == null) throw new IllegalStateException("legacy catalog rules provider unavailable");
+        return preDefaultsCatalog;
     }
     public static CatalogDefaults installedDefaults() { return defaults; }
 
@@ -92,11 +131,7 @@ public final class CharacterContentLoader {
         } catch (IOException error) {
             throw new IllegalStateException("cannot load character content from " + root, error);
         }
-        var catalog = new RulesCatalog(UUID.randomUUID().toString(), classes, races, mobs, weapons, armor, defaults);
-        var page = UUID.randomUUID();
-        CharacterOptions.project(catalog, page, page);
-        catalog.classes().values().forEach(definition -> CharacterOptions.detail(definition, page));
-        return catalog;
+        return new RulesCatalog(UUID.randomUUID().toString(), classes, races, mobs, weapons, armor, defaults);
     }
 
     private static void loadInstalledCatalogs(Map<String, CharacterClass> classes, Map<String, CharacterRace> races,
@@ -178,8 +213,14 @@ public final class CharacterContentLoader {
             }
             kits.put(entry.getKey(), stacks);
         });
+        var reference = legacyPolicy;
+        if (json.has("policy")) {
+            var value = object(json, "policy", file);
+            reference = new CharacterPolicy.Reference(string(value, "id", file), integer(value, "version", file));
+        }
         CharacterClass characterClass = new CharacterClass(id, version, name, hitDie, saves, levels,
-            integer(json, "subclass_level", file), subclasses, kits);
+            integer(json, "subclass_level", file), subclasses, kits, reference);
+        policy(characterClass);
         if (seen != null && !seen.add(id))
             throw new IllegalArgumentException("duplicate class id " + id + " in " + file);
         target.put(id, characterClass);

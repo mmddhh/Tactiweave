@@ -56,7 +56,7 @@ public final class EncounterContentCache {
         var value = participant(entity, actors, current.content());
         participants.put(value.actor(), value);
         var next = new EncounterContent(current.encounterId(), current.content(), participants, current.catalogs());
-        if (!engine.join(encounter, entity.getUUID(), budget, current.content().defaults().allowance(value.character()))) return false;
+        if (!engine.join(encounter, entity.getUUID(), value.movementTicks(budget), current.content().defaults().allowance(value.character()))) return false;
         install(next);
         return true;
     }

@@ -241,6 +241,53 @@ tasks.register('verifyScheduledTick') {
     }
 }
 
+// Exercise loader discovery from the release JAR in an isolated GameTest world.
+def releaseArchive = tasks.named('jar', Jar).flatMap { it.archiveFile }
+def smokeCore = tasks.register('packageCoreForSmoke', Zip) {
+    dependsOn tasks.named('jar')
+    archiveFileName = 'tactiweave-core-smoke.jar'
+    destinationDirectory = layout.buildDirectory.dir('smoke-artifacts')
+    from({ zipTree(releaseArchive.get().asFile) }) { exclude 'META-INF/jarjar/**' }
+}
+def packagedRuns = ['Full', 'Core'].collect { variant ->
+    tasks.register("verifyPackaged${variant}", JavaExec) {
+        dependsOn tasks.named('verifyReleaseJar'), smokeCore
+        def game = layout.buildDirectory.dir("packaged-${variant}").get().asFile
+        def smokeInput = variant == 'Full' ? releaseArchive : smokeCore.flatMap { it.archiveFile }
+        // Use the loader and dependencies only. Production code and content must come from mods/.
+        def bundled = ([project(':common')] + contentProjects).collect { it.tasks.named('jar', Jar).get().archiveFile.get().asFile }
+        classpath = sourceSets.gameTest.runtimeClasspath.filter { it.isFile() && !bundled.contains(it) }
+        workingDir game
+        mainClass = 'net.neoforged.fml.startup.GameTestServer'
+        javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+        jvmArgs '--enable-native-access=ALL-UNNAMED', '--sun-misc-unsafe-memory-access=allow',
+            '--add-opens=java.base/java.lang.invoke=ALL-UNNAMED', '--add-exports=jdk.naming.dns/com.sun.jndi.dns=java.naming'
+        systemProperty 'neoforge.enableGameTest', 'true'
+        args '--tests', 'minecraft:always_pass', '--report', 'report.xml'
+        doFirst {
+            def mods = new File(game, 'mods')
+            mods.mkdirs()
+            java.nio.file.Files.copy(smokeInput.get().asFile.toPath(), new File(mods, 'tactiweave.jar').toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            java.nio.file.Files.deleteIfExists(new File(game, 'report.xml').toPath())
+        }
+        doLast {
+            def report = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(new File(game, 'report.xml'))
+            def cases = report.getElementsByTagName('testcase')
+            if (cases.length != 1 || cases.item(0).getAttribute('name') != 'minecraft:always_pass' ||
+                    ['failure','error','skipped'].any { report.getElementsByTagName(it).length > 0 })
+                throw new GradleException("Unexpected packaged ${variant} smoke result")
+            def log = new File(game, 'logs/latest.log').text
+            def counts = log =~ /Tactiweave character content loaded: (\d+) classes, (\d+) races/
+            if (!counts.find() || !(variant == 'Core'
+                    ? counts.group(1) == '0' && counts.group(2) == '0'
+                    : counts.group(1).toInteger() > 0 && counts.group(2).toInteger() > 0))
+                throw new GradleException("Unexpected character catalog in packaged ${variant} run")
+        }
+    }
+}
+tasks.register('verifyPackagedStartup') { dependsOn packagedRuns }
+
 def verifyMixins = { jar, configPath ->
     def config = jar.getEntry(configPath)
     if (config == null) throw new GradleException('Missing Mixin configuration in release jar')

@@ -38,14 +38,55 @@ public final class ActionProtocol {
     public record Candidate(int id, ActionIntent.Point feet) {
         public Candidate { Objects.requireNonNull(feet); if (id < 0 || id >= 256) throw new IllegalArgumentException("candidate"); }
     }
+    public static final int PAGE_SIZE = 12;
+    public record Page(int offset, long encounterVersion, long actorVersion) {
+        public Page {
+            if (offset < 0 || offset >= 1024 || offset % PAGE_SIZE != 0 || encounterVersion < 0 || actorVersion < 0)
+                throw new IllegalArgumentException("invalid ability page");
+        }
+    }
+    public record AbilityChoice(String id, int version, GrantEvidence source) {
+        public AbilityChoice {
+            cc.sighs.tactiweave.domain.fact.FactKey.requireId(id);
+            if (version < 1) throw new IllegalArgumentException("ability version");
+            Objects.requireNonNull(source);
+        }
+        public boolean matches(String ability, int definitionVersion, GrantEvidence evidence) {
+            return id.equals(ability) && version == definitionVersion && source.equals(evidence);
+        }
+    }
     public record Query(UUID generation, UUID encounter, UUID query, ActionIntent.Target target,
-                        ActionIntent.Hand hand, int slot, long revision, ActionIntent.ItemReference expectedItem) implements CustomPacketPayload {
-        public Query { Objects.requireNonNull(generation); Objects.requireNonNull(encounter); Objects.requireNonNull(query); Objects.requireNonNull(target); Objects.requireNonNull(hand); }
+                        ActionIntent.Hand hand, int slot, long revision, ActionIntent.ItemReference expectedItem, Page page,
+                        AbilityChoice selectedAbility) implements CustomPacketPayload {
+        public Query(UUID generation, UUID encounter, UUID query, ActionIntent.Target target,
+                     ActionIntent.Hand hand, int slot, long revision, ActionIntent.ItemReference expectedItem) {
+            this(generation, encounter, query, target, hand, slot, revision, expectedItem, null, null);
+        }
+        public Query {
+            Objects.requireNonNull(generation);
+            Objects.requireNonNull(encounter);
+            Objects.requireNonNull(query);
+            Objects.requireNonNull(target);
+            Objects.requireNonNull(hand);
+            if (selectedAbility != null) {
+                if (page != null) throw new IllegalArgumentException("selected ability cannot specify a page");
+            }
+        }
         public static final Type<Query> TYPE = new Type<>(Identifier.fromNamespaceAndPath(cc.sighs.tactiweave.platform.ModIdentity.MOD_ID, "behavior_query"));
         public static final StreamCodec<ByteBuf, Query> CODEC = codec(Query.class);
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
-    public record Ability(String id, String label, ActionIntent.Capability kind, java.util.Set<ActionIntent.TargetKind> targets, int version, GrantEvidence source) {}
+    public record EntityGeometry(double range, int cellReach, boolean sight) {
+        public EntityGeometry {
+            if (!Double.isFinite(range) || range <= 0 || range > 32 || cellReach < 0 || cellReach > 16)
+                throw new IllegalArgumentException("invalid entity preview geometry");
+        }
+    }
+    public record Ability(String id, String label, ActionIntent.Capability kind, java.util.Set<ActionIntent.TargetKind> targets,
+                          int version, GrantEvidence source, EntityGeometry geometry, cc.sighs.tactiweave.platform.spatial.ProjectileProfiles.Profile projectile) {
+        public Ability(String id, String label, ActionIntent.Capability kind, java.util.Set<ActionIntent.TargetKind> targets,
+                       int version, GrantEvidence source) { this(id, label, kind, targets, version, source, null, null); }
+    }
     public record Offer(String label, ActionIntent intent, String reason, boolean approach, ActionFailure.Details failure) {
         public Offer(String label, ActionIntent intent, String reason, boolean approach) {
             this(label, intent, reason, approach, reason.isEmpty() ? ActionFailure.Details.NONE : ActionFailure.Details.REJECTED);
@@ -54,7 +95,12 @@ public final class ActionProtocol {
     }
     public record Options(UUID generation, UUID encounter, UUID query, long version, java.util.List<Offer> offers,
                           String reason, long revision, ActionIntent.ItemReference item, String defaultBehavior, java.util.List<Ability> abilities, String itemName,
-                          ActionFailure.Details failure) implements CustomPacketPayload {
+                          ActionFailure.Details failure, Page page, boolean more) implements CustomPacketPayload {
+        public Options(UUID generation, UUID encounter, UUID query, long version, java.util.List<Offer> offers,
+                       String reason, long revision, ActionIntent.ItemReference item, String defaultBehavior, java.util.List<Ability> abilities,
+                       String itemName, ActionFailure.Details failure) {
+            this(generation, encounter, query, version, offers, reason, revision, item, defaultBehavior, abilities, itemName, failure, null, false);
+        }
         public Options(UUID generation, UUID encounter, UUID query, long version, java.util.List<Offer> offers,
                        String reason, long revision, ActionIntent.ItemReference item, String defaultBehavior, java.util.List<Ability> abilities, String itemName) {
             this(generation, encounter, query, version, offers, reason, revision, item, defaultBehavior, abilities, itemName,

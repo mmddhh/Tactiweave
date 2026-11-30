@@ -6,8 +6,7 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 public final class PayloadRegistration {
  private PayloadRegistration() {}
     public static void register(RegisterPayloadHandlersEvent event) {
-        // NeoForge requires a non-empty handshake value for registered payloads.
-        var registrar = event.registrar(TactiweaveNeoForge.MOD_ID);
+        var registrar = event.registrar("3");
         CombatIntentHandler.register(registrar);
         registrar.playToClient(InspectionProtocol.Reply.TYPE, InspectionProtocol.Reply.CODEC);
         registrar.playToClient(CharacterProtocol.Detail.TYPE, CharacterProtocol.Detail.CODEC);

@@ -128,7 +128,9 @@ public final class ProjectileExecutionCoordinator {
             owner instanceof ServerPlayer, true,
             weapon != null && weapon.getOrDefault(DataComponents.ENCHANTMENTS,
                 net.minecraft.world.item.enchantment.ItemEnchantments.EMPTY).size() > 0,
-            TacticalLaunchContext.current() == null ? null : TacticalLaunchContext.current().trace(), capturedProfile));
+            TacticalLaunchContext.current() == null ? null : TacticalLaunchContext.current().trace(), capturedProfile,
+            cc.sighs.tactiweave.platform.server.character.CharacterContentLoader.ordinaryAmmo(ammoId)
+                && !ammunition.has(DataComponents.POTION_CONTENTS)));
         if (TacticalLaunchContext.current() != null) {
             var launch = TacticalLaunchContext.current();
             if (owner == null || !launch.owner().equals(owner.getUUID())) throw new IllegalStateException("launch owner mismatch");
@@ -475,7 +477,7 @@ public final class ProjectileExecutionCoordinator {
             rejectArrowImpact(arrow, hit, encounterId, origin, "projectile collided with unselected target"); return true;
         }
         String unsupported = !origin.launchVerified() ? "launch evidence unavailable"
-            : !ammoSupported(origin.ammoId()) ? "arrow ammunition effect unsupported"
+            : !ammoSupported(origin) ? "arrow ammunition effect unsupported"
             : origin.weaponEnchanted() ? "bow enchantment effect unsupported"
             : arrow.isOnFire() ? "arrow fire effect unsupported"
             : arrow.getPierceLevel() > 0 ? "piercing arrow effect unsupported"
@@ -657,8 +659,9 @@ public final class ProjectileExecutionCoordinator {
         }
     }
 
-    private static boolean ammoSupported(String id) {
-        return "minecraft:arrow".equals(id) || "dndturn:iron_arrow".equals(id) || "dndturn:iron_bolt".equals(id);
+    private static boolean ammoSupported(ProjectileOrigin origin) {
+        return origin.ordinaryAmmo() != null ? origin.ordinaryAmmo()
+            : cc.sighs.tactiweave.platform.server.character.CharacterContentLoader.ordinaryAmmo(origin.ammoId());
     }
 
     private boolean weaponSupported(String id, UUID encounterId, UUID ownerId) {

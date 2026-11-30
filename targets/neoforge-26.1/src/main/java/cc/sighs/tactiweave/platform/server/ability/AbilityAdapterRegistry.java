@@ -20,6 +20,8 @@ public final class AbilityAdapterRegistry {
     private static final InspectionPolicy INSPECTION = new InspectionPolicy();
     public static InspectionPolicy inspection() { return INSPECTION; }
     private static final Map<String, MinecraftAbilityFacts> FACTS = new LinkedHashMap<>();
+    private static final List<AbilityDefinition> NATIVE_SOURCES = new ArrayList<>();
+    public static synchronized List<AbilityDefinition> nativeSources() { return List.copyOf(NATIVE_SOURCES); }
     private static final ActorActivations ACTIVATIONS = new ActorActivations();
     private static final EffectRegistry EFFECTS = new EffectRegistry();
     private static final ContinuousAbilities CONTINUOUS = new ContinuousAbilities();
@@ -51,7 +53,10 @@ public final class AbilityAdapterRegistry {
     public static synchronized void register(AbilityDefinition definition, MinecraftAbilityFacts facts, AbilityRule rule) {
         Objects.requireNonNull(definition); Objects.requireNonNull(facts); Objects.requireNonNull(rule);
         if (frozen) throw new IllegalStateException("ability registration frozen");
+        if (facts.discoversNativeSources() && NATIVE_SOURCES.size() >= 128)
+            throw new IllegalStateException("native source discovery capacity exceeded");
         DEFINITIONS.register(definition, rule); FACTS.put(definition.id(), facts);
+        if (facts.discoversNativeSources()) NATIVE_SOURCES.add(definition);
     }
     public static synchronized void freeze() { DEFINITIONS.freeze(); frozen = true; }
     public static synchronized boolean frozen() { return frozen; }

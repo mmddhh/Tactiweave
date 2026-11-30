@@ -28,6 +28,8 @@ final class LocalActionPreview {
     final PreviewPathfinder finder;
     private final String posture;
     private final int movementBudget;
+    private final ActionProtocol.EntityGeometry geometry;
+    final ProjectileProfiles.Profile projectile;
     private Vec3 feet;
     private boolean done;
     private ActionPreviewSnapshot snapshot;
@@ -42,8 +44,10 @@ final class LocalActionPreview {
         posture=PreviewPathfinder.posture(p);
         movementBudget=ClientCombatState.encounter().movementTicks();
         this.behavior=behavior; this.target=target; this.requested=desired; this.entity=entity;
+        geometry = ability == null ? null : ability.geometry();
+        projectile = ability == null ? null : ability.projectile();
         entityPosition=entity==null?null:entity.position();
-        baseIntent=behavior.equals("dndturn:move") ? new ActionIntent(behavior,1,ActionIntent.Capability.MOVE,target,GrantEvidence.basic())
+        baseIntent=ability == null && behavior.equals("dndturn:move") ? new ActionIntent(behavior,1,ActionIntent.Capability.MOVE,target,GrantEvidence.basic())
             : ability==null || ability.source()==null ? null : new ActionIntent(behavior,ability.version(),ability.kind(),target,ability.source());
         finder=new PreviewPathfinder(p,null,() -> { if (++work>8000) throw new Budget(); });
         try {
@@ -64,6 +68,10 @@ final class LocalActionPreview {
                 // Hovering the entity itself asks for an approach. Clicking ground never substitutes a sample.
                 var goals=new LinkedHashSet<GridCell>();
                 if (canExecute(p.position())) { feet=p.position(); complete(List.of()); return; }
+                if (geometry != null && entity != null) {
+                    finder.beginApproach(entity.position(), geometry.range(), this::canExecute);
+                    return;
+                }
                 Vec3 center=entity!=null?entity.position():new Vec3(target.cell().x()+.5,target.cell().y(),target.cell().z()+.5);
                 for (int x=-2;x<=2;x++) for (int z=-2;z<=2;z++) for (int y=-1;y<=1;y++) {
                     var cell=new GridCell((int)Math.floor(center.x)+x,(int)Math.ceil(center.y)+y,(int)Math.floor(center.z)+z);
@@ -79,17 +87,24 @@ final class LocalActionPreview {
         if (behavior.equals("dndturn:move")) return true;
         Vec3 eye=f.add(0,p.getEyeHeight(),0), end;
         if (entity!=null) {
+            if (geometry != null) {
+                if (geometry.cellReach() > 0 && (PreviewPathfinder.key(f).chebyshev(PreviewPathfinder.key(entity.position())) > geometry.cellReach()
+                    || p.getDimensions(p.getPose()).makeBoundingBox(f.x, f.y, f.z).intersects(entity.getBoundingBox()))) return false;
+                if (f.distanceToSqr(entity.position()) > geometry.range() * geometry.range()) return false;
+                return !geometry.sight() || p.level().clip(new ClipContext(eye, entity.getEyePosition(), ClipContext.Block.COLLIDER,
+                    ClipContext.Fluid.NONE, p)).getType() == HitResult.Type.MISS;
+            }
             if (p.getDimensions(p.getPose()).makeBoundingBox(f.x,f.y,f.z).intersects(entity.getBoundingBox())) return false;
             if (behavior.equals("dndturn:intrinsic_melee") || behavior.equals("dndturn:melee")) {
                 if (new GridCell((int)Math.floor(f.x),(int)Math.floor(f.y),(int)Math.floor(f.z))
                     .chebyshev(new GridCell(entity.blockPosition().getX(),entity.blockPosition().getY(),entity.blockPosition().getZ()))>1) return false;
-            } else if (!ProjectileProfiles.contains(behavior) && !"dndturn:entity_item".equals(behavior)) return false;
-            double reach=ProjectileProfiles.contains(behavior)?6:3;
+            } else if (projectile == null && !"dndturn:entity_item".equals(behavior)) return false;
+            double reach=projectile != null?6:3;
             if (f.distanceToSqr(entity.position())>reach*reach) return false;
             end=entity.getEyePosition();
         } else {
             end=new Vec3(target.cell().x()+target.x(),target.cell().y()+target.y(),target.cell().z()+target.z());
-            double range=ProjectileProfiles.contains(behavior)?6:p.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.BLOCK_INTERACTION_RANGE);
+            double range=projectile != null?6:p.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.BLOCK_INTERACTION_RANGE);
             if (eye.distanceToSqr(end)>range*range) return false;
         }
         var hit=p.level().clip(new ClipContext(eye,end,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,p));
@@ -134,12 +149,12 @@ final class LocalActionPreview {
         refreshFlight();
     }
     void refreshFlight() {
-        if (!done || snapshot==null || feet==null || !ProjectileProfiles.contains(behavior)) return;
+        if (!done || snapshot==null || feet==null || projectile == null) return;
         work=0;
         try {
             var player=Minecraft.getInstance().player;
             Vec3 destination=entity==null ? new Vec3(target.cell().x()+target.x(),target.cell().y()+target.y(),target.cell().z()+target.z()) : entity.getBoundingBox().getCenter();
-            var flight=BowPreview.predict(player,entity,destination,player.isUsingItem()?player.position():feet,behavior,() -> { if (++work>8000) throw new Budget(); });
+            var flight=BowPreview.predict(player,entity,destination,player.isUsingItem()?player.position():feet,projectile,() -> { if (++work>8000) throw new Budget(); });
             snapshot=new ActionPreviewSnapshot(id,snapshot.intent(),snapshot.candidates(),snapshot.route(),flight.points(),flight.contact(),flight.status(),"本地发射中心轨迹（实际保留散布）；"+flight.description(),snapshot.reachableDistance());
         } catch (Budget exhausted) { snapshot=new ActionPreviewSnapshot(id,snapshot.intent(),snapshot.candidates(),snapshot.route(),List.of(),null,"UNKNOWN","弹道预测达到预算上限",snapshot.reachableDistance()); }
     }

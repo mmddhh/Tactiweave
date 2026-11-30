@@ -52,6 +52,17 @@ class EffectWaveTest {
         assertTrue(applied.transitions().get(0).crosses(EffectTransition.Edge.BECAME_NONZERO, 1));
         assertTrue(applied.transitions().get(0).events().contains(ActivationSpec.Event.APPLIED));
     }
+    @Test void overlappingPoolRecoveryRejectsWholeWave() {
+        var costs = Map.of("test:a", 2, "test:b", 2);
+        var before = ActorStates.reduce(ActorStates.State.empty(), List.of(
+            new ActorStates.ReserveCosts(instance, costs, costs), new ActorStates.SettleCosts(instance, true)));
+        var first = proposal("test:first", new ActorStates.RecoverPools(costs));
+        var second = proposal("test:second", new ActorStates.RecoverPools(Map.of("test:b", 1)));
+        assertEquals("EFFECT_WRITE_CONFLICT", assertThrows(EffectWave.Fault.class,
+            () -> EffectWave.prepare(before, List.of(second, first))).code());
+        assertEquals(2, before.persistent().resources().size());
+        assertTrue(EffectWave.prepare(before, List.of(first)).reduction().state().persistent().resources().isEmpty());
+    }
     @Test void conflictOrOverConsumptionRejectsWholeWaveWithoutOwnerMutation() {
         var before = state(2, 3);
         var owner = new ActorStates(); owner.restore(Map.of(actor, before), List.of());

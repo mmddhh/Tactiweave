@@ -105,7 +105,7 @@ public final class ActorActivations {
         for (var key : reads.targetKeys()) target.read(reads.target(), key);
         var result = List.copyOf(registration.rule().resolve(new Input(input.event(), input.binding(), facts, actor, target,
                 input.actorRevision(), input.dimension(), input.effects())));
-        if (result.size() > 128 || result.stream().anyMatch(c -> c instanceof ActorStates.Advance || c instanceof ActorStates.Death))
+        if (result.size() > 128)
             throw new IllegalArgumentException("activation effect bounds or lifecycle ownership");
         if (!registration.definition().cost().equals(ActionCost.FREE) && !result.isEmpty()
                 && (result.size() != 1 || !(result.get(0) instanceof TriggeredAbilityInvocation invocation)

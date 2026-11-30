@@ -90,8 +90,7 @@ public final class MinecraftSnapshotCapture {
     private boolean requiresExpandedCapture(LiveActorContext actor) {
         if (AbilityAdapterRegistry.continuous().isEmpty()) return false;
         // Native continuous sources can be dynamic. Their providers must still be sampled.
-        if (AbilityAdapterRegistry.definitions().all().stream().anyMatch(d -> d.activation() == AbilityDefinition.Activation.CONTINUOUS
-                && AbilityAdapterRegistry.hasNativeFacts(d.id()))) return true;
+        if (AbilityAdapterRegistry.nativeSources().stream().anyMatch(d -> d.activation() == AbilityDefinition.Activation.CONTINUOUS)) return true;
         if (ActorDefinitions.capture(actor).intrinsicGrants().stream().anyMatch(g ->
                 AbilityAdapterRegistry.definitions().require(g.ability(), g.version()).activation() == AbilityDefinition.Activation.CONTINUOUS)) return true;
         return ActorCompilation.bindings(actor.id(), actor.instance(), facts.state(actor.id()), AbilityAdapterRegistry.definitions())
@@ -147,7 +146,7 @@ public final class MinecraftSnapshotCapture {
         var service = facts;
         service.requireAbilityWork(actor.id(), actor.id(), AbilityWorkBudget.Work.QUERY);
         var grants = new ArrayList<AbilityBinding>();
-        for (var definition : AbilityAdapterRegistry.definitions().all()) if (AbilityAdapterRegistry.hasNativeFacts(definition.id())) {
+        for (var definition : AbilityAdapterRegistry.nativeSources()) {
             service.requireAbilityWork(actor.id(), actor.id(), AbilityWorkBudget.Work.CANDIDATE);
             for (var evidence : AbilityAdapterRegistry.facts(definition.id()).checkedSources(actor))
                 grants.add(new AbilityBinding(definition, AbilityGrant.nativeGrant(actor.id(), evidence)));
@@ -166,8 +165,7 @@ public final class MinecraftSnapshotCapture {
         var actor = context(input.body());
         actor.verifyCurrent();
         var grants = new ArrayList<AbilityBinding>();
-        for (var definition : AbilityAdapterRegistry.definitions().all()) {
-            if (!AbilityAdapterRegistry.hasNativeFacts(definition.id())) continue;
+        for (var definition : AbilityAdapterRegistry.nativeSources()) {
             var service = facts;
             service.requireAbilityWork(actor.id(), state.id(), AbilityWorkBudget.Work.CANDIDATE);
             for (var evidence : AbilityAdapterRegistry.facts(definition.id()).checkedSources(actor))

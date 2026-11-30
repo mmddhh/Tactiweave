@@ -1,5 +1,7 @@
 package cc.sighs.tactiweave.domain.encounter;
 
+import cc.sighs.tactiweave.domain.ability.ActionCost;
+
 /** Resources are spent at one operation boundary, never by a client callback. */
 public final class ActionEconomy {
     private int movementTicks;
@@ -16,7 +18,23 @@ public final class ActionEconomy {
         }
     }
     private Sequence sequence;
-    public record Balance(TurnAllowance allowance, int actions, int reactions, int bonusActions, int stepsLeft, java.util.Set<String> usedThisTurn, Sequence sequence) {
+    public enum Spent { ACTION, STEP, BONUS, REACTION }
+    public record Debit(java.util.UUID operation, Spent spent, Sequence previous, int stepsBefore) {
+        public Debit {
+            java.util.Objects.requireNonNull(operation);
+            java.util.Objects.requireNonNull(spent);
+            if (stepsBefore < 0 || stepsBefore >= 64 || stepsBefore > 0 && previous == null)
+                throw new IllegalArgumentException("invalid step debit");
+        }
+    }
+    private Debit interruptible;
+    private ActionCost.Resource openingResource;
+    private java.util.UUID openingOperation;
+    public record Balance(TurnAllowance allowance, int actions, int reactions, int bonusActions, int stepsLeft, java.util.Set<String> usedThisTurn, Sequence sequence, Debit interruptible, ActionCost.Resource openingResource, java.util.UUID openingOperation) {
+        public Balance(TurnAllowance allowance, int actions, int reactions, int bonusActions, int stepsLeft,
+                       java.util.Set<String> usedThisTurn, Sequence sequence) {
+            this(allowance, actions, reactions, bonusActions, stepsLeft, usedThisTurn, sequence, null, null, null);
+        }
         public Balance {
             java.util.Objects.requireNonNull(allowance);
             usedThisTurn = usedThisTurn == null ? java.util.Set.of() : java.util.Set.copyOf(usedThisTurn);
@@ -35,11 +53,14 @@ public final class ActionEconomy {
         reset(movementTicks);
     }
 
-    public Balance balance() { return new Balance(allowance, actions, reactions, bonusActions, stepsLeft, usedThisTurn, sequence); }
+    public Balance balance() { return new Balance(allowance, actions, reactions, bonusActions, stepsLeft, usedThisTurn, sequence, interruptible, openingResource, openingOperation); }
     void restore(Balance value) {
         if (!allowance.equals(value.allowance())) throw new IllegalArgumentException("allowance changed");
         actions = value.actions(); reactions = value.reactions(); bonusActions = value.bonusActions(); stepsLeft = value.stepsLeft(); sequence = value.sequence();
         usedThisTurn.clear(); usedThisTurn.addAll(value.usedThisTurn());
+        interruptible = value.interruptible();
+        openingResource = value.openingResource();
+        openingOperation = value.openingOperation();
     }
     public boolean canStart(String ability) { return actions > 0 || canContinue(ability); }
     private boolean canContinue(String ability) {
@@ -61,6 +82,14 @@ public final class ActionEconomy {
         return true;
     }
     boolean hasBonus() { return bonusActions > 0; }
+    boolean spendAbilityCost(cc.sighs.tactiweave.domain.ability.ActionCost cost, String sequenceAbility, java.util.UUID operation) {
+        return switch (cost.resource()) {
+            case ACTION -> spendStep(sequenceAbility, operation);
+            case REACTION -> spendReaction();
+            case BONUS -> spendBonus();
+            default -> throw new IllegalArgumentException("not a discrete ability cost");
+        };
+    }
     boolean used(String id) { return usedThisTurn.contains(id); }
     void markUsed(String id) { usedThisTurn.add(id); }
     public boolean addAction() { if (actions == 64) return false; actions++; return true; }
@@ -69,15 +98,31 @@ public final class ActionEconomy {
     public void reset(int ticks) {
         if (ticks < 0) throw new IllegalArgumentException("negative movement");
         movementTicks = ticks;
-        usedThisTurn.clear(); sequence = null;
+        usedThisTurn.clear(); sequence = null; interruptible = null;
+        openingCost(null, null);
         actions = allowance.actions(); reactions = allowance.reactions(); bonusActions = allowance.bonusActions(); stepsLeft = 0;
     }
 
+    void openingCost(ActionCost.Resource resource, java.util.UUID operation) {
+        openingResource = resource;
+        openingOperation = operation;
+    }
+    boolean clearOpeningCost(java.util.UUID operation) {
+        if (!operation.equals(openingOperation)) return false;
+        openingCost(null, null);
+        return true;
+    }
     void resetWithOpeningDebt(int movement) {
         var opening = sequence;
         int remaining = stepsLeft;
+        var resource = openingResource == null ? ActionCost.Resource.ACTION : openingResource;
         reset(movement);
-        spendAction();
+        switch (resource) {
+            case ACTION -> spendAction();
+            case BONUS -> spendBonus();
+            case REACTION -> spendReaction();
+            default -> { }
+        }
         sequence = opening;
         stepsLeft = remaining;
     }
@@ -109,10 +154,33 @@ public final class ActionEconomy {
         return true;
     }
 
-    /** Return a spent action after an interrupted sustained use; never stacks above one. */
-    public boolean refundAction() {
-        if (actions >= allowance.actions()) return false;
-        actions++;
+    boolean spendManualCost(cc.sighs.tactiweave.domain.ability.ActionCost cost, String ability, java.util.UUID operation) {
+        Spent spent = switch (cost.resource()) {
+            case ACTION -> canContinue(ability) ? Spent.STEP : Spent.ACTION;
+            case BONUS -> Spent.BONUS;
+            case REACTION -> Spent.REACTION;
+            default -> throw new IllegalArgumentException("not a discrete ability cost");
+        };
+        var debit = new Debit(operation, spent, sequence, stepsLeft);
+        if (!spendAbilityCost(cost, ability, operation)) return false;
+        interruptible = debit;
+        return true;
+    }
+
+    boolean refund(java.util.UUID operation) {
+        var debit = interruptible;
+        if (debit == null || !debit.operation().equals(operation)) return false;
+        switch (debit.spent()) {
+            case ACTION -> { if (!addAction()) return false; }
+            case BONUS -> bonusActions++;
+            case REACTION -> reactions++;
+            case STEP -> { }
+        }
+        if (sequence != null && sequence.steps().get(sequence.steps().size() - 1).equals(operation)) {
+            sequence = debit.previous();
+            stepsLeft = debit.stepsBefore();
+        }
+        interruptible = null;
         return true;
     }
 

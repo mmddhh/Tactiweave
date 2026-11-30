@@ -45,7 +45,7 @@ public final class ItemUseSelection {
         return uses.stream().filter(a -> a.id().equals(id) && a.targets().contains(target)).findFirst().orElse(null);
     }
 
-    private static boolean fallback(String id) {
+    public static boolean fallback(String id) {
         return id.equals("dndturn:tool") || id.equals("dndturn:entity_item") || id.equals("dndturn:native_use");
     }
 }

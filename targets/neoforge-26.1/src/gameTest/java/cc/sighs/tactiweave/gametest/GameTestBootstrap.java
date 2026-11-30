@@ -17,8 +17,10 @@ import net.neoforged.fml.common.Mod;
 @Mod("tactiweave")
 public final class GameTestBootstrap {
     public GameTestBootstrap(IEventBus bus) {
+        cc.sighs.tactiweave.platform.server.character.PlayerCharacterChecks.registerPolicy();
         cc.sighs.tactiweave.platform.server.encounter.ParticipantEffectsChecks.register(bus);
         ArcheryExtension.register();
+        AbilityPageChecks.register();
         LocalTimeGameTests.TEST_FUNCTIONS.register("mob_standardization_automatic", () -> MobStandardizationChecks::automatic);
         LocalTimeGameTests.TEST_FUNCTIONS.register("mob_standardization_miss", () -> MobStandardizationChecks::miss);
         LocalTimeGameTests.TEST_FUNCTIONS.register("mob_standardization_approach", () -> MobRangedApproachChecks::run);
@@ -33,6 +35,7 @@ public final class GameTestBootstrap {
         LocalTimeGameTests.TEST_FUNCTIONS.register("mob_standardization", () -> MobStandardizationChecks::run);
         LocalTimeGameTests.TEST_FUNCTIONS.register("mob_standardization_held", () -> MobStandardizationChecks::held);
         LocalTimeGameTests.TEST_FUNCTIONS.register("classical_sleep", () -> ClassicalSleepChecks::run);
+        LocalTimeGameTests.TEST_FUNCTIONS.register("classical_camping", () -> ClassicalSleepChecks::camp);
         LocalTimeGameTests.TEST_FUNCTIONS.register("classical_combat", () -> GateMeleeChecks::classical);
         LocalTimeGameTests.TEST_FUNCTIONS.register("gate_melee", () -> GateMeleeChecks::run);
         LocalTimeGameTests.TEST_FUNCTIONS.register("gate_cow", () -> GateMeleeChecks::cow);

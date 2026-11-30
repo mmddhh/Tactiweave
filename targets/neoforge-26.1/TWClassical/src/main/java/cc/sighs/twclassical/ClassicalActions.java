@@ -5,6 +5,9 @@ import cc.sighs.tactiweave.domain.ai.AiAbilitySemantics;
 import cc.sighs.tactiweave.domain.ai.AiAffordance;
 import cc.sighs.tactiweave.platform.server.ai.AiDefinitions;
 import java.util.Set;
+import cc.sighs.tactiweave.platform.spatial.ProjectileProfiles;
+import cc.sighs.tactiweave.platform.spatial.ProjectileProfiles.Model;
+import cc.sighs.tactiweave.platform.spatial.ProjectileProfiles.Profile;
 import cc.sighs.tactiweave.platform.server.action.*;
 import cc.sighs.tactiweave.platform.server.action.VanillaBehaviors.*;
 import net.minecraft.world.item.BlockItem;
@@ -20,6 +23,14 @@ final class ClassicalActions {
         AbilityExecutors.register(adapter.definition(), adapter, adapter);
     }
     static void register() {
+        register(new SacredFlame());
+        ProjectileProfiles.register("dndturn:bow", new Profile(3, .05, 0, Model.ARROW));
+        ProjectileProfiles.register("dndturn:crossbow", new Profile(3.15, .05, 0, Model.CROSSBOW));
+        ProjectileProfiles.register("dndturn:fishing_rod", new Profile(1.1, .03, 0, Model.FISHING));
+        ProjectileProfiles.register("dndturn:snowball", new Profile(1.5, .03, 0, Model.THROWABLE));
+        ProjectileProfiles.register("dndturn:egg", new Profile(1.5, .03, 0, Model.THROWABLE));
+        ProjectileProfiles.register("dndturn:experience_bottle", new Profile(.7, .07, -20, Model.THROWABLE));
+        ProjectileProfiles.register("dndturn:splash_potion", new Profile(.5, .05, -20, Model.THROWABLE));
         register(new Move(ClassicalAbilities.require("dndturn:move")));
         register(new Melee(ClassicalAbilities.require("dndturn:melee")));
         register(new IntrinsicMelee(ClassicalAbilities.require("dndturn:intrinsic_melee")));

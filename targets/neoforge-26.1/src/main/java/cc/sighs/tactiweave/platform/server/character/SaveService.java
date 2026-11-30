@@ -37,14 +37,14 @@ public final class SaveService {
         java.util.Objects.requireNonNull(content, "saving throw content");
         var participant = content.participants().get(actor.getUUID());
         if (participant != null && participant.character().created()) {
-            return CharacterRules.savingThrowBonus(participant.characterClass(), participant.character(), ability);
+            return characterBonus(participant.characterClass(), participant.character(), ability);
         }
         if (actor instanceof ServerPlayer player) {
             var service = cc.sighs.tactiweave.platform.server.runtime.ServerRuntime.existingEncounter(
                 player.level().getServer());
             if (service == null) throw new IllegalStateException("saving throw actor owner unavailable");
             var character = service.actorStates().state(player.getUUID()).persistent().character();
-            return character.created() ? CharacterRules.savingThrowBonus(
+            return character.created() ? characterBonus(
                 content.content().requireClass(character.progression().classId()), character, ability) : 0;
         }
         String id = participant == null ? BuiltInRegistries.ENTITY_TYPE.getKey(actor.getType()).toString() : participant.definitionId();
@@ -55,5 +55,10 @@ public final class SaveService {
         MobDefinition definition = catalog.mobOrFallback(id);
         Integer explicit = definition.saveBonuses().get(ability);
         return explicit != null ? explicit : definition.abilities().modifier(ability);
+    }
+    private static int characterBonus(cc.sighs.tactiweave.domain.character.CharacterClass definition,
+            cc.sighs.tactiweave.domain.character.CharacterState character, Ability ability) {
+        return definition.policy() == null ? CharacterRules.savingThrowBonus(definition, character, ability)
+            : CharacterContentLoader.policy(definition).savingThrowBonus(definition, character, ability);
     }
 }

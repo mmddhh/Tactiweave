@@ -3,9 +3,21 @@ package cc.sighs.tactiweave.domain.character;
 import java.util.Objects;
 
 /** Player-only character state. Non-players keep an empty state; creation is explicit. */
-public record CharacterState(Progression progression, AbilityScores abilities) {
+public record CharacterState(Progression progression, AbilityScores abilities, Extension extension) {
+    public record Extension(CharacterPolicy.Reference policy, java.util.Map<String, String> values) {
+        public Extension {
+            Objects.requireNonNull(policy);
+            values = java.util.Map.copyOf(values);
+            if (values.size() > 16) throw new IllegalArgumentException("too many character extension fields");
+            values.forEach((key, value) -> {
+                if (!key.matches("[a-z][a-z0-9_]{0,31}") || value.length() > 128)
+                    throw new IllegalArgumentException("character extension field");
+            });
+        }
+    }
+    public CharacterState(Progression progression, AbilityScores abilities) { this(progression, abilities, null); }
     public CharacterState {
-        if ((progression == null) != (abilities == null))
+        if ((progression == null) != (abilities == null) || progression == null && extension != null)
             throw new IllegalArgumentException("incomplete character");
     }
 
@@ -20,11 +32,11 @@ public record CharacterState(Progression progression, AbilityScores abilities) {
     public int proficiencyBonus() { return requireProgression().proficiencyBonus(); }
 
     public CharacterState withProgression(Progression value) {
-        return new CharacterState(Objects.requireNonNull(value), requireAbilities());
+        return new CharacterState(Objects.requireNonNull(value), requireAbilities(), extension);
     }
 
     public CharacterState withAbilities(AbilityScores value) {
-        return new CharacterState(requireProgression(), Objects.requireNonNull(value));
+        return new CharacterState(requireProgression(), Objects.requireNonNull(value), extension);
     }
 
     private Progression requireProgression() {

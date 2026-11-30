@@ -13,6 +13,50 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class EncounterAuthorityTest {
     @Test
+    void interruptedDrawReturnsOnlyItsOwnDebitAcrossCheckpoint() {
+        var attack = cc.sighs.tactiweave.domain.ability.ActionCost.ATTACK;
+        var allowance = new TurnAllowance(1, 1, 1, 2, Set.of("test:bow"));
+        var economy = new ActionEconomy(30, allowance);
+        var first = UUID.randomUUID();
+        var second = UUID.randomUUID();
+        assertTrue(economy.spendManualCost(attack, "test:bow", first));
+        assertTrue(economy.refund(first));
+        assertNull(economy.balance().sequence());
+        assertTrue(economy.addAction());
+        assertTrue(economy.spendManualCost(attack, "test:bow", first));
+        assertTrue(economy.refund(first));
+        assertEquals(2, economy.balance().actions());
+        economy.reset(30);
+        assertTrue(economy.spendManualCost(attack, "test:bow", first));
+        assertTrue(economy.spendManualCost(attack, "test:bow", second));
+        var restored = new ActionEconomy(30, allowance);
+        restored.restore(economy.balance());
+        assertFalse(restored.refund(first));
+        assertTrue(restored.refund(second));
+        assertEquals(0, restored.balance().actions());
+        assertEquals(1, restored.balance().stepsLeft());
+        assertEquals(java.util.List.of(first), restored.balance().sequence().steps());
+        assertFalse(restored.refund(second));
+    }
+
+    @Test
+    void bonusAttackChargesOnlyBonusAtAdmission() {
+        var economy = new ActionEconomy(30, new TurnAllowance(1, 1, 1, 1, Set.of()));
+        var cost = new cc.sighs.tactiweave.domain.ability.ActionCost(
+            cc.sighs.tactiweave.domain.ability.ActionCost.Resource.BONUS,
+            cc.sighs.tactiweave.domain.ability.ActionCost.CommitPoint.LEGAL_ATTACK);
+        var opening = UUID.randomUUID();
+        assertTrue(economy.spendManualCost(cost, "test:attack", opening));
+        assertFalse(economy.spendManualCost(cost, "test:attack", UUID.randomUUID()));
+        assertEquals(1, economy.balance().actions());
+        economy.openingCost(cost.resource(), opening);
+        var restored = new ActionEconomy(30, economy.balance().allowance());
+        restored.restore(economy.balance());
+        restored.resetWithOpeningDebt(30);
+        assertEquals(0, restored.balance().bonusActions());
+        assertEquals(1, restored.balance().actions());
+    }
+    @Test
     void followUpAttacksRetainTheirActionAfterRestoreAndCannotPayForOtherActions() {
         var economy = new ActionEconomy(30, new TurnAllowance(1, 1, 1, 3, Set.of("test:attack")));
         var first = UUID.randomUUID();

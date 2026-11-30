@@ -8,6 +8,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.BowItem;
+import net.minecraft.world.item.ArrowItem;
 import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -27,13 +28,24 @@ public final class DndEquipmentItems {
     public static final DeferredRegister<CreativeModeTab> TABS =
         DeferredRegister.create(Registries.CREATIVE_MODE_TAB, "dndturn");
     private static final List<DeferredItem<Item>> ALL = new ArrayList<>();
+    private static final DeferredItem<Item> IRON_ARROW = ammunition("iron_arrow", ArrowItem::new);
+    private static final DeferredItem<Item> IRON_BOLT = ammunition("iron_bolt", ArrowItem::new);
+
+    private static DeferredItem<Item> ammunition(String id, java.util.function.Function<Item.Properties, Item> factory) {
+        var item = ITEMS.registerItem(id, factory, () -> new Item.Properties()
+            .component(DataComponents.LORE, new ItemLore(List.of(Component.translatable("tooltip.dndturn.ammunition")))));
+        ALL.add(item);
+        return item;
+    }
+
+    public static boolean supportsAmmunition(Item weapon, ItemStack ammo) {
+        return ammo.is(net.minecraft.world.item.Items.ARROW)
+            || weapon instanceof BowItem && ammo.is(IRON_ARROW.get())
+            || weapon instanceof CrossbowItem && ammo.is(IRON_BOLT.get());
+    }
 
     static {
-        for (String id : List.of("iron_arrow", "iron_bolt", "iron_blowgun_needle")) {
-            ALL.add(ITEMS.registerItem(id, Item::new, () -> new Item.Properties()
-                .component(DataComponents.LORE, new ItemLore(List.of(
-                    Component.translatable("tooltip.dndturn.ammunition"))))));
-        }
+        ammunition("iron_blowgun_needle", Item::new);
         for (String itemId : IronEquipment.WEAPONS.keySet()) {
             String id = Identifier.parse(itemId).getPath();
             String type = id.substring("iron_".length());
@@ -90,6 +102,8 @@ public final class DndEquipmentItems {
             }).build());
 
     public static void register(IEventBus eventBus) {
+        cc.sighs.tactiweave.platform.server.character.CharacterContentLoader.registerOrdinaryAmmo(
+            java.util.Set.of(IRON_ARROW.getId().toString(), IRON_BOLT.getId().toString()));
         cc.sighs.tactiweave.platform.server.character.CharacterContentLoader.registerEquipment(
             IronEquipment.WEAPONS, IronEquipment.armorProfiles());
         ITEMS.register(eventBus);
@@ -98,8 +112,19 @@ public final class DndEquipmentItems {
 
     private static Item weapon(String type, Item.Properties properties) {
         return switch (type) {
-            case "longbow", "shortbow" -> new BowItem(properties);
-            case "light_crossbow", "hand_crossbow", "heavy_crossbow" -> new CrossbowItem(properties);
+            case "longbow", "shortbow" -> new BowItem(properties) {
+                @Override public java.util.function.Predicate<ItemStack> getAllSupportedProjectiles() {
+                    return super.getAllSupportedProjectiles().and(ammo -> !ammo.is(IRON_BOLT.get()));
+                }
+            };
+            case "light_crossbow", "hand_crossbow", "heavy_crossbow" -> new CrossbowItem(properties) {
+                @Override public java.util.function.Predicate<ItemStack> getAllSupportedProjectiles() {
+                    return super.getAllSupportedProjectiles().and(ammo -> !ammo.is(IRON_ARROW.get()));
+                }
+                @Override public java.util.function.Predicate<ItemStack> getSupportedHeldProjectiles() {
+                    return super.getSupportedHeldProjectiles().and(ammo -> !ammo.is(IRON_ARROW.get()));
+                }
+            };
             default -> new Item(properties);
         };
     }

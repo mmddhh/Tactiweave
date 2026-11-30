@@ -37,9 +37,9 @@ public final class RangedBehavior extends RangedItemUse {
             if (!(weapon.getItem() instanceof SnowballItem)) {
                 var charged = weapon.get(net.minecraft.core.component.DataComponents.CHARGED_PROJECTILES);
                 var ammo = charged != null && !charged.isEmpty() ? charged.itemCopies() : List.of(player.getProjectile(weapon));
-                if (ammo.size() != 1 || !ammo.getFirst().is(net.minecraft.world.item.Items.ARROW)
+                if (ammo.size() != 1 || !cc.sighs.twclassical.characters.DndEquipmentItems.supportsAmmunition(weapon.getItem(), ammo.getFirst())
                     || ammo.getFirst().has(net.minecraft.core.component.DataComponents.POTION_CONTENTS))
-                    throw new IllegalStateException("ordinary arrows required");
+                    throw new IllegalStateException("compatible ordinary ammunition required");
             }
     }
     @Override protected double entityRange() { return 6; }

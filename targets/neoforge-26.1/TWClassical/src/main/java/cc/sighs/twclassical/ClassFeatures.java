@@ -15,6 +15,7 @@ import net.minecraft.world.phys.Vec3;
 
 /** Self features use the same discovery and legal execution path as an ordinary action. */
 final class ClassFeatures extends MinecraftAbilityAdapter {
+    static final String CHAMPION_RALLY = "twclassical:champion_rally";
     private final String pool;
     private final TurnBenefit benefit;
     private final boolean healing;
@@ -22,12 +23,23 @@ final class ClassFeatures extends MinecraftAbilityAdapter {
         super(new AbilityDefinition("twclassical:" + name, 1, label, ActionIntent.Capability.USE_ITEM,
                 Set.of(ActionIntent.TargetKind.SELF), AbilityDefinition.Activation.MANUAL, actionCost,
                 RuleFacts.AVAILABILITY, "twclassical:" + name, AbilityDefinition.TargetPolicy.NATIVE_INTERACTION,
-                AbilityDefinition.Learning.UNAVAILABLE));
+                AbilityDefinition.Learning.IMMEDIATE));
         this.pool = "twclassical:" + pool;
         this.benefit = benefit;
         this.healing = healing;
     }
     static void register() {
+        var health = cc.sighs.tactiweave.domain.fact.ActorFacts.HEALTH;
+        var maxHealth = cc.sighs.tactiweave.domain.fact.ActorFacts.MAX_HEALTH;
+        var reads = new cc.sighs.tactiweave.domain.fact.ReadContract(Set.of(RuleFacts.SOURCE_VALID, health, maxHealth));
+        var rally = new AbilityDefinition(CHAMPION_RALLY, 1, "Champion's Rally", ActionIntent.Capability.USE_ITEM,
+            Set.of(ActionIntent.TargetKind.SELF), AbilityDefinition.Activation.TRIGGERED, ActionCost.FREE, reads,
+            CHAMPION_RALLY, AbilityDefinition.TargetPolicy.NATIVE_INTERACTION, AbilityDefinition.Learning.IMMEDIATE);
+        cc.sighs.tactiweave.platform.server.ability.AbilityAdapterRegistry.registerActorEffect(rally,
+            new ActivationSpec(AbilityDefinition.Activation.TRIGGERED, ActivationSpec.Event.TURN_START, null, 0),
+            input -> input.facts().read(reads, health) * 2 < input.facts().read(reads, maxHealth)
+                ? java.util.List.of(new cc.sighs.tactiweave.domain.actor.ActorStates.RecoverPools(Map.of("twclassical:second_wind", 1)))
+                : java.util.List.of());
         register(new ClassFeatures("action_surge", "Action Surge", "action_surge", ActionCost.FREE,
                 new TurnBenefit(true, false, false, true), false));
         register(new ClassFeatures("second_wind", "Second Wind", "second_wind", ActionCost.BONUS,
@@ -39,10 +51,10 @@ final class ClassFeatures extends MinecraftAbilityAdapter {
         AbilityExecutors.register(feature.definition(), feature, feature);
     }
     @Override public TurnBenefit turnBenefit() { return benefit; }
+    @Override public boolean supportsPersistentSource() { return true; }
+    @Override public boolean discoversNativeSources() { return false; }
     public GrantEvidence source(LiveActorContext actor, ActionIntent.Hand hand) {
-        if (!(actor.body() instanceof ServerPlayer player) || hand != null) return null;
-        var resource = new CharacterResources(player).pools().get(pool);
-        return resource == null ? null : GrantEvidence.intrinsic(id(), version(), actor.id(), actor.instance());
+        return null;
     }
     public String unavailable(LiveActorContext actor, ActionIntent intent, StateView state) {
         if (!(actor.body() instanceof ServerPlayer player)) return "player class required";
@@ -58,18 +70,10 @@ final class ClassFeatures extends MinecraftAbilityAdapter {
     }
     public void start(ActionExecutionCoordinator actions, LiveActorContext actor, ActionExecutionCoordinator.Execution execution) {
         var player = actor.requirePlayer();
-        var resources = new CharacterResources(player);
-        var reservation = resources.reserve(Map.of(pool, 1));
-        try {
-            actions.beginStep(player, execution);
-            actions.acceptTurnBenefit(execution);
-        } catch (RuntimeException failure) {
-            resources.settle(reservation, false);
-            throw failure;
-        }
-        resources.settle(reservation, true);
-        if (healing) player.heal(1 + player.getRandom().nextInt(10) + actor.state().persistent().character().progression().level());
-        actions.finishAction(player, execution, OperationRecord.Outcome.COMPLETED, label());
+        actions.acceptWithResources(player, execution, Map.of(pool, 1));
+        if (healing) actions.finishHealing(player, execution, player, java.util.List.of(1 + player.getRandom().nextInt(10)),
+            actor.state().persistent().character().progression().level());
+        else actions.finishAction(player, execution, OperationRecord.Outcome.COMPLETED, label());
     }
     public void tick(ActionExecutionCoordinator actions, LiveActorContext actor, ActionExecutionCoordinator.Execution execution) {
         throw new IllegalStateException("instantaneous class feature already resolved");

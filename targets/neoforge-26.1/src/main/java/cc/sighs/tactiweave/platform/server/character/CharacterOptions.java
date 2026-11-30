@@ -40,13 +40,61 @@ public final class CharacterOptions {
     }
 
     public static void send(ServerPlayer player) {
-        var content = ServerRuntime.content(player.level().getServer());
-        content.markOffered(player.getUUID());
-        PacketDistributor.sendToPlayer(player, project(content.current(), UUID.randomUUID(), null));
+        refresh(player, null);
     }
 
     public static void refresh(ServerPlayer player, UUID replaces) {
-        PacketDistributor.sendToPlayer(player, project(ServerRuntime.content(player.level().getServer()).current(), UUID.randomUUID(), replaces));
+        var content = ServerRuntime.content(player.level().getServer());
+        var catalog = content.current();
+        var status = status(player);
+        if (status.problem() != null) { player.sendSystemMessage(status.problem()); return; }
+        if (status.created()) { CharacterSheet.send(player); return; }
+        content.markOffered(player.getUUID());
+        CharacterProtocol.Open page;
+        try { page = project(catalog, UUID.randomUUID(), replaces); }
+        catch (IllegalArgumentException projectionFailure) {
+            player.sendSystemMessage(net.minecraft.network.chat.Component.literal(projectionFailure.getMessage()));
+            return;
+        }
+        PacketDistributor.sendToPlayer(player, page);
+    }
+    public static void sendDetail(ServerPlayer player, CharacterClass definition, UUID page) {
+        CharacterProtocol.Detail view;
+        try { view = detail(definition, page); }
+        catch (IllegalArgumentException projectionFailure) {
+            player.sendSystemMessage(net.minecraft.network.chat.Component.literal(projectionFailure.getMessage()));
+            return;
+        }
+        PacketDistributor.sendToPlayer(player, view);
+    }
+
+    private static boolean hasCreationOptions(RulesCatalog catalog) {
+        return !catalog.classes().isEmpty() && !catalog.races().isEmpty();
+    }
+    record Status(boolean created, net.minecraft.network.chat.Component problem) {}
+
+    static Status status(ServerPlayer player) {
+        var server = player.level().getServer();
+        var runtime = ServerRuntime.encounters(server);
+        var content = ServerRuntime.content(server);
+        String unavailable = runtime.actorStates().unavailable(player.getUUID());
+        if (unavailable != null) return new Status(false, net.minecraft.network.chat.Component.literal(unavailable));
+        var character = runtime.actorStates().state(player.getUUID()).persistent().character();
+        UUID encounter = runtime.encounterOf(player.getUUID());
+        var binding = encounter == null ? null : runtime.contentCache().find(encounter);
+        if (encounter != null && binding == null)
+            return new Status(character.created(), net.minecraft.network.chat.Component.literal("Encounter content unavailable"));
+        var catalog = binding == null ? content.current() : binding.contentFor(player.getUUID());
+        if (character.created()) {
+            var p = character.progression();
+            if (!catalog.classes().containsKey(p.classId()) || !catalog.races().containsKey(p.raceId()))
+                return new Status(true, net.minecraft.network.chat.Component.literal("Missing character content: " + p.classId() + " / " + p.raceId()));
+        } else if (!hasCreationOptions(content.current())) {
+            var error = content.lastFailure();
+            return new Status(false, error.isEmpty() ? net.minecraft.network.chat.Component.translatable("message.tactiweave.no_character_content")
+                : net.minecraft.network.chat.Component.literal(error));
+        }
+        return new Status(character.created(), null);
     }
 
     /** New players get the creation screen once; players who already created keep their existing sheet. */
@@ -55,9 +103,10 @@ public final class CharacterOptions {
         var service = cc.sighs.tactiweave.platform.server.runtime.ServerRuntime.existingEncounter(server);
         if (service == null) return;
         var catalog = ServerRuntime.content(server).current();
-        if (catalog.classes().isEmpty() || catalog.races().isEmpty()) return;
+        if (!hasCreationOptions(catalog)) return;
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            if (service.actorStates().state(player.getUUID()).persistent().character().created()) continue;
+            var status = status(player);
+            if (status.created() || status.problem() != null) continue;
             if (ServerRuntime.content(server).markOffered(player.getUUID())) send(player);
         }
     }
@@ -65,6 +114,7 @@ public final class CharacterOptions {
     /** Kept for callers that want an immediate login attempt; the server tick is authoritative. */
     public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        PlayerCharacterService.restoreFeatures(player);
         offer(player.level().getServer());
     }
 }

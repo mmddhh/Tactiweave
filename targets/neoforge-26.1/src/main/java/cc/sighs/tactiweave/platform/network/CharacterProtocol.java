@@ -81,11 +81,13 @@ public final class CharacterProtocol {
     public record SheetAction(String action) implements CustomPacketPayload {
         public SheetAction {
             Objects.requireNonNull(action);
-            if (!action.equals("asi") && !action.equals("subclass")) throw new IllegalArgumentException("sheet action");
+            if (!action.equals("asi") && !action.equals("subclass")
+                && !action.matches("page/[0-9]{1,19}/[0-9]{1,6}")
+                && !action.matches("(un)?prepare/[0-9]{1,19}/[0-9a-f-]{36}")) throw new IllegalArgumentException("sheet action");
         }
         public static final Type<SheetAction> TYPE = new Type<>(Identifier.fromNamespaceAndPath(cc.sighs.tactiweave.platform.ModIdentity.MOD_ID, "character_sheet_action"));
         public static final StreamCodec<RegistryFriendlyByteBuf, SheetAction> CODEC = StreamCodec.of(
-            (buffer, value) -> buffer.writeUtf(value.action(), 16), buffer -> new SheetAction(buffer.readUtf(16)));
+            (buffer, value) -> buffer.writeUtf(value.action(), 72), buffer -> new SheetAction(buffer.readUtf(72)));
         public Type<SheetAction> type() { return TYPE; }
     }
 

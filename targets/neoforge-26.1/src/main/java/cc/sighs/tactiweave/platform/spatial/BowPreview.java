@@ -34,16 +34,19 @@ public final class BowPreview {
     }
     public static Flight predict(net.minecraft.world.entity.player.Player player, net.minecraft.world.entity.Entity target,
                                  Vec3 destination, Vec3 feet, String behavior, Runnable budget) {
-        var profile=ProjectileProfiles.get(behavior);
+        return predict(player, target, destination, feet, ProjectileProfiles.get(behavior), budget);
+    }
+    public static Flight predict(net.minecraft.world.entity.player.Player player, net.minecraft.world.entity.Entity target,
+                                 Vec3 destination, Vec3 feet, ProjectileProfiles.Profile profile, Runnable budget) {
         if (profile==null) return new Flight(List.of(),null,"UNKNOWN_EFFECT");
-        boolean fishing=behavior.equals("dndturn:fishing_rod");
+        boolean fishing=profile.model() == ProjectileProfiles.Model.FISHING;
         var aim = AimGeometry.plannedAim(feet.add(0, player.getEyeHeight(), 0), destination);
         float yaw = aim.yaw() * ((float)Math.PI / 180), pitch = aim.pitch() * ((float)Math.PI / 180);
         // shootFromRotation applies the pitch offset to Y only, then normalizes all three axes.
         Vec3 velocity = new Vec3(-Mth.sin(yaw) * Mth.cos(pitch),
             -Mth.sin(pitch+profile.pitchOffset()*(float)Math.PI/180), Mth.cos(yaw) * Mth.cos(pitch)).normalize().scale(profile.speed());
         // At a future approach point the launch speed is not yet observed; nominally stationary.
-        if (!fishing && !behavior.equals("dndturn:crossbow") && feet.distanceToSqr(player.position()) < .0001) {
+        if (!fishing && profile.model() != ProjectileProfiles.Model.CROSSBOW && feet.distanceToSqr(player.position()) < .0001) {
             var known = player.getKnownMovement(); velocity = velocity.add(known.x, player.onGround() ? 0 : known.y, known.z);
         }
         Vec3 p = feet.add(0, player.getEyeHeight() - .1F, 0);
@@ -96,7 +99,7 @@ public final class BowPreview {
             }
             if (fishing) {
                 // FLYING checks its pre-gravity ray, then moves with gravity and damps by .92.
-                velocity=velocity.add(0,-.03,0);
+                velocity=velocity.add(0,-profile.gravity(),0);
                 p=p.add(velocity); velocity=velocity.scale(.92);
                 points.add(PreviewPathfinder.value(p));
                 continue;

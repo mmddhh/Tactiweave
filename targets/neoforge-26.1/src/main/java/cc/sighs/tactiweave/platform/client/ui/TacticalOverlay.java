@@ -229,6 +229,8 @@ public final class TacticalOverlay {
 
     private static void bind() {
         refreshGeneration = document.getRefreshGeneration();
+        document.getElementById("ability-prev").addEventListener("click", event -> ClientTacticalPlan.changeAbilityPage(-1));
+        document.getElementById("ability-next").addEventListener("click", event -> ClientTacticalPlan.changeAbilityPage(1));
         document.getElementById("investigate").addEventListener("click", event -> {
             if ("true".equals(values.get("investigate:enabled"))) ClientInspection.request(selectedTarget(), ClientControl.modal());
         });
@@ -375,6 +377,10 @@ public final class TacticalOverlay {
     }
 
     private static void renderBehaviors() {
+        boolean previous = ClientTacticalPlan.hasAbilityPage(-1), next = ClientTacticalPlan.hasAbilityPage(1);
+        attribute("ability-pages", "style", previous || next ? "display: flex" : "display: none");
+        attribute("ability-prev", "style", previous ? "display: block" : "display: none");
+        attribute("ability-next", "style", next ? "display: block" : "display: none");
         var offers = ClientTacticalPlan.offers();
         var abilities = ClientTacticalPlan.abilities();
         if (!abilities.equals(renderedAbilities)) {
@@ -382,12 +388,13 @@ public final class TacticalOverlay {
             abilityBindings.clear(); behaviorButtons.clear();
             boolean itemUseAdded = false;
             for (var ability : abilities) {
-                if (ability.kind() == ActionIntent.Capability.MOVE || ability.kind() == ActionIntent.Capability.USE_BLOCK) continue;
-                boolean itemUse = cc.sighs.tactiweave.platform.client.action.ItemUseSelection.includes(ability);
+                if (ability.id().equals("dndturn:move") || ability.id().equals("dndturn:block")) continue;
+                boolean itemUse = cc.sighs.tactiweave.platform.client.action.ItemUseSelection.includes(ability)
+                    && cc.sighs.tactiweave.platform.client.action.ItemUseSelection.fallback(ability.id());
                 if (itemUse && itemUseAdded) continue;
                 itemUseAdded |= itemUse;
                 Element button = behaviorSlot(behaviorButtons.size());
-                String label = itemUse ? "使用物品" : ability.kind() == ActionIntent.Capability.ATTACK ? "攻击" : ability.label();
+                String label = itemUse ? "使用物品" : ability.label();
                 button.setAttribute("aria-label", label);
                 abilityBindings.put(button, ability); behaviorButtons.add(button);
                 String icon = itemUse ? "use-item" : switch (ability.kind()) {

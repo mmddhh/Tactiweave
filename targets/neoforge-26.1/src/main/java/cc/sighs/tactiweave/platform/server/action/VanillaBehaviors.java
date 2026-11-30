@@ -56,7 +56,12 @@ public final class VanillaBehaviors {
             return attackTarget(p, i, s);
         }
         public boolean canExecute(ServerPlayer p, ActionIntent i, Vec3 feet) {
-            return cell(BlockPos.containing(feet)).chebyshev(targetCell(p, i)) <= 1 && super.canExecute(p, i, feet);
+            int reach = cc.sighs.tactiweave.platform.server.character.PlayerWeaponRules.meleeReach(p);
+            return cell(BlockPos.containing(feet)).chebyshev(targetCell(p, i)) <= reach && super.canExecute(p, i, feet);
+        }
+        public cc.sighs.tactiweave.platform.network.ActionProtocol.EntityGeometry entityGeometry(LiveActorContext actor) {
+            return new cc.sighs.tactiweave.platform.network.ActionProtocol.EntityGeometry(entityRange(),
+                cc.sighs.tactiweave.platform.server.character.PlayerWeaponRules.meleeReach(actor.body()), true);
         }
         public void start(ActionExecutionCoordinator a, ServerPlayer p, Execution e) {
             a.combat.attackPlan(a.actorStates.context(p), e.root.target(), UUID.randomUUID(), e.root.operationId(),

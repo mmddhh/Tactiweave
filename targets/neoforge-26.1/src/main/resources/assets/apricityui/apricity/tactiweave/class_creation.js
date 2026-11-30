@@ -889,6 +889,20 @@ function renderSheet(data) {
     body.appendChild(sheetResources(data));
     body.appendChild(sectionLabel("screen.dndclasses.sheet.slots"));
     body.appendChild(sheetSlots(data.slots));
+    ["previousPage", "nextPage"].forEach(function(key) {
+      if (!data[key]) return;
+      var button = mk("button", "button", "screen.tactiweave." + key);
+      button.setAttribute("type", "button");
+      button.addEventListener("click", function() { byId("sheet-action").value = data[key]; });
+      body.appendChild(button);
+    });
+    (data.preparation || []).forEach(function(option) {
+      var button = mk("button", "button", option.prepared ? "screen.tactiweave.unprepare" : "screen.tactiweave.prepare");
+      button.setAttribute("type", "button");
+      button.appendChild(make("span", null, " " + option.label));
+      button.addEventListener("click", function() { byId("sheet-action").value = option.action; });
+      body.appendChild(button);
+    });
 
     body.appendChild(sectionLabel("screen.dndclasses.sheet.gained_features"));
     var groups = collectFeatures(c, data.level ? data.level : 1, data.subclass);

@@ -101,6 +101,39 @@ jobs:
         if: matrix.target == 'neoforge-26.1'
         working-directory: targets/neoforge-26.1
         run: .\gradlew.bat verifyScheduledTick --console plain --no-daemon
+      - name: Start packaged core and nested Classical in separate GameTest worlds
+        if: matrix.target == 'neoforge-26.1'
+        working-directory: targets/neoforge-26.1
+        run: .\gradlew.bat verifyPackagedStartup --console plain --no-daemon
+      - name: Verify character creation, Classical combat and rest in game
+        if: matrix.target == 'neoforge-26.1'
+        working-directory: targets/neoforge-26.1
+        shell: pwsh
+        run: |
+          foreach ($scenario in 'dndturn:character_creation', 'dndturn:classical_combat', 'dndturn:classical_camping', 'dndturn:classical_sleep') {
+            .\gradlew.bat runGameTestServer "-PgameTestSelection=$scenario" --console plain --no-daemon
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            [xml]$report = Get-Content -Raw build/gametest-run/gametest-report.xml
+            $cases = $report.SelectNodes('//testcase')
+            if ($cases.Count -ne 1 -or $cases[0].GetAttribute('name') -ne $scenario -or
+                $report.SelectNodes('//failure | //error | //skipped').Count -ne 0) {
+              throw "Expected exactly one passing GameTest for $scenario"
+            }
+          }
+      - name: Verify recovery across two GameTest processes
+        if: matrix.target == 'neoforge-26.1'
+        working-directory: targets/neoforge-26.1
+        shell: pwsh
+        run: |
+          $world = 'build/restart-check-' + [guid]::NewGuid().ToString('N')
+          foreach ($marker in 'TACTIWEAVE_RESTART_WRITE_READY', 'TACTIWEAVE_RESTART_VERIFY_PASS') {
+            $log = "build/$marker.log"
+            .\gradlew.bat runRestartGameTestServer "-PrestartTestDirectory=$world" --console plain --no-daemon *> $log
+            if ($LASTEXITCODE -ne 0 -or !(Select-String -Path $log -SimpleMatch $marker)) {
+              Get-Content $log -Tail 80
+              throw "Missing successful restart phase $marker"
+            }
+          }
       - name: Upload verified release jar
         uses: actions/upload-artifact@v4
         with:

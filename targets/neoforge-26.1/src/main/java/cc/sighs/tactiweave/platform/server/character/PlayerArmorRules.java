@@ -21,6 +21,9 @@ public final class PlayerArmorRules {
         var set = wornSet(player,catalog.armorBindings());
         int dex = character.modifier(cc.sighs.tactiweave.domain.character.Ability.DEX);
         boolean shield = player.getOffhandItem().is(Items.SHIELD) || player.getMainHandItem().is(Items.SHIELD);
+        var definition = catalog.requireClass(character.progression().classId());
+        if (definition.policy() != null)
+            return CharacterContentLoader.policy(definition).armorClass(character, set == null ? null : set.rule(), shield);
         return set == null
             ? CharacterRules.armorClass(ArmorCategory.NONE, 0, dex, shield)
             : CharacterRules.armorClass(set.rule().category(), set.rule().baseAc(), dex, shield);

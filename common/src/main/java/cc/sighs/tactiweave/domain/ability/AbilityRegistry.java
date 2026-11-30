@@ -20,7 +20,7 @@ public final class AbilityRegistry {
         Objects.requireNonNull(definition);
         Objects.requireNonNull(rule);
         if (frozen) throw new IllegalStateException("definition registry frozen");
-        if (definitions.size() >= 64 || definitions.containsKey(definition.id()))
+        if (definitions.size() >= 4096 || definitions.containsKey(definition.id()))
             throw new IllegalArgumentException("duplicate definition or capacity exceeded: " + definition.id());
         definitions.put(definition.id(), definition);
         rules.put(definition.id(), rule);

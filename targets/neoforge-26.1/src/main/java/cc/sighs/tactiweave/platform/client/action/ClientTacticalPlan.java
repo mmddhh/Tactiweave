@@ -55,7 +55,14 @@ public final class ClientTacticalPlan {
     public static ApproachRing approachRing() {
         if (hoverEntityInstance==null || hoverEntityInstance.isRemoved() || !hoverEntityInstance.isAlive()) return null;
         String id=localPreview==null?behavior:localPreview.behavior;
-        float radius=ProjectileProfiles.contains(id)?6:1.75F;
+        float radius = 1.75F;
+        var ability = selectedBinding(id).orElse(null);
+        if (ability != null && ability.projectile() != null) radius = 6;
+        if (ability != null && ability.geometry() != null) {
+            var geometry = ability.geometry();
+            radius = (float) (geometry.cellReach() == 0 ? geometry.range()
+                : Math.min(geometry.range(), geometry.cellReach() * Math.sqrt(2) + .35));
+        }
         return new ApproachRing(hoverEntityInstance.position().add(0,.035,0),radius);
     }
     private static Vec3 ringHit(ClientControl.WorldPick pick) {
@@ -70,7 +77,7 @@ public final class ClientTacticalPlan {
         if (useItem && phase == Phase.TARGETING && !running() && !arming) {
             var ability = itemUseAt(pick);
             if (ability == null) { clearPreview(); reason = "此光标目标不支持使用该物品"; return true; }
-            behavior = ability.id();
+            selectBinding(ability);
             if (ability.targets().equals(java.util.Set.of(ActionIntent.TargetKind.SELF))) {
                 target(null, null, true); return true;
             }
@@ -81,12 +88,13 @@ public final class ClientTacticalPlan {
             var player = Minecraft.getInstance().player;
             if (state == null || player == null || !player.getUUID().equals(state.current())) return true;
             invalidate(); selectedTarget = null;
-            behavior = "dndturn:move"; preferredCost = ActionIntent.Capability.MOVE;
+            choice = null; behavior = "dndturn:move"; preferredCost = ActionIntent.Capability.MOVE;
             phase = Phase.TARGETING;
         }
         if (running() || phase!=Phase.TARGETING || arming || behavior==null) return false;
         boolean ground=pick.entity()==null && "dndturn:move".equals(behavior);
-        boolean selected=attackSelected() || abilities.stream().anyMatch(a -> a.id().equals(behavior) && a.targets().contains(ActionIntent.TargetKind.BLOCK));
+        boolean selected=attackSelected() || abilities.stream().anyMatch(a -> a.id().equals(behavior)
+            && (a.targets().contains(ActionIntent.TargetKind.BLOCK) || a.geometry() != null && (pick.entity() != null || ringHit(pick) != null)));
         if (!ground && !selected) return false;
         terminalFailure="";
         if (ground && !attackSelected()) hoverEntityInstance=null;
@@ -117,7 +125,7 @@ public final class ClientTacticalPlan {
         if (mc.player!=null) previewOrigin=mc.player.position();
         if (state==null || mc.player==null || mc.screen!=null || !mc.isWindowActive() || ClientControl.modal()) { clearPreview(); return; }
         if (running()) {
-            if (localPreview!=null && ProjectileProfiles.contains(localPreview.behavior) && mc.player.isUsingItem() && previewTicks%4==0) {
+            if (localPreview!=null && localPreview.projectile != null && mc.player.isUsingItem() && previewTicks%4==0) {
                 localPreview.refreshFlight(); preview=localPreview.snapshot();
             }
             return;
@@ -128,7 +136,7 @@ public final class ClientTacticalPlan {
         if (useItem) {
             var selected = itemUseAt(pick);
             if (selected == null || selected.targets().equals(java.util.Set.of(ActionIntent.TargetKind.SELF))) { clearPreview(); return; }
-            behavior = selected.id();
+            selectBinding(selected);
         }
         if (behavior == null) { clearPreview(); return; }
         if (hoverEntityInstance!=null && (hoverEntityInstance.isRemoved() || !hoverEntityInstance.isAlive() || hoverEntityInstance.level()!=mc.level)) clearPreview();
@@ -139,11 +147,12 @@ public final class ClientTacticalPlan {
             final var wanted=entityId;
             hoverEntityInstance=null;
             for (var found:mc.level.entitiesForRendering()) if (found.getUUID().equals(wanted)) { hoverEntityInstance=found; break; }
+            if (hoverEntityInstance == null) { clearPreview(); return; }
         } else hoverEntityInstance=null;
         boolean explicitEntity=behavior!=null && abilities.stream().anyMatch(a -> a.id().equals(behavior) && a.targets().contains(ActionIntent.TargetKind.ENTITY));
         String id=entityId!=null ? explicitEntity?behavior:null : behavior;
         if (id==null) { clearPreview(); return; }
-        var ability=abilities.stream().filter(a -> a.id().equals(id)).findFirst().orElse(null);
+        var ability=selectedBinding(id).orElse(null);
         boolean blockAction=entityId==null && ability!=null && ability.targets().contains(ActionIntent.TargetKind.BLOCK);
         if (entityId==null && !id.equals("dndturn:move") && !blockAction) { clearPreview(); return; }
         var hit=pick.block();
@@ -158,12 +167,14 @@ public final class ClientTacticalPlan {
             desired=null;
         } else target=new ActionIntent.Target(ActionIntent.TargetKind.GROUND,dimension,null,PreviewPathfinder.key(desired),-1,0,0,0);
         boolean invalid=localPreview!=null && !localPreview.stillValid();
-        boolean changed=localPreview==null || invalid || !localPreview.behavior.equals(id) || !target.equals(localPreview.target)
+        boolean bindingChanged = localPreview != null && ability != null && (localPreview.baseIntent == null
+            || !localPreview.baseIntent.source().equals(ability.source()) || localPreview.baseIntent.behaviorVersion() != ability.version());
+        boolean changed=localPreview==null || invalid || bindingChanged || !localPreview.behavior.equals(id) || !target.equals(localPreview.target)
             || !java.util.Objects.equals(desired,localPreview.requested) || hoverEntityInstance!=localPreview.entity
             || hoverEntityInstance!=null && !hoverEntityInstance.position().equals(localPreview.entityPosition);
         if (changed) {
             pendingClick=null;
-            localPreview=new LocalActionPreview(id,target,desired,hoverEntityInstance,ability,invalid?null:localPreview);
+            localPreview=new LocalActionPreview(id,target,desired,hoverEntityInstance,ability,invalid || bindingChanged ? null : localPreview);
             jobOrigin=mc.player.position(); localGeneration=state.generation(); localEncounter=state.encounterId(); localRevision=revision;
             // Never hide a same-target path while its replacement is being computed.
             if (preview!=null && (preview.intent()==null || !preview.intent().target().equals(target))) preview=null;
@@ -179,6 +190,15 @@ public final class ClientTacticalPlan {
     private static int slot;
     private static String itemName = "";
     private static String behavior;
+    private static ActionProtocol.AbilityChoice choice;
+    private static void selectBinding(ActionProtocol.Ability ability) {
+        behavior = ability.id();
+        choice = new ActionProtocol.AbilityChoice(ability.id(), ability.version(), ability.source());
+    }
+    private static java.util.Optional<ActionProtocol.Ability> selectedBinding(String id) {
+        return abilities.stream().filter(a -> a.id().equals(id)
+            && (choice == null || choice.matches(a.id(), a.version(), a.source()))).findFirst();
+    }
     private static ActionIntent.Target selectedTarget;
     private static ActionIntent.Capability preferredCost;
     private static java.util.List<ActionProtocol.Ability> abilities = java.util.List.of();
@@ -215,28 +235,30 @@ public final class ClientTacticalPlan {
     public static void selectItemUse() {
         if (running() || abilities().stream().noneMatch(ItemUseSelection::includes)) return;
         terminalFailure = ""; invalidate(); selectedTarget = null;
-        itemSelected = true; useItem = true; arming = false; behavior = null;
+        itemSelected = true; useItem = true; arming = false; choice = null; behavior = null;
         preferredCost = ActionIntent.Capability.USE_ITEM; phase = Phase.TARGETING;
         reason = "使用物品 · 请选择光标目标";
         var self = ItemUseSelection.resolve(abilities(), ActionIntent.TargetKind.SELF);
-        if (self != null && !self.id().equals("dndturn:native_use")) { behavior = self.id(); target(null, null, true); }
+        if (self != null && self.targets().equals(java.util.Set.of(ActionIntent.TargetKind.SELF))
+            && !self.id().equals("dndturn:native_use")) { selectBinding(self); target(null, null, true); }
     }
     public static void selectBehavior(ActionProtocol.Ability value) {
         if (running() || !abilities().contains(value)) return;
-        if (ItemUseSelection.includes(value)) { selectItemUse(); return; }
+        if (ItemUseSelection.includes(value) && ItemUseSelection.fallback(value.id())) { selectItemUse(); return; }
         useItem = false;
         terminalFailure = "";
         if (value.source().kind() == GrantEvidence.Kind.EQUIPMENT) itemSelected = true;
-        invalidate(); arming = false; behavior = value.id(); preferredCost = value.kind(); phase = Phase.TARGETING;
+        invalidate(); arming = false; selectBinding(value); preferredCost = value.kind(); phase = Phase.TARGETING;
         reason = (value.kind() == ActionIntent.Capability.ATTACK ? "攻击" : value.label()) + " · 请选择目标";
-        if (value.targets().contains(ActionIntent.TargetKind.SELF)) target(null, null, true);
+        selectedTarget = null;
+        if (value.targets().equals(java.util.Set.of(ActionIntent.TargetKind.SELF))) target(null, null, true);
     }
     public static UUID inspected() { return selectedTarget == null ? null : selectedTarget.entity(); }
     public static void inspect(UUID value) {
         if (running()) return;
         useItem = false;
         terminalFailure = "";
-        invalidate(); arming = false; behavior = null; preferredCost = null; phase = Phase.IDLE;
+        invalidate(); arming = false; choice = null; behavior = null; preferredCost = null; phase = Phase.IDLE;
         var world = Minecraft.getInstance().level;
         selectedTarget = value == null || world == null ? null : new ActionIntent.Target(ActionIntent.TargetKind.ENTITY,world.dimension().identifier().toString(),value,null,-1,0,0,0);
         reason = "检查对象";
@@ -257,7 +279,7 @@ public final class ClientTacticalPlan {
         if (running()) { reason = "执行中不能换槽，请先取消计划"; return; }
         terminalFailure = "";
         useItem = false;
-        itemSelected = true; preferredCost = null; confirmedItem = null; invalidate(); slot = value; hand = ActionIntent.Hand.MAIN_HAND; behavior = null; phase = Phase.TARGETING; arming = true;
+        itemSelected = true; preferredCost = null; confirmedItem = null; invalidate(); slot = value; hand = ActionIntent.Hand.MAIN_HAND; choice = null; behavior = null; phase = Phase.TARGETING; arming = true;
         target(null, null);
     }
     public static void worldClick(boolean right, UUID entity, net.minecraft.world.phys.BlockHitResult hit) {
@@ -277,7 +299,7 @@ public final class ClientTacticalPlan {
                 var selected = ItemUseSelection.resolve(abilities(), entity != null ? ActionIntent.TargetKind.ENTITY
                     : hit != null && hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK ? ActionIntent.TargetKind.BLOCK : ActionIntent.TargetKind.SELF);
                 if (selected == null) { reason = "此光标目标不支持使用该物品"; return; }
-                behavior = selected.id();
+                selectBinding(selected);
             }
             arming = false; target(entity, hit, true); return;
         }
@@ -288,15 +310,28 @@ public final class ClientTacticalPlan {
     private static UUID queryId;
     private static long queryRound;
     private static ActionProtocol.Options options;
+    public static boolean hasAbilityPage(int direction) {
+        return options != null && options.page() != null && (direction < 0 ? options.page().offset() > 0 : options.more());
+    }
+    public static void changeAbilityPage(int direction) {
+        var state = ClientCombatState.encounter();
+        if (running() || state == null || selectedTarget == null || !hasAbilityPage(direction)) return;
+        var page = options.page();
+        var next = new ActionProtocol.Page(page.offset() + Integer.signum(direction) * ActionProtocol.PAGE_SIZE,
+            page.encounterVersion(), page.actorVersion());
+        var request = beginQuery(state.generation(), state.encounterId(), state.current(), state.round(), selectedTarget, false);
+        ClientPacketDistributor.sendToServer(new ActionProtocol.Query(request.generation(), request.encounter(), request.query(),
+            request.target(), request.hand(), request.slot(), request.revision(), request.expectedItem(), next, null));
+    }
     private static ActionIntent.Hand hand = ActionIntent.Hand.MAIN_HAND;
     public static java.util.List<ActionProtocol.Offer> offers() {
         if (options == null) return java.util.List.of();
         var use = selectedTarget == null ? null : ItemUseSelection.resolve(abilities, selectedTarget.kind());
         return options.offers().stream().filter(o -> ItemUseSelection.includes(o.intent())
-            ? use != null && o.intent().behaviorId().equals(use.id())
-            : o.intent().capability() != ActionIntent.Capability.ATTACK || o.intent().behaviorId().equals(attackBehavior)).toList();
+            ? !ItemUseSelection.fallback(o.intent().behaviorId()) || use != null && o.intent().behaviorId().equals(use.id()) && o.intent().source().equals(use.source())
+            : o.intent().capability() != ActionIntent.Capability.ATTACK || o.intent().source().grant() != null || o.intent().behaviorId().equals(attackBehavior)).toList();
     }
-    public static void toggleHand() { if (running()) return; useItem = false; itemSelected = true; preferredCost = null; confirmedItem = null; invalidate(); hand = hand == ActionIntent.Hand.MAIN_HAND ? ActionIntent.Hand.OFF_HAND : ActionIntent.Hand.MAIN_HAND; arming = true; phase = Phase.TARGETING; behavior = null; target(null, null); }
+    public static void toggleHand() { if (running()) return; useItem = false; itemSelected = true; preferredCost = null; confirmedItem = null; invalidate(); hand = hand == ActionIntent.Hand.MAIN_HAND ? ActionIntent.Hand.OFF_HAND : ActionIntent.Hand.MAIN_HAND; arming = true; phase = Phase.TARGETING; choice = null; behavior = null; target(null, null); }
     public static void receiveOptions(ActionProtocol.Options value, IPayloadContext context) {
         DebugDiagnostics.log("GUI_OPTIONS_RECEIVE", () -> "query=" + value.query() + " selection=" + value.revision()
             + " generation=" + value.generation() + " encounter=" + value.encounter() + " version=" + value.version()
@@ -339,14 +374,15 @@ public final class ClientTacticalPlan {
         itemName = itemSelected ? value.itemName() : "空手";
         attackBehavior = attackForSelection(itemSelected, emptyStack, value.defaultBehavior(), value.abilities());
         abilities = value.abilities().stream().filter(a -> a.kind() != ActionIntent.Capability.ATTACK
-            || a.id().equals(attackBehavior) || ItemUseSelection.includes(a)).toList();
+            || a.source().grant() != null || a.id().equals(attackBehavior) || ItemUseSelection.includes(a)).toList();
         reason = value.reason().isEmpty() ? "选择目标或服务器提供的行为" : value.reason();
         confirmedItem = value.item();
         if (arming) {
             if (preferredCost == ActionIntent.Capability.ATTACK) behavior = attackBehavior;
             else if (behavior == null) behavior = preferredCost == null ? value.defaultBehavior()
                 : abilities.stream().filter(a -> a.kind() == preferredCost).map(ActionProtocol.Ability::id).findFirst().orElse(null);
-            var selectedAbility = abilities.stream().filter(a -> a.id().equals(behavior)).findFirst();
+            var selectedAbility = selectedBinding(behavior);
+            selectedAbility.ifPresent(ClientTacticalPlan::selectBinding);
             if (selectedAbility.filter(ItemUseSelection::includes).isPresent()) useItem = true;
             selectedAbility.ifPresent(a -> preferredCost = a.kind());
             phase = selectedAbility.isEmpty() ? Phase.IDLE : Phase.TARGETING; arming = false;
@@ -354,7 +390,7 @@ public final class ClientTacticalPlan {
         }
         else if (submitAfterQuery) {
             submitAfterQuery = false;
-            var selected = value.offers().stream().filter(o -> o.intent().behaviorId().equals(behavior)).findFirst();
+            var selected = value.offers().stream().filter(o -> choice != null && choice.matches(o.intent().behaviorId(), o.intent().behaviorVersion(), o.intent().source())).findFirst();
             if (selected.isPresent() && selected.get().failure().code() == ActionFailure.Code.NONE) choose(selected.get());
             else { phase = Phase.TARGETING; reason = selected.map(ActionProtocol.Offer::reason).orElse("目标不支持所选行为"); }
         }
@@ -377,6 +413,7 @@ public final class ClientTacticalPlan {
         if (state == null || options == null || running() || offer.failure().code() != ActionFailure.Code.NONE || !offers().contains(offer)) return;
         terminalFailure = "";
         useItem = ItemUseSelection.includes(offer.intent());
+        choice = new ActionProtocol.AbilityChoice(offer.intent().behaviorId(), offer.intent().behaviorVersion(), offer.intent().source());
         behavior = offer.intent().behaviorId(); preferredCost = offer.intent().capability();
         if (offer.intent().source().kind() == GrantEvidence.Kind.EQUIPMENT) itemSelected = true;
         queryId = null; requested = UUID.randomUUID(); phase = Phase.AWAITING_SERVER;
@@ -395,7 +432,7 @@ public final class ClientTacticalPlan {
 
     private static String reason = "选择物品或能力；右键对象查看行为";
     private ClientTacticalPlan() {}
-    public static void reset() { useItem = false; terminalFailure = ""; clearPreview(); phase = Phase.IDLE; selectedTarget = null; preferredCost = null; abilities = java.util.List.of(); confirmedItem = null; revision++; itemName = ""; behavior = null; arming = false; submitAfterQuery = false; slot = 0; queryId = null; options = null; hand = ActionIntent.Hand.MAIN_HAND; projection = null; sequence = -1; requested = null; endAfterCancel = false; itemSelected = false; attackBehavior = null; turnOwner = null; turnRound = -1; reason = "选择物品或能力；右键对象查看行为"; }
+    public static void reset() { useItem = false; terminalFailure = ""; clearPreview(); phase = Phase.IDLE; selectedTarget = null; preferredCost = null; abilities = java.util.List.of(); confirmedItem = null; revision++; itemName = ""; choice = null; behavior = null; arming = false; submitAfterQuery = false; slot = 0; queryId = null; options = null; hand = ActionIntent.Hand.MAIN_HAND; projection = null; sequence = -1; requested = null; endAfterCancel = false; itemSelected = false; attackBehavior = null; turnOwner = null; turnRound = -1; reason = "选择物品或能力；右键对象查看行为"; }
     public static boolean selectedSlot(int value) { return itemSelected && hand == ActionIntent.Hand.MAIN_HAND && slot == value; }
     /** Retain choice only, never a target, preview, query or execution authorization. */
     public static void suspendSelection() {
@@ -409,7 +446,7 @@ public final class ClientTacticalPlan {
         useItem = value == ActionIntent.Capability.USE_ITEM;
         terminalFailure = "";
         preferredCost = value;
-        behavior = switch (value) { case MOVE -> "dndturn:move"; case ATTACK -> null; case PLACE -> "dndturn:place"; case BREAK -> "dndturn:break"; case USE_BLOCK -> "dndturn:block"; case USE_ITEM -> null; case EQUIP -> "dndturn:equip"; };
+        choice = null; behavior = switch (value) { case MOVE -> "dndturn:move"; case ATTACK -> null; case PLACE -> "dndturn:place"; case BREAK -> "dndturn:break"; case USE_BLOCK -> "dndturn:block"; case USE_ITEM -> null; case EQUIP -> "dndturn:equip"; };
         var p = Minecraft.getInstance().player; if (p == null) return;
         confirmedItem = null; if (!itemSelected) slot = p.getInventory().getSelectedSlot(); phase = Phase.TARGETING; arming = true; target(null, null);
     }
@@ -492,7 +529,7 @@ public final class ClientTacticalPlan {
         DebugDiagnostics.log("GUI_CANCEL", ClientTacticalPlan::diagnosticState);
         terminalFailure = "";
         invalidate(); arming = false;
-        if (!endAfterCancel) { behavior = null; preferredCost = null; useItem = false; }
+        if (!endAfterCancel) { choice = null; behavior = null; preferredCost = null; useItem = false; }
         if (!running()) { selectedTarget = null; phase = Phase.IDLE; reason = "已取消选择"; return; }
         phase = Phase.CANCEL_PENDING;
         var state = ClientCombatState.encounter();
@@ -535,7 +572,7 @@ public final class ClientTacticalPlan {
         // merely because input/packet handling ran before that tick's turn reconciliation.
         observeTurn(current, round);
         return new ActionProtocol.Query(generation, encounter, queryId, target, hand,
-            hand == ActionIntent.Hand.MAIN_HAND ? slot : 40, revision, confirmedItem);
+            hand == ActionIntent.Hand.MAIN_HAND ? slot : 40, revision, confirmedItem, null, autoSubmit ? choice : null);
     }
     public static ActionProtocol.Projection projection() { return projection; }
     public static UUID requested() { return requested; }

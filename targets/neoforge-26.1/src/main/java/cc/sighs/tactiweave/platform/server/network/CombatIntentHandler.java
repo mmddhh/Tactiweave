@@ -35,14 +35,7 @@ public final class CombatIntentHandler {
             enqueue(context, player -> net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player,
                 ServerRuntime.encounters(player.level().getServer()).inspections().query(player, payload))));
         registrar.playToServer(CharacterProtocol.RequestUi.TYPE, CharacterProtocol.RequestUi.CODEC, (payload, context) ->
-            enqueueInput(context, player -> {
-                var service = ServerRuntime.encounters(player.level().getServer());
-                if (service.actorStates().state(player.getUUID()).persistent().character().created()) {
-                    cc.sighs.tactiweave.platform.server.character.CharacterSheet.send(player);
-                } else {
-                    cc.sighs.tactiweave.platform.server.character.CharacterOptions.send(player);
-                }
-            }));
+            enqueueInput(context, CharacterOptions::send));
         registrar.playToServer(CharacterProtocol.DetailRequest.TYPE, CharacterProtocol.DetailRequest.CODEC, (payload, context) ->
             enqueueInput(context, player -> {
                 var catalog = ServerRuntime.content(player.level().getServer()).current();
@@ -51,8 +44,7 @@ public final class CombatIntentHandler {
                     CharacterOptions.refresh(player, payload.page());
                     return;
                 }
-                PacketDistributor.sendToPlayer(player,
-                    CharacterOptions.detail(definition, payload.page()));
+                CharacterOptions.sendDetail(player, definition, payload.page());
             }));
         registrar.playToServer(CharacterProtocol.CreateJson.TYPE, CharacterProtocol.CreateJson.CODEC, (payload, context) ->
             enqueueInput(context, player -> {
@@ -105,6 +97,8 @@ public final class CombatIntentHandler {
                 try {
                     if ("asi".equals(payload.action())) {
                         cc.sighs.tactiweave.platform.server.character.CharacterAsi.open(player);
+                    } else if (!"subclass".equals(payload.action())) {
+                        cc.sighs.tactiweave.platform.server.character.CharacterSheet.prepare(player, payload.action());
                     } else {
                         cc.sighs.tactiweave.platform.server.character.CharacterSubclass.open(player);
                     }

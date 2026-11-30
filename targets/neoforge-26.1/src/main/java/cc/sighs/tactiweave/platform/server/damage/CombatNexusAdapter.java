@@ -30,6 +30,20 @@ public final class CombatNexusAdapter {
         return type == cc.sighs.tactiweave.domain.mob.DamageType.FIRE ? "combatnexus:fire" : "dndturn:" + type.id();
     }
     public record Receipt(UUID request, String channel, String nativeType, OperationRecord.Outcome outcome, float health, float absorption, double shields, String reason) {}
+    public static io.github.fatalitaya.combatnexus.combat.healing.api.HealingSettlement heal(
+            ServerLevel level, LivingEntity healer, LivingEntity target, UUID request, String ability, double amount) {
+        if (!level.getServer().isSameThread() || level.getEntity(healer.getUUID()) != healer
+                || level.getEntity(target.getUUID()) != target || !target.isAlive())
+            throw new IllegalStateException("healing participant unavailable");
+        var world = CombatAccess.find((io.github.fatalitaya.combatnexus.combat.api.WorldLookup)level).orElseThrow();
+        var source = new CombatSource(NexusId.parse(ability), Optional.of(healer.getUUID()), Optional.empty());
+        var heal = new io.github.fatalitaya.combatnexus.combat.healing.api.HealingRequest(request, target.getUUID(), source,
+            io.github.fatalitaya.combatnexus.combat.healing.api.HealingRequest.Reason.SKILL, amount, Optional.of(healer.getUUID()));
+        try (var session = world.drivers().bind(Objects.requireNonNull(registration), target.getUUID(),
+                Set.of(DriverScope.NUMERICAL), Optional.empty())) {
+            return session.heal(heal);
+        }
+    }
     public static boolean incoming(LivingIncomingDamageEvent event) {
         var applying = APPLYING.get();
         if (applying == null || !applying.session().applyingDamage(event.getEntity(), event.getSource())

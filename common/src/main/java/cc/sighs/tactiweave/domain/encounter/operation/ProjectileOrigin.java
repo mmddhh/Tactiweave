@@ -8,7 +8,15 @@ public record ProjectileOrigin(UUID projectileId, UUID ownerId, UUID rootOperati
                                UUID sourceEncounterId, String dimension, long launchedServerTick,
                                double arrowBaseDamage, String weaponId, String ammoId,
                                boolean ownerWasPlayer, boolean launchVerified,
-                               boolean weaponEnchanted, DamageTrace launchTrace, cc.sighs.tactiweave.domain.resolution.AttackProfile attackProfile) {
+                               boolean weaponEnchanted, DamageTrace launchTrace, cc.sighs.tactiweave.domain.resolution.AttackProfile attackProfile,
+                               Boolean ordinaryAmmo) {
+    public ProjectileOrigin(UUID projectileId, UUID ownerId, UUID rootOperationId, UUID sourceEncounterId,
+                            String dimension, long launchedServerTick, double arrowBaseDamage, String weaponId,
+                            String ammoId, boolean ownerWasPlayer, boolean launchVerified, boolean weaponEnchanted,
+                            DamageTrace launchTrace, cc.sighs.tactiweave.domain.resolution.AttackProfile attackProfile) {
+        this(projectileId, ownerId, rootOperationId, sourceEncounterId, dimension, launchedServerTick, arrowBaseDamage,
+            weaponId, ammoId, ownerWasPlayer, launchVerified, weaponEnchanted, launchTrace, attackProfile, null);
+    }
     public ProjectileOrigin(UUID projectileId, UUID ownerId, UUID rootOperationId,
                             UUID sourceEncounterId, String dimension, long launchedServerTick,
                             double arrowBaseDamage, String weaponId, String ammoId,

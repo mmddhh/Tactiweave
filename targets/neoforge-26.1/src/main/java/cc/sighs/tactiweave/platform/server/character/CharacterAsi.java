@@ -64,7 +64,7 @@ public final class CharacterAsi {
             throw new IllegalArgumentException("invalid ASI mode");
         }
         var progression = character.progression().spendAsi(1);
-        var next = new CharacterState(progression, scores);
+        var next = character.withProgression(progression).withAbilities(scores);
         var command = new ActorStates.Command(UUID.randomUUID(), player.getUUID(), current.revision(),
             List.of(new ActorStates.Character(next)), null);
         service.actorStates().command(new LiveActorContext(player), command);

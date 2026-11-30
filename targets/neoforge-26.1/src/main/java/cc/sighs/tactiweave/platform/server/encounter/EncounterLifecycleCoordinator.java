@@ -208,8 +208,11 @@ public final class EncounterLifecycleCoordinator {
                 } else if (!evidence.ownerInstance().equals(((PresentationIdentity)body).tactiweave$presentationInstance())) {
                     code = ActionFailure.Code.SOURCE_INVALID; reason = "actor instance replaced; old lease not restored";
                 } else {
-                    var owned = AbilityAdapterRegistry.facts(evidence.invocation()).source(actorStates.context(body), evidence.invocation().hand());
-                    if (!java.util.Objects.equals(owned, evidence.invocation().source())) {
+                    var intent = evidence.invocation();
+                    var definition = AbilityAdapterRegistry.definitions().require(intent);
+                    var snapshot = actorStates.snapshots().capture(actorStates.context(body), definition);
+                    if (snapshot.abilities().stream().noneMatch(binding -> binding.id().equals(intent.behaviorId())
+                            && binding.definition().version() == intent.behaviorVersion() && binding.source().equals(intent.source()))) {
                         code = ActionFailure.Code.SOURCE_INVALID; reason = "source changed; confirmed effects retained; action not replayed";
                     }
                 }
@@ -248,6 +251,7 @@ public final class EncounterLifecycleCoordinator {
             }
             StateView state = engine.stateView(encounterId);
             if (!dimension.equals(state.region().dimension())) continue;
+            if (state.members().keySet().stream().anyMatch(id -> actorStates.unavailable(id) != null)) continue;
             boolean regionLoaded = regionChunksLoaded(level, world.chunks(encounterId));
             boolean allMembersPresent = state.members().keySet().stream()
                 .allMatch(id -> level.getEntity(id) instanceof LivingEntity member && member.isAlive());
@@ -612,7 +616,10 @@ public final class EncounterLifecycleCoordinator {
         }
         var capturedContent = contentCache.prepareStart(encounterId, entities, actorStates);
         var turns = new java.util.HashMap<UUID, cc.sighs.tactiweave.domain.encounter.TurnAllowance>();
-        capturedContent.participants().forEach((id, participant) -> turns.put(id, capturedContent.content().defaults().allowance(participant.character())));
+        capturedContent.participants().forEach((id, participant) -> {
+            budgets.put(id, participant.movementTicks(budgets.get(id)));
+            turns.put(id, capturedContent.content().defaults().allowance(participant.character()));
+        });
         contentCache.install(capturedContent);
         capturedSettings.put(encounterId, captured);
         try {
@@ -1125,16 +1132,72 @@ public final class EncounterLifecycleCoordinator {
     }
     private void resolveRestoredWork(UUID encounterId) {
         for (var evidence : List.copyOf(persistence.checkpoints().values())) {
-            if (!engine.canonicalEncounterId(evidence.encounter()).equals(encounterId)
-                || evidence.phase() == AbilityCheckpoint.Phase.TERMINAL) continue;
+            if (!engine.canonicalEncounterId(evidence.encounter()).equals(encounterId)) continue;
+            try {
+                reconcileResourceCost(evidence);
+            } catch (RuntimeException conflict) {
+                UUID audit = UUID.nameUUIDFromBytes((evidence.operation() + "/resource-recovery").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                engine.recordRestoredUnknown(encounterId, audit, evidence.owner(), evidence.owner(), null,
+                    evidence.tick(), "resource settlement requires review: " + evidence.operation());
+                LOGGER.warn("Resource settlement retained for review, operation={}", evidence.operation(), conflict);
+            }
+            if (evidence.phase() == AbilityCheckpoint.Phase.TERMINAL) continue;
             if (engine.pendingOperation(encounterId, evidence.operation()) == null) continue;
             if (evidence.phase() == AbilityCheckpoint.Phase.APPROACH
                 || evidence.phase() == AbilityCheckpoint.Phase.PREPARE) {
                 terminalizeRestored(encounterId, evidence, OperationRecord.Outcome.INTERRUPTED,
                     "movement/approach terminated by restart; not replayed");
+            } else if (evidence.healing() != null) {
+                var outcome = switch (evidence.healing().result()) {
+                    case "APPLIED", "FULL_HEALTH", "ZERO_EFFECT", "ZERO_INPUT" -> OperationRecord.Outcome.COMPLETED;
+                    case "PARTIAL" -> OperationRecord.Outcome.PARTIAL;
+                    case "DEAD_TARGET", "CANCELLED", "REJECTED" -> OperationRecord.Outcome.REJECTED;
+                    default -> OperationRecord.Outcome.UNKNOWN;
+                };
+                terminalizeRestored(encounterId, evidence, outcome, "restored healing receipt: " + evidence.healing().result());
             } else if (observablyApplied(evidence)) {
                 terminalizeRestored(encounterId, evidence, OperationRecord.Outcome.COMPLETED,
                     "restart completed from recorded observation; effect not re-applied");
+            }
+        }
+    }
+    private void reconcileResourceCost(AbilityCheckpoint evidence) {
+        var cost = evidence.resourceCost();
+        if (cost == null || !(resolve(evidence.owner()) instanceof ServerPlayer player)) return;
+        var held = actorStates.state(evidence.owner()).persistent().resourceHolds().get(evidence.operation());
+        boolean accepted = cost.stage() == AbilityCheckpoint.CostStage.ACCEPTED
+            || cost.stage() == AbilityCheckpoint.CostStage.CONFIRMED
+            || cost.child() != null && engine.acceptedResourceStep(engine.canonicalEncounterId(evidence.encounter()),
+                evidence.operation(), cost.child());
+        var receipt = actorStates.receipt(cc.sighs.tactiweave.platform.server.character.CharacterResources.settlementId(evidence.operation()));
+        if (receipt != null) {
+            var changes = receipt.command().changes();
+            if (!receipt.command().actor().equals(evidence.owner()) || changes.size() != 1
+                    || !(changes.get(0) instanceof cc.sighs.tactiweave.domain.actor.ActorStates.SettleCosts settlement)
+                    || !settlement.reservation().equals(evidence.operation()) || held != null
+                    || accepted && !settlement.commit() || cost.stage() == AbilityCheckpoint.CostStage.DECLINED && settlement.commit())
+                throw new IllegalStateException("inconsistent resource settlement receipt");
+            return;
+        }
+        if (held == null) {
+            // Confirmed terminal receipts may already have aged out of actor history.
+            boolean completed = cost.stage() == AbilityCheckpoint.CostStage.CONFIRMED && evidence.phase() == AbilityCheckpoint.Phase.TERMINAL;
+            if (accepted && !completed || cost.stage() == AbilityCheckpoint.CostStage.HELD)
+                throw new IllegalStateException("missing resource reservation or settlement");
+            return;
+        }
+        if (!cost.amounts().equals(held)) throw new IllegalStateException("checkpoint resource costs conflict");
+        var resources = new cc.sighs.tactiweave.platform.server.character.CharacterResources(player);
+        switch (cost.stage()) {
+            case ACCEPTED, CONFIRMED -> resources.settle(evidence.operation(), true);
+            case DECLINED -> {
+                if (accepted) throw new IllegalStateException("declined reservation has an accepted action");
+                resources.settle(evidence.operation(), false);
+            }
+            case PREFLIGHT, HELD -> {
+                // Only positive admission evidence can confirm a hold across independent saves.
+                if (accepted) resources.settle(evidence.operation(), true);
+                else throw new IllegalStateException("reservation admission unknown");
             }
         }
     }
@@ -1146,7 +1209,7 @@ public final class EncounterLifecycleCoordinator {
         operations.add(evidence.operation());
         for (UUID operation : operations) {
             if (engine.pendingOperation(encounterId, operation) == null) continue;
-            try { engine.publish(encounterId, operation, 0, outcome, reason, 0, 0, true); }
+            try { engine.publish(encounterId, operation, engine.nextResultStep(encounterId, operation), outcome, reason, 0, 0, true); }
             catch (RuntimeException failure) {
                 DebugDiagnostics.log("RESTORED_TERMINAL_FAILED", () -> "op=" + operation
                     + " outcome=" + outcome + " reason=" + failure.getMessage());

@@ -23,6 +23,8 @@ public final class CharacterResources {
         actors = runtime.actorStates();
         var encounter = runtime.encounterOf(player.getUUID());
         var binding = encounter == null ? null : runtime.contentCache().find(encounter);
+        if (encounter != null && binding == null) throw new IllegalStateException("encounter character catalog unavailable");
+        if (encounter != null && binding == null) throw new IllegalStateException("encounter resource catalog unavailable");
         catalog = binding == null ? ServerRuntime.content(server).current() : binding.contentFor(player.getUUID());
         character = binding == null ? actors.state(player.getUUID()).persistent().character() : binding.require(player.getUUID()).character();
     }
@@ -47,7 +49,10 @@ public final class CharacterResources {
     }
 
     public UUID reserve(Map<String, Integer> costs) {
-        UUID id = UUID.randomUUID();
+        return reserve(UUID.randomUUID(), costs);
+    }
+
+    public UUID reserve(UUID id, Map<String, Integer> costs) {
         var limits = new LinkedHashMap<String, Integer>();
         var available = pools();
         for (String key : costs.keySet()) {
@@ -55,13 +60,17 @@ public final class CharacterResources {
             if (pool == null) throw new IllegalArgumentException("unknown character resource: " + key);
             limits.put(key, pool.capacity());
         }
-        command(id, List.of(new ActorStates.ReserveCosts(id, costs, limits)));
+        var commandId = UUID.nameUUIDFromBytes((id + "/reserve").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        command(commandId, List.of(new ActorStates.ReserveCosts(id, costs, limits)));
         return id;
     }
 
     public Set<UUID> reservations() { return actors.state(player.getUUID()).persistent().resourceHolds().keySet(); }
+    public static UUID settlementId(UUID id) {
+        return UUID.nameUUIDFromBytes((id + "/settle").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
     public void settle(UUID id, boolean confirm) {
-        command(UUID.nameUUIDFromBytes((id + "/settle").getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+        command(settlementId(id),
                 List.of(new ActorStates.SettleCosts(id, confirm)));
     }
     /** A trusted provider selects the trigger and amounts. Actor state settles the complete exchange atomically. */

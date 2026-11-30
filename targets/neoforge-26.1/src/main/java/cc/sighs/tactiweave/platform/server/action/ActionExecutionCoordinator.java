@@ -95,6 +95,9 @@ public final class ActionExecutionCoordinator {
         UUID targetInstance;
         java.lang.ref.WeakReference<LivingEntity> endpoint;
         UUID useIdentity;
+        boolean awaitingRangedRelease;
+        AbilityCheckpoint.Healing healing;
+        AbilityCheckpoint.ResourceCost resourceCost;
         Integer destroyStart;
         public OperationRecord.Snapshot snapshot() { return root; }
         public UUID actionOperation() { return action; }
@@ -188,6 +191,11 @@ public final class ActionExecutionCoordinator {
         if (previous != null && previous.request().encounter().equals(query.encounter())
             && !previous.request().equals(query) && query.revision() <= previous.request().revision())
             throw ActionFailure.source("stale or conflicting selection");
+        if (query.page() != null && (previous == null || !previous.request().encounter().equals(query.encounter())
+                || !previous.request().target().equals(query.target()) || previous.request().hand() != query.hand()
+                || previous.request().slot() != query.slot() || query.expectedItem() == null
+                || !query.expectedItem().equals(previous.response().item())))
+            throw ActionFailure.source("ability page selection changed");
         var stack = query.hand() == ActionIntent.Hand.MAIN_HAND ? player.getInventory().getItem(query.slot()) : player.getOffhandItem();
         if (query.expectedItem() != null && (query.expectedItem().slot() != query.slot()
             || !query.expectedItem().revision().equals(ItemStackFingerprint.revision(player, stack))))
@@ -227,15 +235,28 @@ public final class ActionExecutionCoordinator {
             var selected = query.target();
             var actor = actorStates.context(player);
             var actorSnapshot = actorStates.snapshots().capture(actor, state);
+            var cursor = query.page();
+            if (cursor != null && (cursor.actorVersion() != actorSnapshot.revision().actorState() || cursor.encounterVersion() != version))
+                throw ActionFailure.source("ability page changed; refresh selection");
+            var bindings = actorSnapshot.abilities().stream()
+                .filter(b -> b.definition().activation() == AbilityDefinition.Activation.MANUAL)
+                .filter(b -> b.source().hand() == null || b.source().hand() == query.hand())
+                .filter(b -> query.selectedAbility() == null || query.selectedAbility().matches(b.id(), b.definition().version(), b.source()))
+                .sorted(java.util.Comparator.comparing(cc.sighs.tactiweave.domain.ability.AbilityBinding::id)
+                    .thenComparing(b -> b.source().toString())).toList();
+            int offset = cursor == null ? 0 : cursor.offset();
+            if (offset > 0 && offset >= bindings.size()) throw ActionFailure.source("ability page expired");
+            int end = Math.min(bindings.size(), offset + ActionProtocol.PAGE_SIZE);
             try (var queryService = new cc.sighs.tactiweave.platform.server.query.AbilityQueryService(actorStates.snapshots())) {
-                for (var binding : actorSnapshot.abilities()) {
-                    if (binding.definition().activation() != AbilityDefinition.Activation.MANUAL) continue;
+                for (var binding : bindings.subList(offset, end)) {
                     var adapter = binding.definition();
                     var source = binding.source();
                     if (source.hand() != null && source.hand() != query.hand()) continue;
-                    abilities.add(new ActionProtocol.Ability(adapter.id(), adapter.label(), adapter.kind(), adapter.targets(), adapter.version(), source));
+                    abilities.add(new ActionProtocol.Ability(adapter.id(), adapter.label(), adapter.kind(), adapter.targets(), adapter.version(), source,
+                        AbilityAdapterRegistry.facts(adapter.id()).entityGeometry(actor),
+                        cc.sighs.tactiweave.platform.spatial.ProjectileProfiles.get(adapter.id())));
                     ActionIntent.Target target = selected;
-                    if (!adapter.targets().contains(selected.kind()) && adapter.targets().contains(ActionIntent.TargetKind.SELF))
+                    if (!adapter.targets().contains(selected.kind()) && adapter.targets().equals(Set.of(ActionIntent.TargetKind.SELF)))
                         target = new ActionIntent.Target(ActionIntent.TargetKind.SELF, selected.dimension(), null, null, -1, 0, 0, 0);
                     else if (selected.kind() == ActionIntent.TargetKind.BLOCK && adapter.targets().contains(ActionIntent.TargetKind.GROUND)) {
                         BlockPos adjacent = pos(selected.cell()).relative(Direction.values()[selected.face()]);
@@ -276,7 +297,8 @@ public final class ActionExecutionCoordinator {
             var response = new ActionProtocol.Options(generation, query.encounter(), query.query(), version, offers, "", query.revision(),
                 new ActionIntent.ItemReference(query.slot(), ItemStackFingerprint.revision(player, player.getItemInHand(InteractionHand.valueOf(query.hand().name())))),
                 defaultBehavior(player.getItemInHand(InteractionHand.valueOf(query.hand().name())),abilities),
-                List.copyOf(abilities), selectedStack.getHoverName().getString());
+                List.copyOf(abilities), selectedStack.getHoverName().getString(), ActionFailure.Details.NONE,
+                new ActionProtocol.Page(offset, version, actorSnapshot.revision().actorState()), end < bindings.size());
             return response;
         } catch (RuntimeException failure) {
             return discoveryFailure(query, failure);
@@ -457,15 +479,17 @@ public final class ActionExecutionCoordinator {
                 return worldProbe.traversalCost(from, to);
             }
         };
-        List<GridCell> goals = new ArrayList<>();
-        int radius = AbilityAdapterRegistry.facts(intent).approachRadius();
+        var facts = AbilityAdapterRegistry.facts(intent);
+        var context = actorStates.context(player);
+        int radius = facts.approachRadius();
         if (radius < 0 || radius > 16) throw new IllegalStateException("approach radius outside supported search bounds");
-        for (int x = -radius; x <= radius; x++) for (int y = -1; y <= 1; y++) for (int z = -radius; z <= radius; z++) {
-            if (radius == 0 && y != 0) continue;
-            GridCell goal = new GridCell(target.x() + x, target.y() + y, target.z() + z);
-            if (probe.canOccupy(goal) && AbilityAdapterRegistry.facts(intent).canPlanExecutionFrom(actorStates.context(player), intent, point(goal))) goals.add(goal);
-        }
-        var proposal = MovementPlanner.propose(start, Set.copyOf(goals), 128, 4096, state.region().version(), probe);
+        var geometry = facts.entityGeometry(context);
+        var proposal = MovementPlanner.approach(start, goal -> {
+            if (goal.chebyshev(target) > radius || geometry == null && Math.abs((long) goal.y() - target.y()) > 1)
+                return false;
+            admission.requireAbilityWork(player.getUUID(), state.id(), AbilityWorkBudget.Work.PROBE);
+            return probe.canOccupy(goal) && facts.canPlanExecutionFrom(context, intent, point(goal));
+        }, 128, 4096, state.region().version(), probe);
         if (proposal.cost() != Integer.MAX_VALUE && MovementPlanner.revalidate(start, proposal, state.region().version(), probe))
             return proposal.cells();
         throw new IllegalStateException("no supported path to execution position");
@@ -672,14 +696,21 @@ public final class ActionExecutionCoordinator {
         engine.setHostile(encounter, target, source, true);
     }
     public void beginStep(LivingEntity player, Execution execution) {
+        if (!admitStep(player, execution)) throw new IllegalStateException("execution step rejected");
+    }
+    private boolean admitStep(LivingEntity player, Execution execution) {
+        return admitStep(player, execution, UUID.randomUUID());
+    }
+    private boolean admitStep(LivingEntity player, Execution execution, UUID child) {
         var root = execution.root;
-        var snapshot = new OperationRecord.Snapshot(UUID.randomUUID(), root.operationId(), root.encounterId(), player.getUUID(), player.getUUID(),
+        var snapshot = new OperationRecord.Snapshot(child, root.operationId(), root.encounterId(), player.getUUID(), player.getUUID(),
             root.target(), evidence.planClock(), engine.stateView(root.encounterId()).version(), cell(player.blockPosition()), execution.targetCell,
             execution.behavior.definition().executionKind(), generation);
-        if (!engine.beginPlanStep(snapshot)) throw new IllegalStateException("execution step rejected");
+        if (!engine.beginPlanStep(snapshot)) return false;
         execution.action = snapshot.operationId();
         DebugDiagnostics.log("STEP_ACCEPTED", () -> "op=" + snapshot.operationId() + " parent=" + root.operationId()
             + " actor=" + root.owner() + " target=" + root.target() + " kind=" + snapshot.kind());
+        return true;
     }
     /** Records each resolved target before submission; submitted or unknown requests are never replayed. */
     public cc.sighs.tactiweave.domain.encounter.operation.ResolvedDamageStep numericalStep(LivingEntity actor, Execution execution,
@@ -707,6 +738,9 @@ public final class ActionExecutionCoordinator {
                 || engine.pendingOperation(root.encounterId(), execution.action) == null
                 || target.level() != level || level.getEntity(target.getUUID()) != target || !target.isAlive()
                 || !level.hasChunkAt(target.blockPosition()) || !level.getWorldBorder().isWithinBounds(target.blockPosition())
+                || target.getUUID().equals(root.intent().target().entity()) && (!instance(target).equals(execution.targetInstance)
+                    || !canExecute(actor, root.intent(), actor.position())
+                    || root.intent().source().kind() == GrantEvidence.Kind.PERSISTENT && !sourceStillGranted(actor, root.intent()))
                 || other != null && !other.equals(root.encounterId()) || !decision.area().contains(target.getX(), target.getY(), target.getZ())) {
             var rejected = decision.application(OperationRecord.Outcome.REJECTED, 0, 0, 0, false, "target or parent unavailable");
             execution.damageSteps.put(request, rejected); checkpoint(execution); return rejected;
@@ -754,6 +788,73 @@ public final class ActionExecutionCoordinator {
         var benefit = Objects.requireNonNull(e.behavior.turnBenefit(), "ability has no turn benefit");
         engine.acceptTurnBenefit(e.root.encounterId(), e.action, benefit.grantAction(), benefit.dodge(), benefit.disengage(), benefit.oncePerTurn());
         e.actionStep++;
+    }
+    public void acceptWithResources(ServerPlayer player, Execution execution, Map<String, Integer> costs) {
+        var root = execution.root;
+        var resources = new cc.sighs.tactiweave.platform.server.character.CharacterResources(player);
+        if (execution.resourceCost != null) throw new IllegalStateException("cost already submitted");
+        UUID child = UUID.nameUUIDFromBytes((root.operationId() + "/resource-step").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        execution.resourceCost = new AbilityCheckpoint.ResourceCost(costs, AbilityCheckpoint.CostStage.PREFLIGHT, child);
+        checkpoint(execution);
+        var hold = resources.reserve(root.operationId(), costs);
+        execution.resourceCost = execution.resourceCost.at(AbilityCheckpoint.CostStage.HELD);
+        checkpoint(execution);
+        try {
+            if (!admitStep(player, execution, child)) throw new IllegalStateException("execution step rejected");
+            if (execution.behavior.turnBenefit() != null) acceptTurnBenefit(execution);
+            else {
+                engine.publish(root.encounterId(), execution.action, execution.actionStep, OperationRecord.Outcome.ACCEPTED,
+                    execution.behavior.label(), 0, 0, false);
+                execution.actionStep++;
+            }
+        } catch (RuntimeException failure) {
+            boolean accepted = engine.acceptedResourceStep(root.encounterId(), root.operationId(), child);
+            execution.resourceCost = execution.resourceCost.at(accepted ? AbilityCheckpoint.CostStage.ACCEPTED : AbilityCheckpoint.CostStage.DECLINED);
+            checkpoint(execution);
+            resources.settle(hold, accepted);
+            throw failure;
+        }
+        execution.resourceCost = execution.resourceCost.at(AbilityCheckpoint.CostStage.ACCEPTED);
+        checkpoint(execution);
+        resources.settle(hold, true);
+        execution.resourceCost = execution.resourceCost.at(AbilityCheckpoint.CostStage.CONFIRMED);
+        checkpoint(execution);
+    }
+    private boolean sourceStillGranted(LivingEntity body, ActionIntent intent) {
+        var actor = actorStates.context(body);
+        var definition = AbilityAdapterRegistry.definitions().require(intent);
+        return actorStates.snapshots().capture(actor, definition).abilities().stream().anyMatch(binding ->
+            binding.id().equals(intent.behaviorId()) && binding.definition().version() == intent.behaviorVersion()
+                && binding.source().equals(intent.source()));
+    }
+
+    public void finishHealing(ServerPlayer player, Execution execution, LivingEntity target, List<Integer> dice, int modifier) {
+        if (execution.healing != null) throw new IllegalStateException("healing already submitted");
+        var intent = execution.root.intent();
+        var targetId = intent.target().kind() == ActionIntent.TargetKind.SELF ? player.getUUID() : intent.target().entity();
+        if (!player.isAlive() || player.isRemoved() || !instance(player).equals(execution.ownerInstance)
+                || target.isRemoved() || !target.isAlive() || player.level().getEntity(targetId) != target
+                || !engine.stateView(execution.root.encounterId()).members().containsKey(targetId)
+                || target != player && !instance(target).equals(execution.targetInstance)
+                || !canExecute(player, intent, player.position()))
+            throw new IllegalStateException("healing target changed");
+        if (!sourceStillGranted(player, intent))
+            throw ActionFailure.source("healing source changed");
+        int amount = Math.max(0, Math.addExact(modifier, dice.stream().mapToInt(Integer::intValue).sum()));
+        execution.healing = new AbilityCheckpoint.Healing(targetId, instance(target), dice, modifier, amount, "SUBMITTED", 0);
+        checkpoint(execution);
+        var settled = cc.sighs.tactiweave.platform.server.damage.CombatNexusAdapter.heal(player.level(),
+            player, target, execution.root.operationId(), intent.behaviorId(), amount);
+        execution.healing = new AbilityCheckpoint.Healing(targetId, instance(target), dice, modifier, amount,
+            settled.outcome().name(), settled.actualRecovery());
+        checkpoint(execution);
+        var outcome = switch (settled.outcome()) {
+            case UNKNOWN -> OperationRecord.Outcome.UNKNOWN;
+            case PARTIAL -> OperationRecord.Outcome.PARTIAL;
+            case DEAD_TARGET, CANCELLED, REJECTED -> OperationRecord.Outcome.REJECTED;
+            default -> OperationRecord.Outcome.COMPLETED;
+        };
+        finishAction(player, execution, outcome, execution.behavior.label() + ": " + settled.outcome());
     }
     public void accept(LivingEntity player, Execution execution, String reason) {
         DebugDiagnostics.log("BEHAVIOR_ACCEPTED", () -> "op=" + execution.root.operationId()
@@ -839,7 +940,7 @@ public final class ActionExecutionCoordinator {
         evidence.recordAbilityCheckpoint(new AbilityCheckpoint(e.root.operationId(), e.root.encounterId(), e.root.owner(),
             e.ownerInstance, e.root.intent(), e.phase, e.behavior.executionClock(), evidence.planClock(), e.executionSteps, e.movement, e.action,
             e.before, e.observed, e.sourceChange, e.observationFailure, !e.releaseFailure.isEmpty() ? AbilityCheckpoint.Release.FAILED : e.released ? AbilityCheckpoint.Release.RELEASED : AbilityCheckpoint.Release.HELD,
-            e.releaseFailure, e.ruleRequest, e.nativeObservations, List.copyOf(e.damageSteps.values())));
+            e.releaseFailure, e.ruleRequest, e.nativeObservations, List.copyOf(e.damageSteps.values()), e.healing, e.resourceCost));
     }
     private void requireRuleRequest(Execution execution) {
         var request = execution.ruleRequest;
@@ -918,7 +1019,6 @@ public final class ActionExecutionCoordinator {
         if (processes.find(execution.root.operationId()) != null)
             processes.requestCancel(execution.root.operationId());
         LivingEntity player = resolve(owner);
-        boolean sustainedUse = player != null && player.isUsingItem();
         if (player != null && execution.ownerInstance.equals(instance(player))) try { execution.behavior.requestCancel(this, actorStates.context(player), execution); }
         catch (RuntimeException failure) {
             execution.releaseFailure = "cancel request failed: " + failure.getClass().getSimpleName();
@@ -927,10 +1027,17 @@ public final class ActionExecutionCoordinator {
         release(player, execution);
         if (execution.action != null && engine.encounterIds().contains(execution.root.encounterId())
             && engine.pendingOperation(execution.root.encounterId(), execution.action) != null) {
-            engine.publish(execution.root.encounterId(), execution.action, execution.actionStep++, OperationRecord.Outcome.INTERRUPTED,
-                reason == null ? "interrupted" : reason, 0, 0, true);
-            if (sustainedUse)
-                engine.refundUseAction(execution.root.encounterId(), execution.root.owner());
+            captureFinalObservation(player, execution);
+            String detail = reason == null ? "interrupted" : reason;
+            boolean observed = execution.observationFailure.isEmpty();
+            if (execution.awaitingRangedRelease && observed) {
+                engine.interruptRangedStep(execution.root.encounterId(), execution.action, execution.actionStep++, detail,
+                    execution.spawned.isEmpty(), execution.released && execution.releaseFailure.isEmpty(),
+                    execution.before != null && execution.before.equals(execution.observed));
+            } else {
+                engine.publish(execution.root.encounterId(), execution.action, execution.actionStep++,
+                    observed ? OperationRecord.Outcome.INTERRUPTED : OperationRecord.Outcome.UNKNOWN, detail, 0, 0, true);
+            }
             execution.action = null;
         }
         finish(player, execution, OperationRecord.Outcome.INTERRUPTED, reason == null ? "interrupted" : reason);

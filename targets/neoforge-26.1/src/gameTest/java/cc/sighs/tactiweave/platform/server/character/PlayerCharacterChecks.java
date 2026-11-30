@@ -24,6 +24,28 @@ import net.minecraft.server.level.ServerPlayer;
 public final class PlayerCharacterChecks {
     private PlayerCharacterChecks() {}
 
+    public static void registerPolicy() {
+        var id = new cc.sighs.tactiweave.domain.character.CharacterPolicy.Reference("test:alternate_creation", 1);
+        CharacterContentLoader.registerPolicy(id, new cc.sighs.tactiweave.domain.character.CharacterPolicy() {
+            public cc.sighs.tactiweave.domain.character.CharacterState create(
+                    cc.sighs.tactiweave.domain.character.CharacterClass definition,
+                    cc.sighs.tactiweave.domain.character.CharacterRace race, ActorStates.Creation selection) {
+                if (selection.bought().strength() != 12) throw new IllegalArgumentException("fixture requires strength 12");
+                return new cc.sighs.tactiweave.domain.character.CharacterState(
+                    new cc.sighs.tactiweave.domain.character.Progression(race.id(), null, definition.id(), null, 1, 0, 0, Set.of()),
+                    selection.bought(), new cc.sighs.tactiweave.domain.character.CharacterState.Extension(id, Map.of("training", "veteran")));
+            }
+            public void validateExtension(cc.sighs.tactiweave.domain.character.CharacterState.Extension extension) {
+                if (!Map.of("training", "veteran").equals(extension.values())) throw new IllegalArgumentException("invalid fixture training");
+            }
+            public int maxHealth(cc.sighs.tactiweave.domain.character.CharacterClass definition,
+                                 cc.sighs.tactiweave.domain.character.CharacterState state) {
+                validateExtension(state.extension());
+                return 25 + state.progression().level();
+            }
+        }, false);
+    }
+
     public static void run(GameTestHelper helper) {
         ServerPlayer player = TestPlayers.creative(helper);
         var content = ServerRuntime.content(player.level().getServer()).current();
@@ -102,7 +124,20 @@ public final class PlayerCharacterChecks {
         ServerRuntime.content(player.level().getServer()).reload();
         helper.assertTrue(SaveService.bonus(player, cc.sighs.tactiweave.domain.character.Ability.CON, pinned) == beforeReload,
             "saving throw changed after content reload");
-        var levelled = PlayerCharacterService.addExperience(player, 300);
+        player.setHealth(3);
+        var reward = UUID.randomUUID();
+        var unchanged = PlayerCharacterService.awardExperience(player, reward, 1);
+        helper.assertTrue(PlayerCharacterService.awardExperience(player, reward, 1).equals(unchanged),
+            "repeated reward did not return its recorded character state");
+        boolean conflict = false;
+        try { PlayerCharacterService.awardExperience(player, reward, 2); }
+        catch (IllegalStateException expected) { conflict = true; }
+        helper.assertTrue(conflict, "reward accepted a conflicting amount");
+        helper.assertTrue(unchanged.progression().level() == 1 && player.getHealth() == 3,
+            "non-level XP healed an injured player");
+        var levelled = PlayerCharacterService.addExperience(player, 299);
+        helper.assertTrue(levelled.progression().experience() == 300, "reward retry changed the balance");
+        helper.assertTrue(player.getHealth() == 3, "level-up maximum health refresh healed an injured player");
         helper.assertTrue(levelled.progression().level() == 2, "XP threshold did not raise the level");
         helper.assertTrue(Math.abs(player.getMaxHealth() - 20.0F) < 0.001F, "level-up max health expectation mismatch");
         var resources = new CharacterResources(player);
@@ -136,6 +171,9 @@ public final class PlayerCharacterChecks {
                 && fighter.attacks().get(10) == 3 && fighter.attacks().get(19) == 4, "fighter Extra Attack progression");
         checkClassicalRestAndPreparation(helper, player, resources);
         checkCreationDelivery(helper);
+        checkStartingShot(helper, "ranger", "0", "iron_longbow", "iron_arrow");
+        checkStartingShot(helper, "rogue", "0", "iron_shortbow", "iron_arrow");
+        checkStartingShot(helper, "wizard", "1", "iron_light_crossbow", "iron_bolt");
         interruptedKit(helper);
         worldClassGrowth(helper);
         helper.succeed();
@@ -168,12 +206,33 @@ public final class PlayerCharacterChecks {
             var cleric = TestPlayers.creative(helper);
             PlayerCharacterService.create(cleric, "cleric", "human", new AbilityScores(15, 15, 14, 10, 8, 8));
             var actors = ServerRuntime.encounters(level.getServer()).actorStates();
+            helper.assertTrue(commands.execute("tactiweave background acolyte", cleric.createCommandSourceStack()) == 1
+                && commands.execute("tactiweave background soldier", cleric.createCommandSourceStack()) == 0, "background was replaceable");
+            cleric.getRandom().setSeed(43);
+            var clericState = actors.state(cleric.getUUID()).persistent().character();
+            int check = 1 + net.minecraft.util.RandomSource.create(43).nextInt(20)
+                + clericState.modifier(Ability.INT) + clericState.proficiencyBonus();
+            helper.assertTrue(commands.execute("tactiweave check religion", cleric.createCommandSourceStack()) == check,
+                "background proficiency missing from skill check");
             commands.execute("tactiweave spells prepare healing_word", cleric.createCommandSourceStack());
             helper.assertTrue(actors.snapshots().captureActor(actors.context(cleric)).abilities().stream()
                     .anyMatch(a -> a.id().equals("twclassical:healing_word_1")), "prepared spell missing from actor bindings");
             commands.execute("tactiweave spells unprepare healing_word", cleric.createCommandSourceStack());
             helper.assertTrue(actors.snapshots().captureActor(actors.context(cleric)).abilities().stream()
                     .noneMatch(a -> a.id().equals("twclassical:healing_word_1")), "unprepared spell remained bound");
+            var sheet = com.google.gson.JsonParser.parseString(CharacterSheet.json(cleric,
+                actors.state(cleric.getUUID()).persistent().character())).getAsJsonObject();
+            var options = sheet.getAsJsonArray("preparation");
+            helper.assertTrue(options.size() == 1, "level one cleric should see one preparation option");
+            CharacterSheet.prepare(cleric, options.get(0).getAsJsonObject().get("action").getAsString());
+            helper.assertTrue(actors.snapshots().captureActor(actors.context(cleric)).abilities().stream()
+                .anyMatch(a -> a.id().equals("twclassical:healing_word_1")), "sheet selection did not prepare Healing Word");
+            var milestone = level.getServer().getAdvancements().get(net.minecraft.resources.Identifier.withDefaultNamespace("adventure/kill_a_mob"));
+            for (String criterion : milestone.value().criteria().keySet()) cleric.getAdvancements().award(milestone, criterion);
+            helper.assertTrue(commands.execute("tactiweave milestones", cleric.createCommandSourceStack()) == 300
+                && commands.execute("tactiweave milestones", cleric.createCommandSourceStack()) == 0
+                && actors.state(cleric.getUUID()).persistent().character().progression().level() == 2,
+                "milestone claim must grant experience exactly once");
         } catch (com.mojang.brigadier.exceptions.CommandSyntaxException e) { throw new IllegalStateException(e); }
     }
     private static void worldClassGrowth(GameTestHelper helper) {
@@ -184,6 +243,7 @@ public final class PlayerCharacterChecks {
             .resolve("dndturn-content/classes");
         String definition = """
             {"id":"test:fighter","version":1,"name":"Fixture","hit_die":8,"saves":["con"],
+             "policy":{"id":"test:alternate_creation","version":1},
              "asi_levels":[2],"subclass_level":1,"subclasses":["test:sample"],"equipment":{"base":[]}}
             """;
         try {
@@ -192,7 +252,8 @@ public final class PlayerCharacterChecks {
             try {
                 java.nio.file.Files.writeString(file, definition);
                 var accepted = catalogs.reload();
-                PlayerCharacterService.create(player, "test:fighter", "human", new AbilityScores(15,15,14,10,8,8));
+                PlayerCharacterService.create(player, "test:fighter", "human", new AbilityScores(12,12,12,12,12,12));
+                helper.assertTrue(player.getMaxHealth() == 26, "alternate provider creation or HP policy was bypassed");
                 var levelled = PlayerCharacterService.addExperience(player, 300);
                 helper.assertTrue(levelled.progression().pendingAsi() == 1
                     && levelled.progression().classId().equals("test:fighter"), "world class lost its own ASI schedule");
@@ -207,6 +268,41 @@ public final class PlayerCharacterChecks {
             }
         } catch (java.io.IOException error) {
             throw new IllegalStateException("world class fixture", error);
+        }
+    }
+
+    private static void checkStartingShot(GameTestHelper helper, String role, String kit, String weaponId, String ammoId) {
+        var player = TestPlayers.survival(helper);
+        try {
+            var level = player.level();
+            var pos = helper.absolutePos(new BlockPos(2, 2, 2));
+            player.setPos(pos.getCenter());
+            var selection = new ActorStates.Creation(ServerRuntime.content(level.getServer()).current().revision(),
+                "dndturn:" + role, "dndturn:elf", "dndturn:high_elf", null,
+                new AbilityScores(15,15,14,10,8,8), List.of(Ability.CON, Ability.INT), kit);
+            var outcome = PlayerCharacterService.submit(player, UUID.randomUUID(), selection);
+            helper.assertTrue(!outcome.unknown(), "starting kit delivery unknown");
+            var inventory = player.getInventory();
+            var weapon = CharacterEquipment.resolve("dndturn:" + weaponId);
+            var ammo = CharacterEquipment.resolve("dndturn:" + ammoId);
+            for (int slot = 0; slot < 9; slot++)
+                if (inventory.getItem(slot).is(weapon)) inventory.setSelectedSlot(slot);
+            var stack = player.getMainHandItem();
+            helper.assertTrue(stack.is(weapon) && player.getProjectile(stack).is(ammo), "starting ammunition not selected");
+            var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
+            player.gameMode.useItem(player, level, stack, hand);
+            helper.assertTrue(player.isUsingItem(), "starting weapon failed to draw");
+            for (int tick = 0; tick < 30; tick++)
+                cc.sighs.tactiweave.platform.server.control.ActiveBodyControl.tickUse(player);
+            player.releaseUsingItem();
+            if (weapon instanceof net.minecraft.world.item.CrossbowItem) player.gameMode.useItem(player, level, stack, hand);
+            var shots = level.getEntitiesOfClass(net.minecraft.world.entity.projectile.arrow.AbstractArrow.class,
+                player.getBoundingBox().inflate(4), arrow -> arrow.getOwner() == player);
+            helper.assertTrue(inventory.countItem(ammo) == 19 && shots.size() == 1
+                && shots.getFirst().getPickupItemStackOrigin().is(ammo), "starting shot lost its projectile or ammunition identity");
+            shots.getFirst().discard();
+        } finally {
+            player.level().getServer().getPlayerList().remove(player);
         }
     }
 

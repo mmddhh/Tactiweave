@@ -1,19 +1,28 @@
 package cc.sighs.tactiweave.platform.spatial;
 
+import cc.sighs.tactiweave.domain.fact.FactKey;
+import java.util.HashMap;
 import java.util.Map;
 
-/** Fixed 26.1 launch/flight values shared by the client preview and server adapter. */
+/** Content-owned nominal flight parameters. Native launch and impact retain world authority. */
 public final class ProjectileProfiles {
-    public record Profile(double speed,double gravity,float pitchOffset,boolean throwable) {}
-    private static final Map<String,Profile> VALUES=Map.ofEntries(
-        Map.entry("dndturn:bow",new Profile(3,.05,0,false)),
-        Map.entry("dndturn:crossbow",new Profile(3.15,.05,0,false)),
-        Map.entry("dndturn:fishing_rod",new Profile(1.1,.03,0,false)),
-        Map.entry("dndturn:snowball",new Profile(1.5,.03,0,true)),
-        Map.entry("dndturn:egg",new Profile(1.5,.03,0,true)),
-        Map.entry("dndturn:experience_bottle",new Profile(.7,.07,-20,true)),
-        Map.entry("dndturn:splash_potion",new Profile(.5,.05,-20,true)));
+    public enum Model { ARROW, CROSSBOW, THROWABLE, FISHING }
+    public record Profile(double speed, double gravity, float pitchOffset, Model model) {
+        public Profile {
+            if (model == null || !Double.isFinite(speed) || speed <= 0 || speed > 16
+                    || !Double.isFinite(gravity) || gravity < 0 || gravity > 1
+                    || !Float.isFinite(pitchOffset) || Math.abs(pitchOffset) > 90)
+                throw new IllegalArgumentException("invalid projectile preview profile");
+        }
+        public boolean throwable() { return model == Model.THROWABLE; }
+    }
+    private static final Map<String, Profile> values = new HashMap<>();
     private ProjectileProfiles() {}
-    public static Profile get(String behavior) { return behavior==null?null:VALUES.get(behavior); }
-    public static boolean contains(String behavior) { return get(behavior)!=null; }
+    public static synchronized void register(String id, Profile profile) {
+        FactKey.requireId(id);
+        if (values.size() >= 256 || values.putIfAbsent(id, java.util.Objects.requireNonNull(profile)) != null)
+            throw new IllegalStateException("projectile profile duplicate or capacity exceeded");
+    }
+    public static synchronized Profile get(String id) { return values.get(id); }
+    public static boolean contains(String id) { return get(id) != null; }
 }
