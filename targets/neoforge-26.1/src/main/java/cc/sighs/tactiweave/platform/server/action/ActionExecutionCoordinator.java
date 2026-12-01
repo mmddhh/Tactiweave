@@ -1,4 +1,5 @@
 package cc.sighs.tactiweave.platform.server.action;
+import cc.sighs.tactiweave.platform.spatial.LoadedChunks;
 import cc.sighs.tactiweave.domain.encounter.StateView;
 import cc.sighs.tactiweave.platform.server.budget.AbilityWorkBudget;
 import cc.sighs.tactiweave.platform.server.checkpoint.AbilityCheckpoint;
@@ -275,7 +276,7 @@ public final class ActionExecutionCoordinator {
                         var resolution = queryService.evaluate(actor, actorSnapshot, state, intent);
                         cc.sighs.tactiweave.platform.server.ability.AbilityQueries.requireAccepted(resolution);
                         var targetPosition = targetCell(player, intent);
-                        if (targetPosition != null && !player.level().hasChunkAt(pos(targetPosition)))
+                        if (targetPosition != null && !LoadedChunks.contains(player.level(), pos(targetPosition)))
                             throw new IllegalStateException("target outside loaded encounter");
                         if (resolution.status() == RuleResolver.Status.REQUIRES_APPROACH) {
                             approach = true;
@@ -451,7 +452,7 @@ public final class ActionExecutionCoordinator {
         var resolution = AbilityAdapterRegistry.definitions().resolve(context);
         cc.sighs.tactiweave.platform.server.ability.AbilityQueries.requireAccepted(resolution);
         GridCell target = targetCell(player, intent);
-        if (target != null && !player.level().hasChunkAt(pos(target)))
+        if (target != null && !LoadedChunks.contains(player.level(), pos(target)))
             throw new IllegalStateException("target outside loaded encounter");
         if (active != null && active.root.intent().equals(intent) && active.root.encounterId().equals(state.id()))
             active.ruleRequest = cc.sighs.tactiweave.application.action.ExecutionRequests.from(active.root.operationId(), context, resolution);
@@ -738,7 +739,7 @@ public final class ActionExecutionCoordinator {
         if (!root.owner().equals(actor.getUUID()) || !execution.ownerInstance.equals(instance(actor))
                 || engine.pendingOperation(root.encounterId(), execution.action) == null
                 || target.level() != level || level.getEntity(target.getUUID()) != target || !target.isAlive()
-                || !level.hasChunkAt(target.blockPosition()) || !level.getWorldBorder().isWithinBounds(target.blockPosition())
+                || !LoadedChunks.contains(level, target.blockPosition()) || !level.getWorldBorder().isWithinBounds(target.blockPosition())
                 || target.getUUID().equals(root.intent().target().entity()) && (!instance(target).equals(execution.targetInstance)
                     || !canExecute(actor, root.intent(), actor.position())
                     || root.intent().source().kind() == GrantEvidence.Kind.PERSISTENT && !sourceStillGranted(actor, root.intent()))

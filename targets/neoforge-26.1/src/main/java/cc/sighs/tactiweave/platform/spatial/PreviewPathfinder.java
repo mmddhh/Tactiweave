@@ -65,7 +65,7 @@ public final class PreviewPathfinder {
         if (blocked.contains(cell)) return null;
         budget.run();
         BlockPos below = new BlockPos(cell.x(), cell.y() - 1, cell.z());
-        if (!player.level().hasChunkAt(below)) { blocked.add(cell); return null; }
+        if (!LoadedChunks.contains(player.level(), below)) { blocked.add(cell); return null; }
         var shape = player.level().getBlockState(below).getCollisionShape(player.level(), below);
         boolean water = player.level().getFluidState(below.above()).is(FluidTags.WATER);
         double y = water ? cell.y() : shape.isEmpty() ? Double.NaN : below.getY() + shape.max(Direction.Axis.Y);
@@ -77,7 +77,7 @@ public final class PreviewPathfinder {
     public Vec3 surfaceAt(Vec3 desired) {
         budget.run();
         var cell=key(desired); var below=new BlockPos(cell.x(),cell.y()-1,cell.z());
-        if (!player.level().hasChunkAt(below)) return null;
+        if (!LoadedChunks.contains(player.level(), below)) return null;
         double y=Double.NaN;
         if (player.level().getFluidState(below.above()).is(FluidTags.WATER)) y=cell.y();
         else for (var box:player.level().getBlockState(below).getCollisionShape(player.level(),below).toAabbs()) {
@@ -131,7 +131,7 @@ public final class PreviewPathfinder {
         if (box.getXsize() > 8 || box.getYsize() > 8 || box.getZsize() > 8) return false;
         for (int x = (int)Math.floor(box.minX); x <= (int)Math.floor(box.maxX); x++)
             for (int z = (int)Math.floor(box.minZ); z <= (int)Math.floor(box.maxZ); z++)
-                if (!player.level().hasChunkAt(new BlockPos(x, (int)box.minY, z))) return false;
+                if (!LoadedChunks.contains(player.level(), new BlockPos(x, (int)box.minY, z))) return false;
         if (player.level().isClientSide()) {
             for (var p:BlockPos.betweenClosed(BlockPos.containing(box.minX,box.minY-.02,box.minZ),BlockPos.containing(box.maxX,box.maxY,box.maxZ))) {
                 if (!observed.containsKey(p)) { budget.run(); observed.put(p.immutable(),player.level().getBlockState(p)); observations=null; }
@@ -143,7 +143,7 @@ public final class PreviewPathfinder {
         if (observations==null) observations=observed.entrySet().iterator();
         while (limit-->0 && observations.hasNext()) {
             var e=observations.next();
-            if (!player.level().hasChunkAt(e.getKey()) || player.level().getBlockState(e.getKey())!=e.getValue()) return true;
+            if (!LoadedChunks.contains(player.level(), e.getKey()) || player.level().getBlockState(e.getKey())!=e.getValue()) return true;
         }
         if (!observations.hasNext()) observations=null;
         return false;

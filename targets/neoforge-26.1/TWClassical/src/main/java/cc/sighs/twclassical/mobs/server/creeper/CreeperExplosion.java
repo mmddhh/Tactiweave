@@ -1,5 +1,6 @@
 package cc.sighs.twclassical.mobs.server.creeper;
 
+import cc.sighs.tactiweave.platform.spatial.LoadedChunks;
 import cc.sighs.tactiweave.domain.encounter.EncounterAuthority;
 import cc.sighs.tactiweave.domain.encounter.EncounterPhase;
 import cc.sighs.tactiweave.domain.encounter.operation.OperationRecord;
@@ -44,7 +45,7 @@ public final class CreeperExplosion {
         int extent = radius * 2 + 2;
         BlockPos center = source.blockPosition();
         for (int x = -extent; x <= extent; x += 1) for (int z = -extent; z <= extent; z += 1)
-            if (!level.hasChunkAt(center.offset(x, 0, z))) throw new IllegalStateException("explosion dependencies not loaded");
+            if (!LoadedChunks.contains(level, center.offset(x, 0, z))) throw new IllegalStateException("explosion dependencies not loaded");
     }
     static OperationRecord.Outcome execute(TriggeredAbilities.Context context) {
         if (CURRENT.get() != null) throw new IllegalStateException("nested explosion needs a separate invocation");
@@ -81,7 +82,7 @@ public final class CreeperExplosion {
         event.getAffectedEntities().forEach(e -> frame.targets.add(e.getUUID()));
         event.getAffectedEntities().forEach(e -> frame.motions.put(e, e.getDeltaMovement()));
         event.getAffectedBlocks().removeIf(pos -> !state.region().containsPoint(pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5)
-                || !frame.source.level().hasChunkAt(pos));
+                || !LoadedChunks.contains(frame.source.level(), pos));
         frame.rejectedEntities = entities - event.getAffectedEntities().size();
         frame.rejectedBlocks = blocks - event.getAffectedBlocks().size();
         event.getAffectedBlocks().forEach(pos -> frame.blocks.put(pos.immutable(), frame.source.level().getBlockState(pos).toString()));
@@ -103,7 +104,7 @@ public final class CreeperExplosion {
         var box = entity.getBoundingBox();
         for (double x : new double[] {box.minX,box.maxX}) for (double y : new double[] {box.minY,box.maxY})
             for (double z : new double[] {box.minZ,box.maxZ})
-                allowed &= region.containsPoint(x,y,z) && frame.source.level().hasChunkAt(BlockPos.containing(x,y,z));
+                allowed &= region.containsPoint(x,y,z) && LoadedChunks.contains(frame.source.level(), BlockPos.containing(x,y,z));
         if (!allowed) frame.rejectedEntities++;
         return allowed;
     }

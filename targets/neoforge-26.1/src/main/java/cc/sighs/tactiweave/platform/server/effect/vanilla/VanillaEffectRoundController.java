@@ -1,5 +1,6 @@
 package cc.sighs.tactiweave.platform.server.effect.vanilla;
 
+import cc.sighs.tactiweave.platform.spatial.LoadedChunks;
 import cc.sighs.tactiweave.domain.encounter.EncounterAuthority;
 import cc.sighs.tactiweave.domain.encounter.EncounterPhase;
 import cc.sighs.tactiweave.domain.encounter.operation.OperationRecord;
@@ -106,7 +107,7 @@ public final class VanillaEffectRoundController {
     }
     private boolean positionAllowed(UUID domain, ServerLevel level, net.minecraft.core.BlockPos pos) {
         var state=engine.stateView(domain);
-        if (!state.region().dimension().equals(level.dimension().identifier().toString()) || !level.hasChunkAt(pos)
+        if (!state.region().dimension().equals(level.dimension().identifier().toString()) || !LoadedChunks.contains(level, pos)
             || !level.isInWorldBounds(pos) || !level.getWorldBorder().isWithinBounds(pos)
             || !state.region().containsBlock(pos.getX(),pos.getY(),pos.getZ())) return false;
         var spawn=level.getRespawnData();

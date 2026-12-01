@@ -388,12 +388,12 @@ public final class LocalTimeGameTests {
             "SavedData JSON lost membership or movement resources");
         var server = helper.getLevel().getServer();
         Path folder = server.getWorldPath(LevelResource.ROOT).resolve("dndturn-gametest-save");
-        try (SavedDataStorage writer = new SavedDataStorage(folder,
+        try (SavedDataStorage writer = new SavedDataStorage(helper.getLevel(), folder,
             server.getFixerUpper(), server.registryAccess())) {
             writer.set(CombatSavedData.TYPE, saved);
             writer.saveAndJoin();
         }
-        try (SavedDataStorage reader = new SavedDataStorage(folder,
+        try (SavedDataStorage reader = new SavedDataStorage(helper.getLevel(), folder,
             server.getFixerUpper(), server.registryAccess())) {
             CombatSavedData disk = reader.get(CombatSavedData.TYPE);
             helper.assertTrue(disk != null && disk.envelope() != null

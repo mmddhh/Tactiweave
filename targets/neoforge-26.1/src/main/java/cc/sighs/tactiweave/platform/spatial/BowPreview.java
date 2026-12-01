@@ -148,7 +148,7 @@ public final class BowPreview {
     private static boolean loaded(net.minecraft.world.entity.player.Player p, AABB box) {
         for (int x = (int)Math.floor(box.minX / 16); x <= (int)Math.floor(box.maxX / 16); x++)
             for (int z = (int)Math.floor(box.minZ / 16); z <= (int)Math.floor(box.maxZ / 16); z++)
-                if (!p.level().hasChunkAt(new BlockPos(x * 16, 0, z * 16))) return false;
+                if (!p.level().getChunkSource().hasChunk(x, z)) return false;
         return true;
     }
 }

@@ -1,4 +1,5 @@
 package cc.sighs.tactiweave.platform.server.action;
+import cc.sighs.tactiweave.platform.spatial.LoadedChunks;
 import cc.sighs.tactiweave.platform.server.checkpoint.AbilityCheckpoint;
 import cc.sighs.tactiweave.platform.spatial.MinecraftCoordinates;
 import cc.sighs.tactiweave.platform.server.entity.LiveActorContext;
@@ -28,7 +29,7 @@ final class AbilityObservations {
         var blocks = new ArrayList<AbilityCheckpoint.Block>();
         for (var cell : footprint) {
             var pos = MinecraftCoordinates.pos(cell);
-            if (!actor.level().hasChunkAt(pos)) throw new IllegalStateException("observation footprint unloaded");
+            if (!LoadedChunks.contains(actor.level(), pos)) throw new IllegalStateException("observation footprint unloaded");
             blocks.add(new AbilityCheckpoint.Block(cell, actor.level().getBlockState(pos).toString()));
         }
         var bodies = new ArrayList<AbilityCheckpoint.Body>();

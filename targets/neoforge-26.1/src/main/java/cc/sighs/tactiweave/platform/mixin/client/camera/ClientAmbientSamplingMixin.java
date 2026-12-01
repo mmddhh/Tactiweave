@@ -1,5 +1,6 @@
 package cc.sighs.tactiweave.platform.mixin.client.camera;
 
+import cc.sighs.tactiweave.platform.spatial.LoadedChunks;
 import cc.sighs.tactiweave.platform.client.input.ClientControl;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -15,7 +16,7 @@ public abstract class ClientAmbientSamplingMixin {
     private void tactiweave$sampleCamera(ClientLevel level, int x, int y, int z) {
         if (ClientControl.active() && ClientControl.position() != null) {
             BlockPos center = BlockPos.containing(ClientControl.position());
-            if (level.hasChunkAt(center)) { x = center.getX(); y = center.getY(); z = center.getZ(); }
+            if (LoadedChunks.contains(level, center)) { x = center.getX(); y = center.getY(); z = center.getZ(); }
         }
         // Replace the center of the existing call, never add a second sampling pass.
         level.animateTick(x, y, z);

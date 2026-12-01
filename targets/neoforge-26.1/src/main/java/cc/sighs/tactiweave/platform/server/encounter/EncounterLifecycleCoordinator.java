@@ -1,4 +1,5 @@
 package cc.sighs.tactiweave.platform.server.encounter;
+import cc.sighs.tactiweave.platform.spatial.LoadedChunks;
 import cc.sighs.tactiweave.domain.encounter.StateView;
 import net.minecraft.core.BlockPos;
 import java.nio.charset.StandardCharsets;
@@ -225,7 +226,7 @@ public final class EncounterLifecycleCoordinator {
                 int changed = 0;
                 for (var block : evidence.before().blocks()) {
                     BlockPos pos = new BlockPos(block.cell().x(), block.cell().y(), block.cell().z());
-                    if (!level.hasChunkAt(pos)) continue;
+                    if (!LoadedChunks.contains(level, pos)) continue;
                     if (!level.getBlockState(pos).toString().equals(block.state())) changed++;
                 }
                 reason = changed == 0

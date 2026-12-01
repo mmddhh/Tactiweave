@@ -1,5 +1,6 @@
 package cc.sighs.tactiweave.platform.client.input;
 
+import cc.sighs.tactiweave.platform.spatial.LoadedChunks;
 import cc.sighs.tactiweave.platform.client.action.ClientTacticalPlan;
 import cc.sighs.tactiweave.platform.client.camera.TerrainCutaway;
 import cc.sighs.tactiweave.platform.client.state.ClientCombatState;
@@ -409,7 +410,7 @@ public final class ClientControl {
             (float)(y * tan), -1).rotate(rotation).normalize();
         Vec3 direction = new Vec3(ray.x, ray.y, ray.z);
         double range = 0;
-        while (range < 64 && mc.level.hasChunkAt(BlockPos.containing(rig.position().add(direction.scale(range + 1))))) range++;
+        while (range < 64 && LoadedChunks.contains(mc.level, BlockPos.containing(rig.position().add(direction.scale(range + 1))))) range++;
         Vec3 end = rig.position().add(direction.scale(range));
         var block = TerrainCutaway.clip(mc.level, new ClipContext(rig.position(), end,
             ClientTacticalPlan.itemUseTargeting() || ClientTacticalPlan.blockUseTargeting()

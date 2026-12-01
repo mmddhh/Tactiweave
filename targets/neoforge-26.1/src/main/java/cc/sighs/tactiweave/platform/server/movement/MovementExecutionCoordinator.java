@@ -1,4 +1,5 @@
 package cc.sighs.tactiweave.platform.server.movement;
+import cc.sighs.tactiweave.platform.spatial.LoadedChunks;
 import cc.sighs.tactiweave.domain.encounter.StateView;
 import cc.sighs.tactiweave.platform.server.ai.MovementPorts.Driver;
 
@@ -23,6 +24,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.FluidTags;
+import net.neoforged.neoforge.common.NeoForgeMod;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -296,7 +298,7 @@ public final class MovementExecutionCoordinator {
         boolean horizontal = Math.abs(wantedX - before.x) > 1.0E-5
                 || Math.abs(wantedZ - before.z) > 1.0E-5;
         boolean rising = actor.onGround() && wantedY > before.y + 0.05;
-        boolean verticalWater = (actor.isInWater() || actor.getFluidHeight(FluidTags.WATER) > 0)
+        boolean verticalWater = (actor.isInWater() || actor.getFluidHeight(NeoForgeMod.WATER_TYPE.value()) > 0)
             && Math.abs(wantedY - before.y) > 1.0E-5;
         if (correctionPending || actor.isChangingDimension()
             || availableForce(actor.getUUID(), tick) != null
@@ -402,7 +404,7 @@ public final class MovementExecutionCoordinator {
             || depth < 1 || depth > 4 || width * height * depth > 32) return -1;
         boolean water = false;
         for (BlockPos pos : BlockPos.betweenClosed(min, max)) {
-            if (!level.hasChunkAt(pos)) return -1;
+            if (!LoadedChunks.contains(level, pos)) return -1;
             water |= level.getFluidState(pos).is(FluidTags.WATER);
         }
         return water ? 1 : 0;

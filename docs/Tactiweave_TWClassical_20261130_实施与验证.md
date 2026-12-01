@@ -1,5 +1,13 @@
 # Tactiweave 与 TWClassical 实施与验证
 
+## 弃用 API 迁移验证
+
+以 `a88dd2d` 为基线，使用临时 Gradle init 脚本为所有 JavaCompile 任务启用 `-Xlint:deprecation -Xlint:removal` 并强制全量编译。NeoForge 26.1 首次编译报告 42 处弃用和 1 处待移除调用。迁移后，common、四个加载器目标、TWClassical 及 26.1 测试源集的这两类告警均为 0。
+
+区块检查通过区块缓存按坐标查询加载状态。客户端旧方法恒返真，迁移后相机与预览会在尚未收到的区块处停止。区域查询保留高度交集判断。水深查询改用水流体类型，GameTest 使用嵌入式连接创建玩家，并为存档和网络缓冲区显式传入世界及连接类型。
+
+三个旧目标串行执行 `compileJava compileTestJava`。26.1 执行 `check verifyReleaseJar verifyPackagedStartup runGameTestServer`，复用本地已生成的 26.1.2.126 Minecraft 依赖。检查、发布包校验和两种专服启动均通过。全量 GameTest 通过 72/76；失败的 `participant_effects`、`participant_fire`、`regional_entity_gate` 和 `creeper_effect` 在迁移前的全量日志中也有记录。本轮未实机验证客户端相机及预览。
+
 ## 第二轮源码复审
 
 本轮沿战术选择、动作接受、原生效果、取消和存档读回的调用链复审了工作区改动。下方“已执行验证”及其 JAR 对应第一轮代码。

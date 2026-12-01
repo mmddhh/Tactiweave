@@ -1,4 +1,5 @@
 package cc.sighs.tactiweave.platform.server.projectile;
+import cc.sighs.tactiweave.platform.spatial.LoadedChunks;
 import cc.sighs.tactiweave.domain.encounter.StateView;
 import cc.sighs.tactiweave.platform.server.action.AbilityExecutors;
 import cc.sighs.tactiweave.platform.server.damage.DamageResolution;
@@ -194,7 +195,7 @@ public final class ProjectileExecutionCoordinator {
             var contact=hit.getLocation();
             for (var pos:BlockPos.betweenClosed(BlockPos.containing(contact.x-radius,contact.y-2,contact.z-radius),
                 BlockPos.containing(contact.x+radius,contact.y+3,contact.z+radius))) {
-                if (!projectile.level().hasChunkAt(pos) || !domain.equals(host.encounterAtBlock((ServerLevel)projectile.level(),pos))
+                if (!LoadedChunks.contains(projectile.level(), pos) || !domain.equals(host.encounterAtBlock((ServerLevel)projectile.level(),pos))
                     || !projectile.level().mayInteract(owner,pos) || server.isUnderSpawnProtection((ServerLevel)projectile.level(),pos,owner))
                     throw new IllegalStateException("item impact footprint outside permitted loaded domain");
             }
@@ -427,7 +428,7 @@ public final class ProjectileExecutionCoordinator {
             for (int z = minZ; z <= maxZ; z++) {
                 if (!region.containsBlock(x, y, z)) continue;
                 BlockPos pos = new BlockPos(x, y, z);
-                if (!level.hasChunkAt(pos) || !level.getBlockState(pos).isAir()
+                if (!LoadedChunks.contains(level, pos) || !level.getBlockState(pos).isAir()
                     || !level.getFluidState(pos).isEmpty()) {
                     rejectArrowTransit(arrow, encounterId, pos.toShortString(),
                         "arrow block/fluid traversal unsupported at " + pos.toShortString());

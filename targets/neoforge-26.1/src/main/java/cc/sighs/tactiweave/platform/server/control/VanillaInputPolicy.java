@@ -1,5 +1,6 @@
 package cc.sighs.tactiweave.platform.server.control;
 
+import cc.sighs.tactiweave.platform.spatial.LoadedChunks;
 import cc.sighs.tactiweave.platform.server.runtime.AuthorityProjection;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
@@ -75,7 +76,7 @@ public final class VanillaInputPolicy {
     public static void rejectPrediction(ServerPlayer player, int sequence, BlockPos pos) {
         player.connection.ackBlockChangesUpTo(sequence); // validates negative sequences
         if (pos != null && player.isWithinBlockInteractionRange(pos, 1.0)
-            && player.level().hasChunkAt(pos))
+            && LoadedChunks.contains(player.level(), pos))
             player.connection.send(new ClientboundBlockUpdatePacket(player.level(), pos));
         correctInventory(player);
     }

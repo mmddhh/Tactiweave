@@ -1,5 +1,6 @@
 package cc.sighs.tactiweave.platform.client.camera;
 
+import cc.sighs.tactiweave.platform.spatial.LoadedChunks;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
@@ -63,8 +64,8 @@ public final class TerrainCutaway {
         long now = System.nanoTime();
         if (now - lastUpdate < 100_000_000L) return;
         lastUpdate = now;
-        publish(updates.update(requested, camera, focus, level::hasChunkAt,
-            pos -> level.isInsideBuildHeight(pos) && level.hasChunkAt(pos)));
+        publish(updates.update(requested, camera, focus, pos -> LoadedChunks.contains(level, pos),
+            pos -> level.isInsideBuildHeight(pos) && LoadedChunks.contains(level, pos)));
     }
 
     public static synchronized void clear() {

@@ -1,4 +1,5 @@
 package cc.sighs.tactiweave.platform.server.ai;
+import cc.sighs.tactiweave.platform.spatial.LoadedChunks;
 import cc.sighs.tactiweave.domain.encounter.StateView;
 
 import cc.sighs.tactiweave.application.planning.MovementPlanner;
@@ -87,7 +88,7 @@ public final class GroundMovementPort implements MovementPorts.Port {
         if (x < 1 || x > 4 || y < 1 || y > 4 || z < 1 || z > 4 || x * y * z > 32) return -1;
         boolean water = false;
         for (var pos : BlockPos.betweenClosed(min, max)) {
-            if (!level.hasChunkAt(pos)) return -1;
+            if (!LoadedChunks.contains(level, pos)) return -1;
             water |= level.getFluidState(pos).is(FluidTags.WATER);
         }
         return water ? 1 : 0;

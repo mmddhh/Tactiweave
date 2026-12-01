@@ -6,7 +6,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
@@ -89,7 +88,7 @@ public final class MinecraftRegionSampler {
         if (chunkCount > maxSampledChunks) throw new SamplingDeferred("discovery exceeds chunk limit");
         for (int x = minChunkX; x <= maxChunkX; x++) {
             for (int z = minChunkZ; z <= maxChunkZ; z++) {
-                if (!level.hasChunkAt(new BlockPos(x << 4, 0, z << 4)))
+                if (!level.getChunkSource().hasChunk(x, z))
                     throw new SamplingDeferred("discovery includes unloaded chunk");
             }
         }

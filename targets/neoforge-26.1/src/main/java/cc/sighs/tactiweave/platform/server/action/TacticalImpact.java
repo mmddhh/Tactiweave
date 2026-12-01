@@ -1,5 +1,6 @@
 package cc.sighs.tactiweave.platform.server.action;
 
+import cc.sighs.tactiweave.platform.spatial.LoadedChunks;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -27,7 +28,7 @@ public final class TacticalImpact {
             java.util.function.BiFunction<net.minecraft.server.level.ServerLevel, BlockPos, java.util.UUID> encounterAt) {
         var level = player.level();
         var id = engine.encounterOf(player.getUUID());
-        if (id == null || !level.hasChunkAt(pos) || !level.isInWorldBounds(pos)
+        if (id == null || !LoadedChunks.contains(level, pos) || !level.isInWorldBounds(pos)
             || !level.getWorldBorder().isWithinBounds(pos)
             || !engine.stateView(id).region().containsBlock(pos.getX(), pos.getY(), pos.getZ())
             || !id.equals(encounterAt.apply(level, pos)))
@@ -61,7 +62,7 @@ public final class TacticalImpact {
             }
             // Placement state queries inspect neighboring blocks; do not let these load chunks.
             for (var pos : BlockPos.betweenClosed(destination.offset(-1,-1,-1), destination.offset(1,2,1))) {
-                if (!player.level().hasChunkAt(pos)) throw new IllegalStateException("placement neighborhood unloaded");
+                if (!LoadedChunks.contains(player.level(), pos)) throw new IllegalStateException("placement neighborhood unloaded");
                 dependencies.put(pos.immutable(), player.level().getBlockState(pos).toString());
             }
             var state = block.getStateForPlacement(context);
@@ -96,7 +97,7 @@ public final class TacticalImpact {
                 writes.add(fire);
                 // Fire onPlace can construct a portal. That is a separate multi-block ability.
                 for (BlockPos dependency : BlockPos.betweenClosed(fire.offset(-1,-1,-1),fire.offset(1,1,1))) {
-                    if (!player.level().hasChunkAt(dependency)) throw new IllegalStateException("fire neighborhood unloaded");
+                    if (!LoadedChunks.contains(player.level(), dependency)) throw new IllegalStateException("fire neighborhood unloaded");
                     var observed = player.level().getBlockState(dependency);
                     if (observed.is(Blocks.OBSIDIAN)) throw new IllegalStateException("portal ignition requires a separate impact adapter");
                     dependencies.put(dependency.immutable(),observed.toString());

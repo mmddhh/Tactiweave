@@ -1,4 +1,5 @@
 package cc.sighs.tactiweave.platform.server.actor;
+import cc.sighs.tactiweave.platform.spatial.LoadedChunks;
 import cc.sighs.tactiweave.domain.encounter.StateView;
 import cc.sighs.tactiweave.platform.server.fact.MinecraftFactProviders;
 
@@ -296,7 +297,7 @@ public final class MinecraftSnapshotCapture {
         boolean dimension = intent.target().dimension().equals(actor.level().dimension().identifier().toString());
         var cell = intent.target().cell();
         var target = intent.target().entity() == null ? null : actor.level().getEntity(intent.target().entity());
-        boolean loaded = cell == null ? intent.target().entity() == null || target != null : actor.level().hasChunkAt(MinecraftCoordinates.pos(cell));
+        boolean loaded = cell == null ? intent.target().entity() == null || target != null : LoadedChunks.contains(actor.level(), MinecraftCoordinates.pos(cell));
         boolean domain = true;
         if (intent.target().facet() != null) {
             if (!nativeFacts.supportsBodyFacet() || !(target instanceof LivingEntity)) rejection = "body facet unsupported by ability";

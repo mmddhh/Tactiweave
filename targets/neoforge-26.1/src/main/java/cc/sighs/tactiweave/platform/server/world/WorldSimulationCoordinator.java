@@ -1,4 +1,5 @@
 package cc.sighs.tactiweave.platform.server.world;
+import cc.sighs.tactiweave.platform.spatial.LoadedChunks;
 import cc.sighs.tactiweave.domain.encounter.StateView;
 import cc.sighs.tactiweave.platform.diagnostics.DebugDiagnostics;
 import cc.sighs.tactiweave.domain.encounter.EncounterAuthority;
@@ -314,7 +315,7 @@ public final class WorldSimulationCoordinator implements RegionalScheduledTicks.
             var box=entity.getBoundingBox().expandTowards(entity.getDeltaMovement()).inflate(.1);
             if (box.getSize()>8) { projectiles.quarantineProjectile(entity.getUUID(),domain,null,"item projectile sweep exceeds budget"); return SimulationPreparation.quarantined(); }
             for (var pos:BlockPos.betweenClosed(box)) {
-                if (!entity.level().hasChunkAt(pos) || !domain.equals(encounterAtBlock((ServerLevel)entity.level(),pos))
+                if (!LoadedChunks.contains(entity.level(), pos) || !domain.equals(encounterAtBlock((ServerLevel)entity.level(),pos))
                     || !MinecraftProjectiles.inert(entity.level().getBlockState(pos))
                         && !(entity instanceof net.minecraft.world.entity.projectile.FishingHook
                             && entity.level().getBlockState(pos).getBlock() instanceof net.minecraft.world.level.block.LiquidBlock
@@ -324,7 +325,7 @@ public final class WorldSimulationCoordinator implements RegionalScheduledTicks.
             }
             if (entity instanceof net.minecraft.world.entity.projectile.FishingHook) {
                 for (var pos:BlockPos.betweenClosed(entity.blockPosition().offset(-3,-1,-3),entity.blockPosition().offset(3,3,3)))
-                    if (!entity.level().hasChunkAt(pos) || !domain.equals(encounterAtBlock((ServerLevel)entity.level(),pos))) {
+                    if (!LoadedChunks.contains(entity.level(), pos) || !domain.equals(encounterAtBlock((ServerLevel)entity.level(),pos))) {
                         projectiles.quarantineProjectile(entity.getUUID(),domain,null,"fishing observation outside loaded domain"); return SimulationPreparation.quarantined();
                     }
             }

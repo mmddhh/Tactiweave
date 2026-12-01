@@ -1,4 +1,5 @@
 package cc.sighs.tactiweave.platform.server.ai;
+import cc.sighs.tactiweave.platform.spatial.LoadedChunks;
 import cc.sighs.tactiweave.domain.encounter.StateView;
 
 import cc.sighs.tactiweave.domain.ability.GrantEvidence;
@@ -19,7 +20,7 @@ final class MinecraftMovementOpportunities {
             var mob = (PathfinderMob)actor.body();
             if (mob.isNoAi() || mob.isPassenger() || mob.hasControllingPassenger() || state.members().get(actor.id()).movementTicks() < 1) return null;
             var origin = mob.blockPosition();
-            if (!actor.level().hasChunksAt(origin.offset(-10, -7, -10), origin.offset(10, 7, 10))) return null;
+            if (!LoadedChunks.covers(actor.level(), origin.offset(-10, -7, -10), origin.offset(10, 7, 10))) return null;
             var path = mob.getNavigation().getPath();
             var end = path == null || mob.getNavigation().isDone() ? null : path.getEndNode();
             var position = end == null ? stroll(actor, state, mob) : new net.minecraft.world.phys.Vec3(end.x + .5, end.y, end.z + .5);
@@ -38,7 +39,7 @@ final class MinecraftMovementOpportunities {
             return RandomPos.generateRandomPos(mob, () -> {
                 var direction = RandomPos.generateRandomDirection(random, 10, 7);
                 var pos = RandomPos.generateRandomPosTowardDirection(mob, 10, random, direction);
-                if (!actor.level().hasChunkAt(pos) || GoalUtils.isOutsideLimits(pos, mob)
+                if (!LoadedChunks.contains(actor.level(), pos) || GoalUtils.isOutsideLimits(pos, mob)
                     || GoalUtils.isRestricted(restrict, mob, pos) || GoalUtils.isNotStable(mob.getNavigation(), pos)
                     || GoalUtils.hasMalus(mob, pos)) return null;
                 return pos;

@@ -1,5 +1,6 @@
 package cc.sighs.tactiweave.platform.server.presentation;
 
+import cc.sighs.tactiweave.platform.spatial.LoadedChunks;
 import cc.sighs.tactiweave.platform.server.control.SimulationPolicy;
 import cc.sighs.tactiweave.platform.server.runtime.AuthorityProjection;
 import net.minecraft.core.BlockPos;
@@ -13,7 +14,7 @@ import net.minecraft.world.level.block.entity.ChestBlockEntity;
 public final class ChestPresentation {
     private ChestPresentation() {}
     public static boolean accepts(ServerLevel level, BlockPos pos, Block block, int event) {
-        return event == 1 && block == Blocks.CHEST && level.hasChunkAt(pos)
+        return event == 1 && block == Blocks.CHEST && LoadedChunks.contains(level, pos)
             && level.getBlockState(pos).is(Blocks.CHEST)
             && level.getBlockEntity(pos) != null && level.getBlockEntity(pos) instanceof ChestBlockEntity
             && SimulationPolicy.needsMaintenanceSignal(AuthorityProjection.block(level, pos));

@@ -30,7 +30,7 @@ public final class MinecraftCellProbe implements CellProbe {
         BlockPos floor = new BlockPos(cell.x(), cell.y() - 1, cell.z());
         AABB footprint = footprint(cell);
         if (!region.dimension().equals(level.dimension().identifier().toString())) return false;
-        if (!isLoaded(footprint) || !level.hasChunkAt(floor)) return false;
+        if (!isLoaded(footprint) || !LoadedChunks.contains(level, floor)) return false;
         AABB supportProbe = new AABB(footprint.minX, footprint.minY - 0.01, footprint.minZ,
             footprint.maxX, footprint.minY, footprint.maxZ);
         if (level.noCollision(mover, supportProbe)
@@ -83,7 +83,7 @@ public final class MinecraftCellProbe implements CellProbe {
         int maxChunkZ = Math.floorDiv((int) Math.floor(Math.nextDown(box.maxZ)), 16);
         for (int x = minChunkX; x <= maxChunkX; x++) {
             for (int z = minChunkZ; z <= maxChunkZ; z++) {
-                if (!level.hasChunkAt(new BlockPos(x << 4, 0, z << 4))) return false;
+                if (!level.getChunkSource().hasChunk(x, z)) return false;
             }
         }
         return true;

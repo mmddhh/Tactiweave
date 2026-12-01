@@ -1,4 +1,5 @@
 package cc.sighs.twclassical.action;
+import cc.sighs.tactiweave.platform.spatial.LoadedChunks;
 import cc.sighs.tactiweave.platform.server.action.*;
 import cc.sighs.tactiweave.platform.server.action.VanillaBehaviors.Interaction;
 import cc.sighs.tactiweave.domain.encounter.StateView;
@@ -123,7 +124,7 @@ public final class ItemActions {
             var stack = stack(p, i);
             if (!supportsItem(stack)) return "fluid or vanilla entity bucket required";
             BlockPos adjacent = pos(i.target().cell()).relative(Direction.values()[i.target().face()]);
-            if (!p.level().hasChunkAt(adjacent) || !s.region().containsPoint(adjacent.getX()+.5, adjacent.getY()+.5, adjacent.getZ()+.5)) return "bucket effect outside loaded encounter";
+            if (!LoadedChunks.contains(p.level(), adjacent) || !s.region().containsPoint(adjacent.getX()+.5, adjacent.getY()+.5, adjacent.getZ()+.5)) return "bucket effect outside loaded encounter";
             if (p.level().getServer().isUnderSpawnProtection(p.level(), adjacent, p) || !p.level().mayInteract(p, adjacent)) return "protected fluid destination";
             return null;
         }

@@ -11,29 +11,39 @@ import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.level.GameType;
 import net.neoforged.neoforge.network.registration.NetworkRegistry;
 
-/** Embedded fixture, not a real client. Unlike the vanilla helper, gameMode is not hardcoded creative. */
+/** Server players connected through an embedded GameTest channel. */
 public final class TestPlayers {
     private TestPlayers() {}
     public static ServerPlayer creative(GameTestHelper helper) {
-        var player = helper.makeMockServerPlayerInLevel();
-        NetworkRegistry.configureMockConnection(player.connection.getConnection());
-        return player;
+        return create(helper, UUID.randomUUID(), GameType.CREATIVE);
     }
 
     public static ServerPlayer survival(GameTestHelper helper) {
         return survival(helper, UUID.randomUUID());
     }
     public static ServerPlayer survival(GameTestHelper helper, UUID actor) {
+        return create(helper, actor, GameType.SURVIVAL);
+    }
+
+    private static ServerPlayer create(GameTestHelper helper, UUID actor, GameType mode) {
         var level = helper.getLevel();
-        var cookie = CommonListenerCookie.createInitial(new GameProfile(actor, "tactical-test"), false);
+        String name = mode == GameType.CREATIVE ? "test-mock-player" : "tactical-test";
+        var cookie = CommonListenerCookie.createInitial(new GameProfile(actor, name), false);
         // NeoForge recognizes GameTest players by their subclass during configuration sync.
-        var player = new ServerPlayer(level.getServer(), level, cookie.gameProfile(), cookie.clientInformation()) {};
+        var player = new ServerPlayer(level.getServer(), level, cookie.gameProfile(), cookie.clientInformation()) {
+            // The creative fixture historically reports creative mode with normal player abilities.
+            @Override public GameType gameMode() {
+                return mode == GameType.CREATIVE ? GameType.CREATIVE : super.gameMode();
+            }
+        };
         var connection = new Connection(PacketFlow.SERVERBOUND);
         new EmbeddedChannel(connection);
         NetworkRegistry.configureMockConnection(connection);
         level.getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
-        player.setGameMode(GameType.SURVIVAL);
-        player.connection.markClientLoaded();
+        if (mode == GameType.SURVIVAL) {
+            player.setGameMode(mode);
+            player.connection.markClientLoaded();
+        }
         return player;
     }
 }

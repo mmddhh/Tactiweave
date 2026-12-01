@@ -1,4 +1,5 @@
 package cc.sighs.tactiweave.platform.client.camera;
+import cc.sighs.tactiweave.platform.spatial.LoadedChunks;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
@@ -42,7 +43,7 @@ public final class CameraRig {
         if (world == null) return;
         int steps = Math.max(1, (int)Math.ceil(delta.length() * 2));
         for (int i = 1; i <= steps; i++)
-            if (!world.hasChunkAt(BlockPos.containing(focus.add(delta.scale((double)i / steps))))) return;
+            if (!LoadedChunks.contains(world, BlockPos.containing(focus.add(delta.scale((double)i / steps))))) return;
         focus = focus.add(delta);
     }
     private void updateRig() {
@@ -69,7 +70,7 @@ public final class CameraRig {
                 BlockPos point = boomSamples[i];
                 int x = point.getX() >> 4, z = point.getZ() >> 4;
                 if (x == lastX && z == lastZ) continue;
-                if (!mc.level.hasChunkAt(point)) { desired = boomPositions[i - 1]; break; }
+                if (!LoadedChunks.contains(mc.level, point)) { desired = boomPositions[i - 1]; break; }
                 lastX = x; lastZ = z;
             }
         }

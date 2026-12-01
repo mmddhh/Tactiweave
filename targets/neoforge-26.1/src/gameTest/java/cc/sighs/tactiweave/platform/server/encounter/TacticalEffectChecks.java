@@ -276,7 +276,8 @@ public final class TacticalEffectChecks {
                 var view = cc.sighs.tactiweave.application.inspection.CharacterProjection.project(sheet, sheet.actor().actor(), context, section, page);
                 var query = new cc.sighs.tactiweave.platform.network.InspectionProtocol.Query(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), sheet.actor().actor(), section, page);
                 var reply = new cc.sighs.tactiweave.platform.network.InspectionProtocol.Reply(query, cc.sighs.tactiweave.platform.network.InspectionProtocol.Status.OK, view);
-                var buffer = new net.minecraft.network.RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(), h.getLevel().registryAccess());
+                var buffer = new net.minecraft.network.RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(), h.getLevel().registryAccess(),
+                        net.neoforged.neoforge.network.connection.ConnectionType.NEOFORGE);
                 try {
                     cc.sighs.tactiweave.platform.network.InspectionProtocol.Reply.CODEC.encode(buffer, reply);
                     h.assertTrue(buffer.readableBytes() <= 16384 && reply.equals(cc.sighs.tactiweave.platform.network.InspectionProtocol.Reply.CODEC.decode(buffer)),
