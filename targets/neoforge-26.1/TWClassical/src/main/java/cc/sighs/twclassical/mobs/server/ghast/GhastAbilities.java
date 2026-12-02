@@ -67,7 +67,8 @@ public final class GhastAbilities {
                     && o.available() && o.binding().id().equals(FIREBALL)))
                 .min(Comparator.comparingDouble(PerceptionSnapshot.ObservedActor::distanceSquared)
                     .thenComparing(PerceptionSnapshot.ObservedActor::id));
-            if (target.isEmpty()) return new AiPlanner.EndTurn("NO_TARGET");
+            if (target.isEmpty()) return context.movementOpportunity() == null ? new AiPlanner.EndTurn("NO_TARGET")
+                : new AiPlanner.Propose(context.movementOpportunity());
             var option = context.options().stream()
                 .filter(o -> o.target().equals(target.get().id()) && o.available()
                     && o.binding().id().equals(FIREBALL)).findFirst().orElseThrow();
@@ -75,7 +76,7 @@ public final class GhastAbilities {
                 ActionIntent.TargetKind.ENTITY, context.dimension(), target.get().id(), null, -1, 0, 0, 0)));
         });
         AiDefinitions.register("dndturn:ghast", 1, new AiDefinition("dndturn:ghast", 1, FIREBALL, Set.of(),
-            AiDefinition.TargetPreference.VISIBLE_PLAYERS_OR_HOSTILE_ACTORS, AiDefinition.Positioning.STATIONARY,
+            AiDefinition.TargetPreference.VISIBLE_PLAYERS_OR_HOSTILE_ACTORS, AiDefinition.Positioning.MOVEMENT_OPPORTUNITY,
             AiDefinition.ResourcePreference.CONSERVATIVE, AiDefinition.RiskPreference.AUDITED_OPPORTUNITIES_ONLY,
             ActorFacts.DECISION, new AiDefinition.Provenance(AiDefinition.Source.EXPLICIT_PROVIDER,
             "dndturn:ghast", 1, "Minecraft 26.1 / NeoForge 26.1.2.84 audited Ghast fireball")));
@@ -134,7 +135,7 @@ public final class GhastAbilities {
                 roll.hit() ? defend(content, target, cc.sighs.tactiweave.domain.mob.DamageType.FIRE, 6) : 0));
             for (LivingEntity affected : affectedTargets) {
                 if (affected == target && !affected.isAlive()) continue;
-                var save = SaveService.roll(affected, Ability.DEX, 15, FIREBALL, content, random);
+                var save = SaveService.roll(affected, Ability.DEX, 15, FIREBALL, content, random, execution.actionOperation());
                 int afterSave = save.success() ? 5 : 10;
                 results.add(actions.numericalStep(ghast, execution, affected, "force", "minecraft:magic", "dndturn:force", center, 6,
                     List.of(save.die()), save.bonus(), save.dc(), save.success(), 10, afterSave,

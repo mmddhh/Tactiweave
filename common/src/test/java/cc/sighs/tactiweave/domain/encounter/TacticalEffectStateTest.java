@@ -29,6 +29,25 @@ class TacticalEffectStateTest {
     private ActorStates.State apply(ActorStates owner, ActorStates.Change... changes) {
         return owner.apply(new ActorStates.Command(UUID.randomUUID(), actor, owner.state(actor).revision(), List.of(changes)));
     }
+    @Test void chargedTargetAndRemainingTurnsSurviveRestoreAndExpireOnce() {
+        var owner = new ActorStates();
+        var timer = new EffectDefinition("test:charge", 1, EffectDefinition.Clock.TURN_START,
+            EffectDefinition.Stacking.REJECT, 1, false, true, List.of(), List.of());
+        var operation = UUID.randomUUID();
+        var binding = new EffectInstance.TargetBinding(UUID.randomUUID(), "beam");
+        var effect = new EffectInstance(operation, operation, timer, 1, 2, 1, 1, actor, "test:aim", 1, binding);
+        apply(owner, new ActorStates.Apply(effect));
+        var restored = new ActorStates();
+        restored.restore(owner.snapshot(), owner.receipts());
+        var tick = new ActorStates.Command(UUID.randomUUID(), actor, 1, List.of(new ActorStates.Advance(timer.clock())));
+        var ready = restored.apply(tick);
+        assertEquals(ready, restored.apply(tick));
+        var projection = EffectSnapshot.Tactical.capture(ready.runtime().effects().get(operation));
+        assertEquals(1, projection.remaining());
+        assertEquals(binding, projection.targetBinding());
+        assertTrue(apply(restored, new ActorStates.Advance(timer.clock())).runtime().effects().isEmpty());
+    }
+
     @Test void learnedBindingsFollowPreparationRevocationAndInstanceWithoutMutatingSnapshots() {
         var registry = new cc.sighs.tactiweave.domain.ability.AbilityRegistry();
         var ability = new cc.sighs.tactiweave.domain.ability.AbilityDefinition("test:learned", 1, "Learned",

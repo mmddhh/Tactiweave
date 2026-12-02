@@ -831,22 +831,25 @@ public final class ActionExecutionCoordinator {
     }
 
     public void finishHealing(ServerPlayer player, Execution execution, LivingEntity target, List<Integer> dice, int modifier) {
+        finishHealing((LivingEntity) player, execution, target, dice, modifier);
+    }
+    public void finishHealing(LivingEntity healer, Execution execution, LivingEntity target, List<Integer> dice, int modifier) {
         if (execution.healing != null) throw new IllegalStateException("healing already submitted");
         var intent = execution.root.intent();
-        var targetId = intent.target().kind() == ActionIntent.TargetKind.SELF ? player.getUUID() : intent.target().entity();
-        if (!player.isAlive() || player.isRemoved() || !instance(player).equals(execution.ownerInstance)
-                || target.isRemoved() || !target.isAlive() || player.level().getEntity(targetId) != target
+        var targetId = intent.target().kind() == ActionIntent.TargetKind.SELF ? healer.getUUID() : intent.target().entity();
+        if (!healer.isAlive() || healer.isRemoved() || !instance(healer).equals(execution.ownerInstance)
+                || target.isRemoved() || !target.isAlive() || healer.level().getEntity(targetId) != target
                 || !engine.stateView(execution.root.encounterId()).members().containsKey(targetId)
-                || target != player && !instance(target).equals(execution.targetInstance)
-                || !canExecute(player, intent, player.position()))
+                || target != healer && !instance(target).equals(execution.targetInstance)
+                || !canExecute(healer, intent, healer.position()))
             throw new IllegalStateException("healing target changed");
-        if (!sourceStillGranted(player, intent))
+        if (!sourceStillGranted(healer, intent))
             throw ActionFailure.source("healing source changed");
         int amount = Math.max(0, Math.addExact(modifier, dice.stream().mapToInt(Integer::intValue).sum()));
         execution.healing = new AbilityCheckpoint.Healing(targetId, instance(target), dice, modifier, amount, "SUBMITTED", 0);
         checkpoint(execution);
-        var settled = cc.sighs.tactiweave.platform.server.damage.CombatNexusAdapter.heal(player.level(),
-            player, target, execution.root.operationId(), intent.behaviorId(), amount);
+        var settled = cc.sighs.tactiweave.platform.server.damage.CombatNexusAdapter.heal((ServerLevel) healer.level(),
+            healer, target, execution.root.operationId(), intent.behaviorId(), amount);
         execution.healing = new AbilityCheckpoint.Healing(targetId, instance(target), dice, modifier, amount,
             settled.outcome().name(), settled.actualRecovery());
         checkpoint(execution);
@@ -856,7 +859,7 @@ public final class ActionExecutionCoordinator {
             case DEAD_TARGET, CANCELLED, REJECTED -> OperationRecord.Outcome.REJECTED;
             default -> OperationRecord.Outcome.COMPLETED;
         };
-        finishAction(player, execution, outcome, execution.behavior.label() + ": " + settled.outcome());
+        finishAction(healer, execution, outcome, execution.behavior.label() + ": " + settled.outcome());
     }
     public void accept(LivingEntity player, Execution execution, String reason) {
         DebugDiagnostics.log("BEHAVIOR_ACCEPTED", () -> "op=" + execution.root.operationId()

@@ -23,6 +23,10 @@ final class ClassicalActions {
         AbilityExecutors.register(adapter.definition(), adapter, adapter);
     }
     static void register() {
+        cc.sighs.tactiweave.platform.server.entity.MinecraftProjectiles.register("dndturn:egg", net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEgg.class);
+        cc.sighs.tactiweave.platform.server.entity.MinecraftProjectiles.register("dndturn:experience_bottle", net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownExperienceBottle.class);
+        cc.sighs.tactiweave.platform.server.entity.MinecraftProjectiles.register("dndturn:splash_potion", net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownSplashPotion.class);
+        cc.sighs.tactiweave.platform.server.entity.MinecraftProjectiles.register("dndturn:fishing_rod", net.minecraft.world.entity.projectile.FishingHook.class);
         register(new SacredFlame());
         ProjectileProfiles.register("dndturn:bow", new Profile(3, .05, 0, Model.ARROW));
         ProjectileProfiles.register("dndturn:crossbow", new Profile(3.15, .05, 0, Model.CROSSBOW));

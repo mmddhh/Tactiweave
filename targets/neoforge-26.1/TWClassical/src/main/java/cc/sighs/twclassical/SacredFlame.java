@@ -52,7 +52,7 @@ final class SacredFlame extends MinecraftAbilityAdapter {
         actions.beginStep(actor.body(), execution);
         actions.accept(actor.body(), execution, label());
         var random = service.combat().random(root.encounterId());
-        var save = SaveService.roll(target, Ability.DEX, 8 + caster.progression().proficiencyBonus() + caster.modifier(Ability.WIS), ID, content, random);
+        var save = SaveService.roll(target, Ability.DEX, 8 + caster.progression().proficiencyBonus() + caster.modifier(Ability.WIS), ID, content, random, execution.actionOperation());
         var dice = new ArrayList<Integer>();
         dice.add(save.die());
         int level = caster.progression().level();

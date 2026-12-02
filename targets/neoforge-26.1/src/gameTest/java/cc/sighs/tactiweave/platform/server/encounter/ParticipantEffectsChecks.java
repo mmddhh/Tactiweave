@@ -35,6 +35,21 @@ public final class ParticipantEffectsChecks {
     });
     public static void register(net.neoforged.bus.api.IEventBus bus) { EFFECTS.register(bus); }
 
+    public static void registry(GameTestHelper helper) {
+        var effects = net.minecraft.core.registries.BuiltInRegistries.MOB_EFFECT;
+        for (var entry : effects.listElements().toList()) {
+            var id = entry.key().identifier();
+            if (!id.getNamespace().equals("minecraft")) continue;
+            var instance = new MobEffectInstance(entry, 260);
+            var adapter = cc.sighs.tactiweave.platform.server.effect.vanilla.EffectAdapters.resolve(entry.value());
+            boolean supported = cc.sighs.tactiweave.platform.server.effect.vanilla.EffectAdapters.supported(instance);
+            boolean nexus = io.github.fatalitaya.combatnexus.effect.platform.NativeEffectBridge.managed(entry);
+            System.out.println("VANILLA_EFFECT_AUDIT " + id + " " + (nexus ? "COMBAT_NEXUS" : "NATIVE") + " " + adapter.id() + " " + supported);
+            helper.assertTrue(nexus || supported, "vanilla effect lacks an owner and a callback adapter: " + id);
+        }
+        helper.succeed();
+    }
+
     private static float exhaustion(ServerPlayer player) {
         var output = net.minecraft.world.level.storage.TagValueOutput.createWithoutContext(net.minecraft.util.ProblemReporter.DISCARDING);
         player.getFoodData().addAdditionalSaveData(output);
@@ -66,6 +81,38 @@ public final class ParticipantEffectsChecks {
         var id=a.service.encounterOf(a.player.getUUID());
         a.service.combat().endTurn(id,a.player,UUID.randomUUID(),a.service.state(id).version());
     }
+    public static void darknessClock(GameTestHelper h) {
+        var a = arena(h, 129001);
+        var player = a.player;
+        int[] before = new int[2];
+        h.runAtTickTime(299, a.cleanup);
+        h.startSequence().thenIdle(30).thenExecute(() -> {
+            a.service.lifecycle().requestStart(player, UUID.randomUUID());
+            ready(h, a);
+            player.addEffect(new MobEffectInstance(MobEffects.DARKNESS, 260));
+            before[0] = player.getEffect(MobEffects.DARKNESS).getDuration();
+            before[1] = darknessTicks(player);
+        }).thenIdle(40).thenExecute(() -> {
+            try {
+                ready(h, a);
+                var nativeView = player.getEffect(MobEffects.DARKNESS);
+                int projected = nativeView == null ? 0 : nativeView.getDuration();
+                int actual = darknessTicks(player);
+                h.assertTrue(actual == before[1] && projected == before[0],
+                    "waiting changed darkness: native " + before[0] + " -> " + projected
+                        + ", CombatNexus " + before[1] + " -> " + actual);
+            } finally { a.cleanup.run(); }
+        }).thenSucceed();
+    }
+
+    private static int darknessTicks(ServerPlayer player) {
+        var world = io.github.fatalitaya.combatnexus.combat.api.CombatAccess.find(
+            (io.github.fatalitaya.combatnexus.combat.api.WorldLookup)player.level()).orElseThrow();
+        return world.effects().snapshot(player.getUUID()).stream()
+            .filter(effect -> effect.definition().toString().equals("minecraft:darkness"))
+            .mapToInt(effect -> Math.toIntExact(effect.remainingTicks().orElse(-1))).findFirst().orElse(0);
+    }
+
     public static void effects(GameTestHelper h) {
         var a=arena(h,125001);var player=a.player;var service=a.service;
         boolean[] cancelOmenExpiry={false};
@@ -99,7 +146,7 @@ public final class ParticipantEffectsChecks {
         }).thenIdle(37).thenExecute(()->{
             var regeneration = player.getEffect(MobEffects.REGENERATION);
             h.assertTrue(player.getHealth()==10 && regeneration != null && regeneration.getDuration()==60,
-                "real waiting consumed effect duration or regenerated health");
+                "real waiting consumed effect duration or regenerated health: health=" + player.getHealth() + " duration=" + (regeneration == null ? null : regeneration.getDuration()) + " member=" + service.encounterOf(player.getUUID()));
             h.assertTrue(player.tickCount>bodyTicks[0],"effect pause froze ordinary player body");
             var basic=player.getEffect(net.minecraft.core.registries.BuiltInRegistries.MOB_EFFECT.wrapAsHolder(BASIC.get()));
             var unknown=player.getEffect(net.minecraft.core.registries.BuiltInRegistries.MOB_EFFECT.wrapAsHolder(UNKNOWN.get()));

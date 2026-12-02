@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import cc.sighs.twclassical.mobs.server.mob.MobTurnEffect;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
@@ -38,7 +39,7 @@ public final class EvokerAbilities {
     private static final int RECHARGE_ROUNDS = 6;
     private static final int SUMMON_RANGE = 8;
     private static final int FANGS_RANGE = 10;
-    private static final Map<UUID, Long> READY_ROUNDS = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final MobTurnEffect RECHARGING = new MobTurnEffect("twclassical:evoker_summon_recharge");
 
     private static final AbilityDefinition DEFINITION = new AbilityDefinition(
         SUMMON, 1, "Summon vexes", ActionIntent.Capability.USE_ITEM, Set.of(ActionIntent.TargetKind.ENTITY),
@@ -54,6 +55,7 @@ public final class EvokerAbilities {
     private EvokerAbilities() {}
 
     public static void register() {
+        RECHARGING.register();
         var adapter = new Summon();
         AbilityExecutors.register(DEFINITION, adapter, adapter);
         var fangs = new Fangs();
@@ -70,8 +72,7 @@ public final class EvokerAbilities {
         });
         AiPlanner.register(SUMMON, context -> {
             if (!context.actionAvailable()) return new AiPlanner.EndTurn("NO_ACTION");
-            long round = context.runtime().round();
-            boolean summonReady = READY_ROUNDS.getOrDefault(context.actor().actor(), 0L) <= round;
+            boolean summonReady = context.actor().effects().stream().noneMatch(effect -> effect.effect().equals(RECHARGING.definition().id()));
             var target = context.perception().actors().stream()
                 .filter(t -> t.visible() && t.nativeAttackable() && context.hostile().contains(t.id()))
                 .filter(t -> t.distanceSquared() <= FANGS_RANGE * FANGS_RANGE)
@@ -210,6 +211,7 @@ public final class EvokerAbilities {
         }
 
         @Override public String unavailable(LiveActorContext actor, ActionIntent intent, StateView state) {
+            if (recharging(actor)) return "summon recharging";
             var raw = actor.level().getEntity(intent.target().entity());
             if (!(raw instanceof net.minecraft.world.entity.LivingEntity target) || !target.isAlive()
                 || !state.members().containsKey(target.getUUID()) || !actor.body().hasLineOfSight(target))
@@ -220,7 +222,7 @@ public final class EvokerAbilities {
 
         @Override public boolean canExecute(LiveActorContext actor, ActionIntent intent, net.minecraft.world.phys.Vec3 feet) {
             var raw = actor.level().getEntity(intent.target().entity());
-            return raw instanceof net.minecraft.world.entity.LivingEntity target && target.isAlive()
+            return !recharging(actor) && raw instanceof net.minecraft.world.entity.LivingEntity target && target.isAlive()
                 && target.distanceToSqr(feet) <= SUMMON_RANGE * SUMMON_RANGE
                 && actor.body().hasLineOfSight(target);
         }
@@ -228,6 +230,10 @@ public final class EvokerAbilities {
         @Override public void start(ActionExecutionCoordinator actions, LiveActorContext actor,
                                    ActionExecutionCoordinator.Execution execution) {
             actions.worldOutcome(() -> summon(actions, actor, execution));
+        }
+
+        private boolean recharging(LiveActorContext actor) {
+            return RECHARGING.find(actor) != null;
         }
 
         private void summon(ActionExecutionCoordinator actions, LiveActorContext actor,
@@ -240,6 +246,7 @@ public final class EvokerAbilities {
             ServerPlayer owner = target instanceof ServerPlayer player
                 ? player : actor.level().getNearestPlayer(actor.body(), 32) instanceof ServerPlayer nearest ? nearest : null;
             if (owner == null) throw new IllegalStateException("Evoker summon has no owner");
+            RECHARGING.apply(actor, execution.actionOperation(), SUMMON, null, RECHARGE_ROUNDS);
             int count = 0;
             var level = (net.minecraft.server.level.ServerLevel) actor.level();
             var random = service.combat().random(encounter);
@@ -270,7 +277,6 @@ public final class EvokerAbilities {
                 }
                 count++;
             }
-            READY_ROUNDS.put(actor.id(), service.state(encounter).round() + RECHARGE_ROUNDS);
             actions.finishAction(actor.body(), execution, OperationRecord.Outcome.COMPLETED,
                 "evoker summon vexes=" + count);
         }

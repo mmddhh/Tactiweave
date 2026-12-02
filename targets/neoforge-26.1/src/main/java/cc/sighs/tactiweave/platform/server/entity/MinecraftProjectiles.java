@@ -11,15 +11,18 @@ public final class MinecraftProjectiles {
         return entity instanceof ThrownEgg || entity instanceof ThrownExperienceBottle
             || entity instanceof ThrownSplashPotion || entity instanceof net.minecraft.world.entity.projectile.FishingHook;
     }
-    public static boolean matches(Entity entity,ActionIntent invocation) {
-        if (invocation==null) return false;
-        return switch(invocation.behaviorId()) {
-            case "dndturn:egg" -> entity instanceof ThrownEgg;
-            case "dndturn:experience_bottle" -> entity instanceof ThrownExperienceBottle;
-            case "dndturn:splash_potion" -> entity instanceof ThrownSplashPotion;
-            case "dndturn:fishing_rod" -> entity instanceof net.minecraft.world.entity.projectile.FishingHook;
-            default -> false;
-        };
+    private static final java.util.Map<String, Class<? extends Entity>> abilities = new java.util.HashMap<>();
+    private static boolean frozen;
+    public static synchronized void register(String ability, Class<? extends Entity> type) {
+        cc.sighs.tactiweave.domain.fact.FactKey.requireId(ability);
+        if (frozen || abilities.size() >= 128 || abilities.putIfAbsent(ability, type) != null)
+            throw new IllegalStateException("projectile ability registration closed or duplicate");
+    }
+    public static synchronized void freeze() { frozen = true; }
+
+    public static boolean matches(Entity entity, ActionIntent invocation) {
+        var type = invocation == null ? null : abilities.get(invocation.behaviorId());
+        return type != null && supported(entity) && type.isInstance(entity);
     }
     public static boolean inert(BlockState state) {
         return state.getFluidState().isEmpty();

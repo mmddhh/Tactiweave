@@ -269,6 +269,7 @@
       "actions": [
         {
           "id": "bite",
+          "pack_tactics": true,
           "kind": "ATTACK",
           "attack_bonus": 4,
           "reach_ticks": 5,
@@ -669,6 +670,7 @@
       "actions": [
         {
           "id": "axe",
+          "main_hand_tag": "minecraft:axes",
           "kind": "ATTACK",
           "attack_bonus": 5,
           "reach_ticks": 5,
@@ -1006,6 +1008,7 @@
       "actions": [
         {
           "id": "crossbow",
+          "main_hand_tag": "twclassical:crossbows",
           "kind": "ATTACK",
           "attack_bonus": 4,
           "reach_ticks": 0,
@@ -1113,6 +1116,7 @@
         },
         {
           "id": "sonic_boom",
+          "participant_area": true,
           "kind": "SAVE_AREA",
           "range_ticks": 20,
           "radius_ticks": 1,
@@ -1182,9 +1186,12 @@
         },
         {
           "id": "fireball_volley",
-          "kind": "ATTACK",
-          "attack_bonus": 5,
-          "reach_ticks": 0,
+          "kind": "SAVE_AREA",
+          "participant_area": true,
+          "radius_ticks": 2,
+          "save_ability": "dex",
+          "save_dc": 13,
+          "half_on_save": true,
           "range_ticks": 60,
           "damage": [
             {
@@ -1338,6 +1345,7 @@
       "actions": [
         {
           "id": "axe",
+          "main_hand_tag": "minecraft:axes",
           "kind": "ATTACK",
           "attack_bonus": 5,
           "reach_ticks": 5,
@@ -1381,6 +1389,7 @@
       "actions": [
         {
           "id": "sword",
+          "main_hand_tag": "minecraft:swords",
           "kind": "ATTACK",
           "attack_bonus": 5,
           "reach_ticks": 5,
@@ -1428,6 +1437,7 @@
       "actions": [
         {
           "id": "weapon",
+          "main_hand_tag": "minecraft:swords",
           "kind": "ATTACK",
           "attack_bonus": 5,
           "reach_ticks": 5,
@@ -1443,6 +1453,7 @@
         },
         {
           "id": "crossbow",
+          "main_hand_tag": "twclassical:crossbows",
           "kind": "ATTACK",
           "attack_bonus": 5,
           "reach_ticks": 0,
@@ -1647,10 +1658,61 @@
         "水陆两栖",
         "传奇抗性3/日"
       ],
-      "actions": [],
+      "actions": [
+        {
+          "id": "bite",
+          "kind": "ATTACK",
+          "attack_bonus": 7,
+          "reach_ticks": 4,
+          "range_ticks": 0,
+          "damage": [
+            {
+              "dice": 1,
+              "sides": 8,
+              "flat": 4,
+              "type": "piercing"
+            }
+          ]
+        },
+        {
+          "id": "dragon_breath",
+          "kind": "ATTACK",
+          "attack_bonus": 7,
+          "reach_ticks": 0,
+          "range_ticks": 24,
+          "damage": [
+            {
+              "dice": 1,
+              "sides": 8,
+              "flat": 6,
+              "type": "force"
+            }
+          ],
+          "windup": true
+        },
+        {
+          "id": "wing_buffet",
+          "kind": "SAVE_AREA",
+          "save_ability": "dex",
+          "save_dc": 15,
+          "half_on_save": true,
+          "radius_ticks": 4,
+          "range_ticks": 16,
+          "participant_area": true,
+          "max_health_percent": 50,
+          "damage": [
+            {
+              "dice": 2,
+              "sides": 6,
+              "flat": 2,
+              "type": "bludgeoning"
+            }
+          ]
+        }
+      ],
       "multiattack": 3,
       "recharge_min": 0,
-      "legendary_resistance": 0
+      "legendary_resistance": 3
     },
     {
       "id": "minecraft:wither",
@@ -1691,10 +1753,46 @@
         "悲恸",
         "憎恶"
       ],
-      "actions": [],
+      "actions": [
+        {
+          "id": "skull",
+          "kind": "ATTACK",
+          "attack_bonus": 7,
+          "reach_ticks": 0,
+          "range_ticks": 24,
+          "damage": [
+            {
+              "dice": 1,
+              "sides": 8,
+              "flat": 5,
+              "type": "necrotic"
+            }
+          ],
+          "windup": true
+        },
+        {
+          "id": "wither_burst",
+          "kind": "SAVE_AREA",
+          "save_ability": "dex",
+          "save_dc": 15,
+          "half_on_save": true,
+          "radius_ticks": 4,
+          "range_ticks": 16,
+          "participant_area": true,
+          "max_health_percent": 50,
+          "damage": [
+            {
+              "dice": 2,
+              "sides": 6,
+              "flat": 2,
+              "type": "necrotic"
+            }
+          ]
+        }
+      ],
       "multiattack": 1,
       "recharge_min": 0,
-      "legendary_resistance": 0
+      "legendary_resistance": 3
     },
     {
       "id": "minecraft:elder_guardian",
@@ -1719,7 +1817,17 @@
         "水中呼吸",
         "刺球"
       ],
-      "actions": [],
+      "actions": [
+        {
+          "id": "beam",
+          "kind": "ATTACK",
+          "windup": true,
+          "attack_bonus": 5,
+          "reach_ticks": 0,
+          "range_ticks": 16,
+          "damage": [{"dice": 1, "sides": 6, "flat": 8, "type": "radiant"}]
+        }
+      ],
       "multiattack": 1,
       "recharge_min": 0,
       "legendary_resistance": 0
@@ -1747,7 +1855,17 @@
         "水中呼吸",
         "刺球"
       ],
-      "actions": [],
+      "actions": [
+        {
+          "id": "beam",
+          "kind": "ATTACK",
+          "windup": true,
+          "attack_bonus": 5,
+          "reach_ticks": 0,
+          "range_ticks": 16,
+          "damage": [{"dice": 1, "sides": 6, "flat": 5, "type": "radiant"}]
+        }
+      ],
       "multiattack": 1,
       "recharge_min": 0,
       "legendary_resistance": 0

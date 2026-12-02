@@ -21,6 +21,7 @@ public final class RegistrationLifecycle {
     public static synchronized void freeze() {
         cc.sighs.tactiweave.platform.server.character.CharacterContentLoader.freezeEquipment();
         AbilityExecutors.validate();
+        cc.sighs.tactiweave.platform.server.entity.MinecraftProjectiles.freeze();
         WorldOutcomeHooks.freeze();
         cc.sighs.tactiweave.platform.server.effect.vanilla.EffectAdapters.freeze();
         CloudOrigins.freeze();

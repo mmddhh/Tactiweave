@@ -162,7 +162,9 @@ public final class MobStandardizationChecks {
             if (player.getUUID().equals(state.current())) service.combat().endTurn(id,player,UUID.randomUUID(),state.version());
             h.assertTrue(mob.getUUID().equals(service.state(id).current()), "waiting for content turn");
         }).thenExecute(() -> {
-            var id = service.encounterOf(mob.getUUID()); var state = service.state(id);
+            var id = service.encounterOf(mob.getUUID());
+            if (area) service.lifecycle().joinGeneratedMob(player, boundary, id);
+            var state = service.state(id);
             service.useAttackRandomForGameTest(id, new Random(1) { @Override public int nextInt(int bound) { return Math.min(14, bound-1); } });
             var actor = service.actorStates().context(mob);
             var pinned = service.contentCache().find(id);

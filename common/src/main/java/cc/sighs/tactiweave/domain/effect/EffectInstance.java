@@ -6,7 +6,19 @@ import java.util.*;
 /** Detached, immutable instance of a standardized actor effect. */
 public record EffectInstance(UUID id, UUID sourceOperation, EffectDefinition definition, int stacks,
                         long remaining, long revision, int rank, UUID sourceActor, String sourceAbility,
-                        long grantRevision) {
+                        long grantRevision, TargetBinding targetBinding) {
+    public record TargetBinding(UUID target, String action) {
+        public TargetBinding {
+            Objects.requireNonNull(target);
+            if (action == null || action.isBlank() || action.length() > 128) throw new IllegalArgumentException("linked action");
+        }
+    }
+
+    public EffectInstance(UUID id, UUID sourceOperation, EffectDefinition definition, int stacks,
+                          long remaining, long revision, int rank, UUID sourceActor, String sourceAbility,
+                          long grantRevision) {
+        this(id, sourceOperation, definition, stacks, remaining, revision, rank, sourceActor, sourceAbility, grantRevision, null);
+    }
     public EffectInstance(UUID id, UUID sourceOperation, EffectDefinition definition, int stacks,
                      long remaining, long revision, int rank, UUID sourceActor, String sourceAbility) {
         this(id, sourceOperation, definition, stacks, remaining, revision, rank, sourceActor, sourceAbility, revision);
@@ -38,6 +50,6 @@ public record EffectInstance(UUID id, UUID sourceOperation, EffectDefinition def
     }
     public EffectInstance withValues(int count, long duration, long nextRevision) {
         return new EffectInstance(id, sourceOperation, definition, count, duration, nextRevision, rank, sourceActor, sourceAbility,
-                count == stacks ? grantRevision : nextRevision);
+                count == stacks ? grantRevision : nextRevision, targetBinding);
     }
 }

@@ -65,6 +65,7 @@
   "client": [
     "client.input.ClientDebugArgumentsMixin",
     "client.simulation.ClientEffectRoundMixin",
+    "client.simulation.ClientEffectBlendMixin",
     "client.simulation.TntAuthoritativeFuseMixin",
     "client.presentation.LivingEffectParticlesAccessor",
     "client.presentation.ClientPresentationPacketMixin",

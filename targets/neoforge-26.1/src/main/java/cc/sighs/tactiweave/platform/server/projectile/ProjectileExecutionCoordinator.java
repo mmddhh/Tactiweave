@@ -159,11 +159,12 @@ public final class ProjectileExecutionCoordinator {
         var launch=TacticalLaunchContext.current();
         if (loaded || launch==null || !MinecraftProjectiles.matches(projectile,launch.invocation())
             || projectile.getOwner()==null || !launch.owner().equals(projectile.getOwner().getUUID())) return;
+        TacticalLaunchContext.observe(projectile);
         String item=projectile instanceof net.minecraft.world.entity.projectile.FishingHook ? "minecraft:fishing_rod"
             : net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(
                 ((net.minecraft.world.entity.projectile.throwableitemprojectile.ThrowableItemProjectile)projectile).getItem().getItem()).toString();
         projectileOrigins.put(projectile.getUUID(),new ProjectileOrigin(projectile.getUUID(),launch.owner(),launch.operation(),launch.encounter(),
-            projectile.level().dimension().identifier().toString(),host.clock(),0,item,item,true,true,false,null));
+            projectile.level().dimension().identifier().toString(),host.clock(),0,item,item,projectile.getOwner() instanceof ServerPlayer,true,false,null));
         projectileAbilities.put(projectile.getUUID(),new CombatPersistenceEnvelope.ProjectileAbility(launch.root(),launch.invocation()));
         projectileSimulationDomains.put(projectile.getUUID(),launch.encounter()); retainedProjectileHistory.add(projectile.getUUID());
         persistence.changed();
@@ -186,17 +187,23 @@ public final class ProjectileExecutionCoordinator {
         UUID target=hit instanceof EntityHitResult eh?eh.getEntity().getUUID():null;
         UUID operation=arrowOperationId(projectile.getUUID(),target);
         if (engine.resultFor(domain,operation)!=null) return none;
-        var owner=server.getPlayerList().getPlayer(origin.ownerId());
+        var owner = projectile.level().getEntity(origin.ownerId());
         boolean admitted=false;
         host.enterOutcome();
         try {
-            if (owner==null || owner.level()!=projectile.level()) throw new IllegalStateException("item effect owner unavailable");
+            boolean mobPotion = owner instanceof Mob && !origin.ownerWasPlayer()
+                && domain.equals(engine.encounterOf(owner.getUUID()))
+                && projectile instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownSplashPotion potion
+                && potion.getItem().getOrDefault(net.minecraft.core.component.DataComponents.POTION_CONTENTS,
+                    net.minecraft.world.item.alchemy.PotionContents.EMPTY).hasEffects();
+            if (!(owner instanceof ServerPlayer) && !mobPotion || owner != projectile.getOwner()) throw new IllegalStateException("item effect owner unavailable");
             double radius=projectile instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownSplashPotion?4.5:2;
             var contact=hit.getLocation();
             for (var pos:BlockPos.betweenClosed(BlockPos.containing(contact.x-radius,contact.y-2,contact.z-radius),
                 BlockPos.containing(contact.x+radius,contact.y+3,contact.z+radius))) {
                 if (!LoadedChunks.contains(projectile.level(), pos) || !domain.equals(host.encounterAtBlock((ServerLevel)projectile.level(),pos))
-                    || !projectile.level().mayInteract(owner,pos) || server.isUnderSpawnProtection((ServerLevel)projectile.level(),pos,owner))
+                    || owner instanceof ServerPlayer player && (!projectile.level().mayInteract(player,pos)
+                        || server.isUnderSpawnProtection((ServerLevel)projectile.level(),pos,player)))
                     throw new IllegalStateException("item impact footprint outside permitted loaded domain");
             }
             if (hit instanceof net.minecraft.world.phys.BlockHitResult bh
@@ -210,7 +217,7 @@ public final class ProjectileExecutionCoordinator {
                 projectile.getBoundingBox().move(contact.subtract(projectile.position())).inflate(radius,2,radius));
             if (affected.size()>32) throw new IllegalStateException("potion target budget exceeded");
             for (var body:affected) if (projectile instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownSplashPotion
-                && (!domain.equals(engine.encounterOf(body.getUUID())) || body instanceof ServerPlayer && body!=owner))
+                && (!domain.equals(engine.encounterOf(body.getUUID())) || body instanceof ServerPlayer && owner instanceof ServerPlayer && body!=owner))
                 throw new IllegalStateException("potion area includes an unauthorized target");
             var snapshot=new OperationRecord.Snapshot(operation,origin.rootOperationId(),domain,origin.ownerId(),projectile.getUUID(),target,
                 host.clock(),engine.stateView(domain).version(),MinecraftCoordinates.cell(projectile.blockPosition()),MinecraftCoordinates.cell(BlockPos.containing(contact)),

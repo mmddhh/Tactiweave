@@ -7,6 +7,12 @@ import java.util.*;
 public record AiDefinition(String id, int version, String planner, Set<String> traits,
         TargetPreference targetPreference, Positioning positioning, ResourcePreference resources, RiskPreference risk,
         ReadContract requiredFacts, Provenance provenance) {
+    public static final String FAMILY_TARGETING = "INHERIT_FAMILY_TARGETING";
+
+    public AiDefinition withTargetPreference(TargetPreference preference) {
+        return new AiDefinition(id, version, planner, traits, preference, positioning, resources, risk, requiredFacts, provenance);
+    }
+
     public enum TargetPreference { NONE, VISIBLE_PLAYERS, COMMITTED_OR_HOSTILE_PLAYERS, COMMITTED_OR_HOSTILE_ACTORS, VISIBLE_PLAYERS_OR_HOSTILE_ACTORS }
     public enum Positioning { GROUND_OPPORTUNITY, STATIONARY, MOVEMENT_OPPORTUNITY }
     public enum ResourcePreference { CONSERVATIVE }

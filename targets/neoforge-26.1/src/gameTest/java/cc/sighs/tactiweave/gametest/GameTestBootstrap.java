@@ -21,6 +21,7 @@ public final class GameTestBootstrap {
         cc.sighs.tactiweave.platform.server.encounter.ParticipantEffectsChecks.register(bus);
         ArcheryExtension.register();
         AbilityPageChecks.register();
+        MobAbilityChecks.register();
         LocalTimeGameTests.TEST_FUNCTIONS.register("mob_standardization_automatic", () -> MobStandardizationChecks::automatic);
         LocalTimeGameTests.TEST_FUNCTIONS.register("mob_standardization_miss", () -> MobStandardizationChecks::miss);
         LocalTimeGameTests.TEST_FUNCTIONS.register("mob_standardization_approach", () -> MobRangedApproachChecks::run);

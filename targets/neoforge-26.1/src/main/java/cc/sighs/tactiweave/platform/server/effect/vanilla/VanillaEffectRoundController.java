@@ -59,8 +59,12 @@ public final class VanillaEffectRoundController {
                 boolean environmental=engine.stateView(root.encounterId()).phase()==EncounterPhase.ENVIRONMENT
                     && root.owner().equals(engine.stateView(root.encounterId()).current())
                     && !engine.stateView(root.encounterId()).members().containsKey(root.owner());
+                var projectile = root.source() == null ? null : level.getEntity(root.source());
+                boolean mobPotion = projectile instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownSplashPotion potion
+                    && potion.getOwner() instanceof Mob caster && root.owner().equals(caster.getUUID())
+                    && root.encounterId().equals(engine.encounterOf(root.owner())) && root.parentId() != null;
                 if (!positionAllowed(root.encounterId(),level,pos)
-                    || !environmental && (player==null || player.level()!=level || !level.mayInteract(player,pos)
+                    || !environmental && !mobPotion && (player==null || player.level()!=level || !level.mayInteract(player,pos)
                         || level.getServer().isUnderSpawnProtection(level,pos,player)))
                     throw new IllegalStateException("instant effect target left permitted footprint");
             }
@@ -401,6 +405,10 @@ public final class VanillaEffectRoundController {
                 settleEffect(actor,effect,root,observations);
             }
             if(actor.isAlive() && actor instanceof Mob mob) settleFire(mob,root,observations);
+            if (actor.isAlive()) {
+                net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new ParticipantTurnSettled(actor, root,
+                    engine.stateView(root.encounterId()), time(actor).ticks()));
+            }
             evidence(root,Phase.OBSERVED,observations);
         } catch(RuntimeException failure) {
             evidence(root,Phase.UNKNOWN,observations); throw failure;

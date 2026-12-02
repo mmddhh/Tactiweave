@@ -53,9 +53,11 @@ public final class CreeperEffectChecks {
             for (long key : forced) { var c = ChunkPos.unpack(key); level.setChunkForced(c.x(),c.z(),false); } forced.clear();
         };
         UUID[] cloudDomain={null};
+        UUID[] observedCloud={null};
         h.runAtTickTime(399, () -> {
             try { h.fail("Creeper effect did not finish before timeout; player health=" + player.getHealth()
-                + ", encounter=" + service.encounterOf(player.getUUID())); }
+                + ", player=" + player.position() + ", cloud=" + level.getEntity(observedCloud[0] == null ? creeper.getUUID() : observedCloud[0])
+                + ", state=" + (cloudDomain[0] == null ? "before cloud" : service.state(cloudDomain[0]).phase())); }
             finally { cleanup.run(); }
         });
         h.startSequence().thenIdle(20).thenExecute(() -> {
@@ -108,7 +110,6 @@ public final class CreeperEffectChecks {
             };
             net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(cancel);
             creeper.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.SPEED,120));
-            creeper.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.INSTANT_HEALTH,120));
             try { service.combat().endCurrentTurn(id,UUID.randomUUID(),service.state(id).version()); }
             finally { net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(cancel); }
             h.assertTrue(creeper.isRemoved(),"Creeper native explosion did not remove source: " + states.invocations(actor.id()));
@@ -123,8 +124,15 @@ public final class CreeperEffectChecks {
                     && observation.rejectedEntities() > 0,"out-of-domain explosion affected nonmember");
             immune.discard(); cancelled.discard(); outside.discard();
             var cloudId = observation.spawns().stream().filter(s -> s.type().equals("minecraft:area_effect_cloud")).map(WorldOutcomeObservation.Spawn::entity).findFirst().orElseThrow();
+            observedCloud[0] = cloudId;
             var cloud = level.getEntity(cloudId);
             h.assertTrue(cloud != null && CreeperClouds.confirmed(cloud,service.cloudEvidence()),"cloud causal evidence missing");
+            var nativeCloud = (net.minecraft.world.entity.AreaEffectCloud) cloud;
+            var contents = ((cc.sighs.twclassical.mobs.mixin.CreeperCloudAccess) nativeCloud).tactiweave$potionContents();
+            h.assertTrue(contents.customEffects().stream().anyMatch(e -> e.is(net.minecraft.world.effect.MobEffects.SPEED)),
+                "explosion cloud lost its source effect");
+            // Exercise instant delivery on the cloud itself; instant healing may be consumed at application.
+            nativeCloud.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.INSTANT_HEALTH, 1));
             String sourceDomain = cloud.getPersistentData().getStringOr("dndturn:creeper_domain", "");
             try {
                 for (String invalidDomain : List.of("malformed", UUID.randomUUID().toString())) {

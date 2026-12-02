@@ -132,6 +132,10 @@ public final class LocalTimeGameTests {
         TEST_FUNCTIONS.register("environment_clock", () -> EnvironmentClockChecks::run);
     public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ROUND_TIME =
         TEST_FUNCTIONS.register("round_time", () -> RoundTimeChecks::run);
+    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> DARKNESS_CLOCK =
+        TEST_FUNCTIONS.register("participant_darkness_clock", () -> ParticipantEffectsChecks::darknessClock);
+    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> VANILLA_EFFECT_REGISTRY =
+        TEST_FUNCTIONS.register("vanilla_effect_registry", () -> ParticipantEffectsChecks::registry);
     public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> PARTICIPANT_EFFECTS =
         TEST_FUNCTIONS.register("participant_effects", () -> ParticipantEffectsChecks::effects);
     public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> PARTICIPANT_FIRE =
@@ -1972,14 +1976,29 @@ public final class LocalTimeGameTests {
                 BlockPos water = helper.absolutePos(new BlockPos(arenaX + 10, arenaY, 2));
                 helper.getLevel().setBlockAndUpdate(water, Blocks.WATER.defaultBlockState());
                 probe.zombie = helper.spawn(EntityType.ZOMBIE, new BlockPos(arenaX + 2, arenaY, 2));
+            } catch (RuntimeException | Error failure) {
+                probe.release();
+                throw failure;
+            }
+        });
+        helper.startSequence().thenIdle(51).thenWaitUntil(() -> {
+            helper.assertTrue(probe.zombie != null && helper.getLevel().getEntitiesOfClass(Zombie.class,
+                probe.player.getBoundingBox().inflate(8)).contains(probe.zombie),
+                "water fixture is waiting for native entity discovery");
+        }).thenExecute(() -> {
+            try {
+                var water = helper.absolutePos(new BlockPos(10, 181, 2));
                 probe.service = ServerRuntime.encounters(helper.getLevel().getServer());
                 probe.zombie.setTarget(probe.player);
                 var state = startEncounter(helper, probe.player);
                 probe.encounterId = state.id();
-                if (!probe.player.getUUID().equals(state.current())) {
+                helper.assertTrue(state.members().containsKey(probe.zombie.getUUID()), "water fixture zombie missing from encounter");
+                for (int turn = 0; turn < state.members().size() && !probe.player.getUUID().equals(state.current()); turn++) {
+                    helper.assertTrue(state.phase() != EncounterPhase.ENVIRONMENT, "water fixture missed player turn");
                     probe.service.combat().endCurrentTurn(state.id(), UUID.randomUUID(), state.version());
                     state = probe.service.state(state.id());
                 }
+                helper.assertTrue(probe.player.getUUID().equals(state.current()), "water fixture player turn unavailable");
                 probe.service.combat().attack(probe.player, probe.zombie.getUUID(),
                     UUID.randomUUID(), state.version());
                 probe.zombie.setPos(water.getX() + 0.5, water.getY(), water.getZ() + 0.5);

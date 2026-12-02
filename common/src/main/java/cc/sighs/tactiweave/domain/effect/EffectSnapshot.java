@@ -13,7 +13,13 @@ public sealed interface EffectSnapshot permits EffectSnapshot.Tactical, EffectSn
 
     record Tactical(UUID instance, String effect, int version, int rank, int stacks, long remaining,
                     EffectDefinition.Clock clock, long revision, long grantRevision,
-                    UUID sourceOperation, UUID sourceActor, String sourceAbility) implements EffectSnapshot {
+                    UUID sourceOperation, UUID sourceActor, String sourceAbility, EffectInstance.TargetBinding targetBinding) implements EffectSnapshot {
+        public Tactical(UUID instance, String effect, int version, int rank, int stacks, long remaining,
+                       EffectDefinition.Clock clock, long revision, long grantRevision,
+                       UUID sourceOperation, UUID sourceActor, String sourceAbility) {
+            this(instance, effect, version, rank, stacks, remaining, clock, revision, grantRevision,
+                sourceOperation, sourceActor, sourceAbility, null);
+        }
         public Tactical {
             Objects.requireNonNull(instance); FactKey.requireId(effect); Objects.requireNonNull(clock);
             Objects.requireNonNull(sourceOperation);
@@ -27,7 +33,7 @@ public sealed interface EffectSnapshot permits EffectSnapshot.Tactical, EffectSn
             return new Tactical(effect.id(), effect.definition().id(), effect.definition().version(),
                     effect.rank(), effect.stacks(), effect.remaining(), effect.definition().clock(),
                     effect.revision(), effect.grantRevision(), effect.sourceOperation(),
-                    effect.sourceActor(), effect.sourceAbility());
+                    effect.sourceActor(), effect.sourceAbility(), effect.targetBinding());
         }
     }
 

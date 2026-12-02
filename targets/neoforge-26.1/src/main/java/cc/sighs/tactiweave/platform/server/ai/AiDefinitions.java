@@ -63,7 +63,7 @@ public final class AiDefinitions {
     public static synchronized AiDefinition definition(ActorDefinition actor, Mob mob) {
         var key = new ActorKey(actor.id(), actor.version());
         var provided = explicit.get(key);
-        if (provided != null) return provided;
+        if (provided != null && !provided.traits().contains(AiDefinition.FAMILY_TARGETING)) return provided;
         var cacheKey = new BakeKey(key, mob.getClass(), mob.getNavigation().getClass());
         var existing = baked.get(cacheKey);
         if (existing != null) return existing;
@@ -75,7 +75,12 @@ public final class AiDefinitions {
             else if (family.priority() == selected.priority()) conflict = true;
         }
         if (conflict) throw new IllegalStateException("ambiguous audited AI family");
-        if (selected != null) { baked.put(cacheKey, selected.definition()); return selected.definition(); }
+        if (provided != null || selected != null) {
+            var definition = provided == null ? selected.definition() : selected == null ? provided
+                : provided.withTargetPreference(selected.definition().targetPreference());
+            baked.put(cacheKey, definition);
+            return definition;
+        }
         boolean movement = MovementPorts.find(mob) != null;
         var source = AiDefinition.Source.GENERIC_FALLBACK;
         var preference = mob instanceof net.minecraft.world.entity.monster.Enemy

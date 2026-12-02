@@ -12,6 +12,7 @@ public abstract class ClientEffectRoundMixin {
     @Redirect(method="tickEffects",at=@At(value="INVOKE",target="Lnet/minecraft/world/effect/MobEffectInstance;tickClient()V"))
     private void tactiweave$participantDuration(MobEffectInstance effect) {
         var entity=(LivingEntity)(Object)this;
-        if(!ClientEntitySimulation.holdsEffect(entity, effect)) effect.tickClient();
+        if (ClientEntitySimulation.holdsEffect(entity, effect)) ((HeldEffectPresentation)(Object)effect).tactiweave$tickBlend();
+        else effect.tickClient();
     }
 }

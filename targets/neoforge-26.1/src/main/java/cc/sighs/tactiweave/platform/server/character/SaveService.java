@@ -17,6 +17,11 @@ public final class SaveService {
 
     public static Result roll(LivingEntity actor, Ability ability, int dc, String source,
                               EncounterContent content, java.util.Random random) {
+        return roll(actor, ability, dc, source, content, random, null);
+    }
+
+    public static Result roll(LivingEntity actor, Ability ability, int dc, String source, EncounterContent content,
+                              java.util.Random random, java.util.UUID operation) {
         if (actor == null || ability == null || random == null) throw new IllegalArgumentException("save source");
         if (dc < 0 || dc > 100) throw new IllegalArgumentException("save dc");
         int bonus = bonus(actor, ability, content);
@@ -25,6 +30,11 @@ public final class SaveService {
         NeoForge.EVENT_BUS.post(event);
         int total = event.total();
         boolean success = event.success();
+        if (!success && operation != null) {
+            var failure = new FailedSaveEvent(actor, content, operation, source, ability, event.dc());
+            NeoForge.EVENT_BUS.post(failure);
+            success = failure.resisted();
+        }
         if (actor instanceof ServerPlayer player) {
             player.sendOverlayMessage(Component.translatable(
                 success ? "save.dndturn.success" : "save.dndturn.failure",

@@ -68,16 +68,27 @@ final class MobDefinitionLoader {
                 CharacterContentLoader.requireFields(json, Set.of("id", "kind", "attack_bonus", "reach_ticks", "range_ticks", "damage"), file);
                 yield new MobAction.Attack(id, json.get("attack_bonus").getAsInt(),
                     json.has("reach_ticks") ? json.get("reach_ticks").getAsInt() : 0,
-                    json.has("range_ticks") ? json.get("range_ticks").getAsInt() : 0, damage);
+                    json.has("range_ticks") ? json.get("range_ticks").getAsInt() : 0, damage,
+                    json.has("main_hand_tag") ? CharacterContentLoader.string(json, "main_hand_tag", file) : null,
+                    optionalBoolean(json, "pack_tactics", file), optionalBoolean(json, "windup", file));
             }
             case "SAVE_AREA" -> {
                 CharacterContentLoader.requireFields(json, Set.of("id", "kind", "save_ability", "save_dc", "half_on_save", "radius_ticks", "range_ticks", "damage"), file);
                 yield new MobAction.SaveArea(id, Ability.byId(json.get("save_ability").getAsString()), json.get("save_dc").getAsInt(),
                     json.get("half_on_save").getAsBoolean(), json.get("radius_ticks").getAsInt(),
-                    json.has("range_ticks") ? json.get("range_ticks").getAsInt() : 0, damage);
+                    json.has("range_ticks") ? json.get("range_ticks").getAsInt() : 0, damage, optionalBoolean(json, "participant_area", file),
+                    json.has("max_health_percent") ? CharacterContentLoader.integer(json, "max_health_percent", file) : 0);
             }
             default -> throw new IllegalArgumentException("Unsupported mob action executor: " + kind);
         };
+    }
+
+    private static boolean optionalBoolean(JsonObject json, String field, Path file) {
+        if (!json.has(field)) return false;
+        var value = json.get(field);
+        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isBoolean())
+            throw new IllegalArgumentException(field + " must be boolean in " + file);
+        return value.getAsBoolean();
     }
 
     private static Set<DamageType> damageTypes(JsonObject json, String key) {

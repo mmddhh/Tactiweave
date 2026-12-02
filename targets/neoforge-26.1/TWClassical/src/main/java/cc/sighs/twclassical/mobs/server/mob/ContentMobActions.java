@@ -1,6 +1,8 @@
 package cc.sighs.twclassical.mobs.server.mob;
 
 import java.util.Objects;
+import cc.sighs.tactiweave.domain.ability.GrantEvidence;
+import cc.sighs.tactiweave.platform.server.actor.ActorEquipment;
 import cc.sighs.tactiweave.domain.ability.AbilityDefinition;
 import cc.sighs.tactiweave.domain.ability.ActionCost;
 import cc.sighs.tactiweave.domain.action.ActionIntent;
@@ -9,7 +11,6 @@ import cc.sighs.tactiweave.domain.ai.AiAffordance;
 import cc.sighs.tactiweave.domain.ai.AiAbilitySemantics;
 import cc.sighs.tactiweave.domain.ai.AiDefinition;
 import cc.sighs.tactiweave.domain.ai.AiPlanner;
-import cc.sighs.tactiweave.domain.ai.PerceptionSnapshot;
 import cc.sighs.tactiweave.domain.effect.EffectDefinition;
 import cc.sighs.tactiweave.domain.encounter.StateView;
 import cc.sighs.tactiweave.domain.encounter.operation.OperationRecord;
@@ -41,7 +42,6 @@ import net.minecraft.world.phys.AABB;
 
 /**
  * One bounded, data-driven executor for the attacks and area actions in the content mob table.
- * It deliberately does not pretend to implement traits, reactions, or condition runtimes.
  */
 public final class ContentMobActions {
     public static final String ACTOR = "dndturn:content_mob";
@@ -55,13 +55,26 @@ public final class ContentMobActions {
             .mapToObj(Integer::toString).collect(java.util.stream.Collectors.toUnmodifiableSet())),
         AbilityDefinition.Learning.UNAVAILABLE);
 
+    static final MobTurnEffect AIMING = new MobTurnEffect("twclassical:aiming");
     private ContentMobActions() {}
 
-    private static cc.sighs.tactiweave.domain.fact.FactKey<Double> rangeKey(int index) {
-        return new cc.sighs.tactiweave.domain.fact.FactKey<>("dndturn:content_range/" + index, Double.class);
+    private static boolean equipped(LiveActorContext actor, MobAction action) {
+        if (!(action instanceof MobAction.Attack attack) || attack.mainHandTag() == null) return true;
+        var tag = net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ITEM,
+            net.minecraft.resources.Identifier.parse(attack.mainHandTag()));
+        var held = actor.body().getMainHandItem();
+        if (!held.is(tag)) return false;
+        return !(held.getItem() instanceof net.minecraft.world.item.CrossbowItem) || MobCrossbows.ordinary(actor.body(), held);
+    }
+
+    private static boolean available(LiveActorContext actor, MobAction action) {
+        if (action instanceof MobAction.SaveArea area && area.maxHealthPercent() > 0)
+            return actor.body().getHealth() * 100 <= actor.body().getMaxHealth() * area.maxHealthPercent();
+        return equipped(actor, action);
     }
 
     public static void register() {
+        AIMING.register();
         var adapter = new Adapter();
         AbilityExecutors.register(DEFINITION, adapter, adapter);
         AiDefinitions.SEMANTICS.register(new AiAbilitySemantics.Key(ACTION, 1),
@@ -78,50 +91,29 @@ public final class ContentMobActions {
             public ActorDefinition definition(LiveActorContext actor) {
                 var content = java.util.Objects.requireNonNull(contentDefinition(actor));
                 var ranges = new java.util.HashMap<cc.sighs.tactiweave.domain.fact.FactKey<?>, Object>();
-                for (int i = 0; i < content.actions().size(); i++) ranges.put(rangeKey(i), range(content.actions().get(i)));
+                for (int i = 0; i < content.actions().size(); i++) {
+                    var action = content.actions().get(i);
+                    if (available(actor, action)) {
+                        ranges.put(ContentMobPlanner.rangeKey(i), range(action));
+                        ranges.put(ContentMobPlanner.actionKey(i), action.id());
+                        if (action instanceof MobAction.Attack attack && attack.mainHandTag() != null)
+                            ranges.put(ContentMobPlanner.heldKey(i), true);
+                        if (action instanceof MobAction.SaveArea area)
+                            ranges.put(ContentMobPlanner.areaKey(i), (double) (area.participantArea() ? area.radiusTicks() : -area.radiusTicks()));
+                    }
+                }
                 return new ActorDefinition(ACTOR, 1, Set.of(), new FactSlice(ranges, Map.of()),
                     List.of(new EffectDefinition.Grant(ACTION, 1)),
                     ActorDefinition.Classification.unspecified(), Map.of());
             }
         });
-        AiDefinitions.register(ACTOR, 1, new AiDefinition(ACTOR, 1, "dndturn:mob_action", Set.of(),
-            AiDefinition.TargetPreference.VISIBLE_PLAYERS_OR_HOSTILE_ACTORS,
+        AiDefinitions.register(ACTOR, 1, new AiDefinition(ACTOR, 1, "dndturn:mob_action", Set.of(AiDefinition.FAMILY_TARGETING),
+            AiDefinition.TargetPreference.COMMITTED_OR_HOSTILE_ACTORS,
             AiDefinition.Positioning.GROUND_OPPORTUNITY, AiDefinition.ResourcePreference.CONSERVATIVE,
             AiDefinition.RiskPreference.AUDITED_OPPORTUNITIES_ONLY, ActorFacts.DECISION,
             new AiDefinition.Provenance(AiDefinition.Source.EXPLICIT_PROVIDER, ACTOR, 1,
                 "captured content actions; bounded numerical applications")));
-        AiPlanner.register("dndturn:mob_action", ContentMobActions::plan);
-    }
-
-    private static AiPlanner.Decision plan(cc.sighs.tactiweave.domain.ai.AiDecisionContext context) {
-        if (!context.actionAvailable()) return new AiPlanner.EndTurn("NO_ACTION");
-        var target = context.perception().actors().stream()
-            .filter(t -> t.visible() && t.nativeAttackable() && context.hostile().contains(t.id()))
-            .min(Comparator.comparingDouble(PerceptionSnapshot.ObservedActor::distanceSquared)
-                .thenComparing(PerceptionSnapshot.ObservedActor::id)).orElse(null);
-        var binding = context.actor().abilities().stream().filter(b -> b.id().equals(ACTION)).findFirst().orElse(null);
-        if (target != null && binding != null) {
-            var facts = context.actor().definition().defaults();
-            var reads = new cc.sighs.tactiweave.domain.fact.ReadContract(facts.keys());
-            for (int i = 0; i < 32; i++) {
-                var key = rangeKey(i);
-                if (!facts.keys().contains(key)) continue;
-                double range = facts.read(reads, key);
-                if (target.distanceSquared() > range * range) continue;
-                var source = binding.source();
-                return new AiPlanner.Propose(new ActionIntent(ACTION, 1, source.hand(),
-                    ActionIntent.Capability.USE_ITEM, new ActionIntent.Target(ActionIntent.TargetKind.ENTITY,
-                        context.dimension(), target.id(), null, -1, 0, 0, 0), source.item(), source, null,
-                    CombatRules.RULES_REVISION, Map.of(ACTION_PARAM, Integer.toString(i))));
-            }
-        }
-        var option = context.options().stream().filter(o -> o.available() && !o.binding().id().equals(ACTION))
-            .filter(o -> context.hostile().contains(o.target()) && o.semantics().contains(AiAffordance.DAMAGE))
-            .findFirst().orElse(null);
-        if (option != null) return new AiPlanner.Propose(option.binding().invocation(new ActionIntent.Target(
-            ActionIntent.TargetKind.ENTITY, context.dimension(), option.target(), null, -1, 0, 0, 0)));
-        return context.movementOpportunity() != null ? new AiPlanner.Propose(context.movementOpportunity())
-            : new AiPlanner.EndTurn("NO_CONTENT_IN_RANGE");
+        AiPlanner.register("dndturn:mob_action", ContentMobPlanner::plan);
     }
 
     private static cc.sighs.tactiweave.platform.server.character.EncounterContent encounter(LiveActorContext actor) {
@@ -145,7 +137,17 @@ public final class ContentMobActions {
         if (selected == null) return null;
         int index;
         try { index = Integer.parseInt(selected); } catch (NumberFormatException invalid) { return null; }
-        return index >= 0 && index < definition.actions().size() ? definition.actions().get(index) : null;
+        if (index < 0 || index >= definition.actions().size()) return null;
+        var action = definition.actions().get(index);
+        if (!available(actor, action)) return null;
+        boolean held = action instanceof MobAction.Attack attack && attack.mainHandTag() != null;
+        if (held != (intent.source().kind() == GrantEvidence.Kind.EQUIPMENT)) return null;
+        if (held) ActorEquipment.validate(actor, intent.source(), intent.item().revision());
+        if (action instanceof MobAction.Attack attack && attack.windup()) {
+            var aim = AIMING.find(actor);
+            if (aim != null && (aim.remaining() != 1 || aim.targetBinding() == null || !Objects.equals(intent.target().entity(), aim.targetBinding().target()) || !action.id().equals(aim.targetBinding().action()))) return null;
+        }
+        return action;
     }
 
     private static double range(MobAction action) {
@@ -155,7 +157,13 @@ public final class ContentMobActions {
 
     private static final class Adapter extends MinecraftAbilityAdapter {
         Adapter() { super(DEFINITION); }
-        @Override public cc.sighs.tactiweave.domain.ability.GrantEvidence source(LiveActorContext actor, ActionIntent.Hand hand) { return null; }
+        @Override public GrantEvidence source(LiveActorContext actor, ActionIntent.Hand hand) {
+            if (hand != ActionIntent.Hand.MAIN_HAND || !(actor.body() instanceof Mob)) return null;
+            var mob = contentDefinition(actor);
+            if (mob == null || mob.actions().stream().noneMatch(a -> a instanceof MobAction.Attack attack
+                && attack.mainHandTag() != null && equipped(actor, attack))) return null;
+            return GrantEvidence.equipment(hand, ActorEquipment.reference(actor, hand));
+        }
         @Override public String unavailable(LiveActorContext actor, ActionIntent intent, StateView state) {
             var action = actionFor(actor, intent);
             if (action == null) return "unknown content action";
@@ -169,7 +177,7 @@ public final class ContentMobActions {
             var action = actionFor(actor, intent);
             Entity raw = actor.level().getEntity(intent.target().entity());
             return action != null && raw instanceof LivingEntity target && target.isAlive()
-                && target.distanceToSqr(feet) <= range(action) * range(action) && actor.body().hasLineOfSight(target);
+                && target.distanceToSqr(feet) <= range(action) * range(action) && MobTargeting.visibleFrom(actor, feet, target);
         }
         @Override public void start(ActionExecutionCoordinator actions, LiveActorContext actor, ActionExecutionCoordinator.Execution execution) {
             actions.worldOutcome(() -> execute(actions, actor, execution));
@@ -187,22 +195,46 @@ public final class ContentMobActions {
         var encounterId = runtime.encounterOf(actor.id());
         var random = runtime.combat().random(encounterId);
         var target = (LivingEntity) actor.level().getEntity(execution.snapshot().intent().target().entity());
+        if (action instanceof MobAction.Attack attack && attack.rangeTicks() > 0 && attack.mainHandTag() != null
+                && actor.body().getMainHandItem().getItem() instanceof net.minecraft.world.item.CrossbowItem bow) {
+            MobCrossbows.shoot(actions, actor, execution, bow, target);
+            return;
+        }
+        if (action instanceof MobAction.Attack attack && attack.windup()) {
+            var aim = AIMING.find(actor);
+            if (aim == null) {
+                actions.beginStep(actor.body(), execution);
+                AIMING.apply(actor, execution.actionOperation(), ACTION, new cc.sighs.tactiweave.domain.effect.EffectInstance.TargetBinding(target.getUUID(), attack.id()), 2);
+                var start = actor.body().getEyePosition();
+                var line = target.getEyePosition().subtract(start);
+                for (int i = 1; i <= 16; i++) {
+                    var point = start.add(line.scale(i / 16.0));
+                    actor.level().sendParticles(net.minecraft.core.particles.ParticleTypes.END_ROD,
+                        point.x, point.y, point.z, 1, 0, 0, 0, 0);
+                }
+                actions.finishAction(actor.body(), execution, OperationRecord.Outcome.COMPLETED, "aiming " + action.id());
+                return;
+            }
+        }
         var center = action instanceof MobAction.SaveArea ? target.position() : actor.body().position();
         double radius = action instanceof MobAction.SaveArea area ? area.radiusTicks() : range(action);
         var targets = new java.util.ArrayList<LivingEntity>();
-        if (action instanceof MobAction.SaveArea) {
+        if (action instanceof MobAction.SaveArea area) {
+            var state = runtime.state(encounterId);
             actor.level().getEntities(net.minecraft.world.level.entity.EntityTypeTest.forClass(LivingEntity.class),
-                AABB.ofSize(center, radius * 2, radius * 2, radius * 2), e -> true, targets, 64);
+                AABB.ofSize(center, radius * 2, radius * 2, radius * 2), e -> e != actor.body() && e.isAlive() && e.position().distanceToSqr(center) <= radius * radius
+                    && (!area.participantArea() || MobTargeting.areaTarget(actor, state, target, e)), targets, 64);
             if (targets.size() >= 64) throw new IllegalStateException("content area scan budget exceeded");
-            targets.removeIf(e -> !e.isAlive() || e == actor.body() || e.position().distanceToSqr(center) > radius * radius);
             targets.sort(Comparator.comparing(LivingEntity::getUUID));
         } else targets.add(target);
         int repeats = action instanceof MobAction.Attack ? Math.max(1, contentDefinition(actor).multiattack()) : 1;
         if ((long) targets.size() * repeats * action.damage().size() > 63)
             throw new IllegalStateException("content damage target budget exceeded");
         actions.beginStep(actor.body(), execution);
+        if (action instanceof MobAction.Attack attack && attack.windup())
+            AIMING.remove(actor, execution.actionOperation(), Objects.requireNonNull(AIMING.find(actor)));
         var results = new java.util.ArrayList<cc.sighs.tactiweave.domain.encounter.operation.ResolvedDamageStep>();
-        for (var victim : targets) for (int repeat = 0; repeat < repeats && victim.isAlive(); repeat++) {
+        victims: for (var victim : targets) for (int repeat = 0; repeat < repeats && victim.isAlive(); repeat++) {
             boolean success;
             boolean critical = false;
             int bonus, threshold;
@@ -211,16 +243,20 @@ public final class ContentMobActions {
                 threshold = RuleResolver.armorClass(runtime.actorStates().snapshots().defense(victim));
                 bonus = attack.attackBonus();
                 var member = runtime.state(encounterId).members().get(victim.getUUID());
-                var roll = CombatRules.rollAttack(random, CombatRules.mode(false, member != null && member.dodging()), threshold, bonus);
+                var roll = CombatRules.rollAttack(random, CombatRules.mode(attack.packTactics() && MobTargeting.hasPackAlly(actor, runtime.state(encounterId), victim), member != null && member.dodging()), threshold, bonus);
                 success = roll.hit(); critical = roll.critical(); dice = List.of(roll.first(), roll.second());
             } else {
                 var area = (MobAction.SaveArea) action;
-                var save = SaveService.roll(victim, area.saveAbility(), area.saveDc(), action.id(), content, random);
+                var save = SaveService.roll(victim, area.saveAbility(), area.saveDc(), action.id(), content, random, execution.actionOperation());
                 success = save.success(); bonus = save.bonus(); threshold = save.dc(); dice = List.of(save.die());
             }
             var defense = content.contentFor(victim.getUUID()).mobOrFallback(BuiltInRegistries.ENTITY_TYPE.getKey(victim.getType()).toString());
             var profile = new DefenseProfile(defense.resistances(), defense.immunities(), defense.vulnerabilities());
             for (int part = 0; part < action.damage().size() && victim.isAlive(); part++) {
+                if (action instanceof MobAction.SaveArea area && area.participantArea()) {
+                    var current = runtime.state(encounterId);
+                    if (current == null || !MobTargeting.areaTarget(actor, current, target, victim)) continue;
+                }
                 var component = action.damage().get(part);
                 int rolled = component.roll(random) * (critical ? 2 : 1);
                 int after = action instanceof MobAction.Attack ? (success ? rolled : 0)
@@ -228,9 +264,8 @@ public final class ContentMobActions {
                 results.add(actions.numericalStep(actor.body(), execution, victim, "content_" + repeat + "_" + part,
                     "dndturn:tactical", cc.sighs.tactiweave.platform.server.damage.CombatNexusAdapter.channel(component.type()),
                     center, radius, dice, bonus, threshold, success, rolled, after, profile.apply(component.type(), after)));
-                if (results.getLast().outcome() == OperationRecord.Outcome.UNKNOWN) break;
+                if (results.getLast().outcome() == OperationRecord.Outcome.UNKNOWN) break victims;
             }
-            if (!results.isEmpty() && results.getLast().outcome() == OperationRecord.Outcome.UNKNOWN) break;
         }
         var outcome = results.stream().anyMatch(r -> r.outcome() == OperationRecord.Outcome.UNKNOWN) ? OperationRecord.Outcome.UNKNOWN
             : results.stream().allMatch(r -> r.outcome() == OperationRecord.Outcome.COMPLETED) ? OperationRecord.Outcome.COMPLETED
