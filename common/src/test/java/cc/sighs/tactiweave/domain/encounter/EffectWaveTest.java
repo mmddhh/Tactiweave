@@ -71,7 +71,7 @@ class EffectWaveTest {
                 List.of(proposal("test:a", new ActorStates.ConsumeStacks(instance, 2)), proposal("test:b", new ActorStates.ConsumeStacks(instance, 1))),
                 List.of(proposal("test:a", new ActorStates.AddStacks(instance, 1)), proposal("test:b", new ActorStates.AddStacks(instance, 1))))) {
             assertThrows(EffectWave.Fault.class, () -> EffectWave.prepare(owner.state(actor), proposals));
-            assertSame(before, owner.state(actor)); assertTrue(owner.receipts().isEmpty());
+            assertEquals(before, owner.state(actor)); assertTrue(owner.receipts().isEmpty());
         }
     }
     @Test void mutationBudgetAndLifecycleOwnershipAreEnforced() {

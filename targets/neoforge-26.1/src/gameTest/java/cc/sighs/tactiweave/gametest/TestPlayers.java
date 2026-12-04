@@ -39,7 +39,11 @@ public final class TestPlayers {
         var connection = new Connection(PacketFlow.SERVERBOUND);
         new EmbeddedChannel(connection);
         NetworkRegistry.configureMockConnection(connection);
-        level.getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
+        var players = level.getServer().getPlayerList();
+        // Embedded connections skip PrepareSpawnTask, which loads the returning player's saved entity.
+        players.loadPlayerData(player.nameAndId()).map(tag -> net.minecraft.world.level.storage.TagValueInput.create(
+                net.minecraft.util.ProblemReporter.DISCARDING, level.registryAccess(), tag)).ifPresent(player::load);
+        players.placeNewPlayer(connection, player, cookie);
         if (mode == GameType.SURVIVAL) {
             player.setGameMode(mode);
             player.connection.markClientLoaded();

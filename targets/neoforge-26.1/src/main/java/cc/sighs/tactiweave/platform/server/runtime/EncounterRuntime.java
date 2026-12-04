@@ -415,7 +415,8 @@ public final class EncounterRuntime {
         requireThread();
         actorStates.persist();
         if (persistence.recoveryFailed()) return;
-        if (ServerRuntime.existingEncounter(server)==this) for (UUID id:engine.encounterIds()) {
+        // CombatNexus has closed its worlds by ServerStoppingEvent. Save the last live observations.
+        if (!closing && ServerRuntime.existingEncounter(server)==this) for (UUID id:engine.encounterIds()) {
             if(lifecycle.recovering(id)) continue;
             long before = engine.changeToken();
             var state = engine.stateView(id);

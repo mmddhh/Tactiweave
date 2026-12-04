@@ -132,6 +132,8 @@ public final class LocalTimeGameTests {
         TEST_FUNCTIONS.register("environment_clock", () -> EnvironmentClockChecks::run);
     public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ROUND_TIME =
         TEST_FUNCTIONS.register("round_time", () -> RoundTimeChecks::run);
+    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> EFFECT_CLOCK_BUDGET =
+        TEST_FUNCTIONS.register("participant_effect_budget", () -> ParticipantEffectsChecks::budgetedClock);
     public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> DARKNESS_CLOCK =
         TEST_FUNCTIONS.register("participant_darkness_clock", () -> ParticipantEffectsChecks::darknessClock);
     public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> VANILLA_EFFECT_REGISTRY =

@@ -54,7 +54,7 @@ class ParticipantEffectTest {
         engine.publish(id,damage,0,OperationRecord.Outcome.COMPLETED,"poison",0,1.2f,true);
         var end=engine.publish(id,op,0,OperationRecord.Outcome.COMPLETED,"end",0,0,true);
         long version=engine.stateView(id).version();
-        assertSame(end,engine.publish(id,op,0,OperationRecord.Outcome.COMPLETED,"end",0,0,true));
+        assertEquals(end,engine.publish(id,op,0,OperationRecord.Outcome.COMPLETED,"end",0,0,true));
         assertEquals(version,engine.stateView(id).version());
         var late=new OperationRecord.Snapshot(UUID.randomUUID(),op,id,owner,owner,owner,2,version,null,null,OperationRecord.Kind.DAMAGE);
         assertFalse(engine.beginOperation(late,permit));

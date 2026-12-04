@@ -259,6 +259,9 @@ public final class EncounterLifecycleCoordinator {
             // Availability is not evidence of a failed effect. Wait for natural loading/login;
             // recoveryPending keeps every execution path closed without advancing simulation.
             if (!regionLoaded || !allMembersPresent) continue;
+            // CombatNexus restores a newly joined entity during its first level tick.
+            if (host.active() && state.members().keySet().stream().anyMatch(id -> level.getEntity(id).tickCount == 0))
+                continue;
             var binding = mergeBindings.get(encounterId);
             if (binding != null && binding.phase() != CombatPersistenceEnvelope.MergePhase.BOUND
                 && binding.sources().stream().allMatch(id -> engine.canonicalEncounterId(id).equals(encounterId))) {

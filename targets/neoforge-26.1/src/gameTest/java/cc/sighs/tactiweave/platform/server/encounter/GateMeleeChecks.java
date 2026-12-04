@@ -1,4 +1,6 @@
 package cc.sighs.tactiweave.platform.server.encounter;
+
+import io.github.fatalitaya.combatnexus.combat.api.transaction.CombatOperation;
 import cc.sighs.tactiweave.platform.server.runtime.EncounterRuntime;
 
 import cc.sighs.tactiweave.domain.action.ActionIntent;
@@ -104,7 +106,7 @@ public final class GateMeleeChecks {
                         var source = new io.github.fatalitaya.combatnexus.combat.api.CombatSource(shieldId,Optional.empty(),Optional.empty());
                         var definition = new io.github.fatalitaya.combatnexus.combat.shield.api.ShieldDefinition(100,0,Set.of(),Set.of(),Set.of(),0,0,
                             io.github.fatalitaya.combatnexus.combat.shield.api.ShieldDefinition.Stacking.REPLACE_SAME_SOURCE);
-                        h.assertTrue(nexus.shields().grant(UUID.randomUUID(),mob.getUUID(),new io.github.fatalitaya.combatnexus.combat.shield.api.ShieldGrant(source,definition,100,OptionalLong.empty())).applied(),"melee shield grant rejected");
+                        h.assertTrue(nexus.shields().grant(nexus.issue(CombatOperation.SHIELD),mob.getUUID(),new io.github.fatalitaya.combatnexus.combat.shield.api.ShieldGrant(source,definition,100,OptionalLong.empty())).applied(),"melee shield grant rejected");
                     }
                     UUID op = UUID.randomUUID();
                     var request = new ActionProtocol.Request(service.generation(),encounter,op,options.version(),offer.intent(),false);
@@ -130,7 +132,7 @@ public final class GateMeleeChecks {
                     h.assertTrue(mob.getHealth() == beforeRetry
                         && nexus.shields().snapshot(mob.getUUID()).stream().mapToDouble(v -> v.balance()).sum() == shieldBeforeRetry,
                         "retry applied health or shield damage twice");
-                    nexus.shields().remove(UUID.randomUUID(),mob.getUUID(),shieldId);
+                    nexus.shields().remove(nexus.issue(CombatOperation.SHIELD),mob.getUUID(),shieldId);
                     service.lifecycle().stop(encounter);
                 }
                 // Native damage interception must settle before the callback returns, not at tick end.

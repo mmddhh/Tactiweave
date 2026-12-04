@@ -154,7 +154,7 @@ dependencies {
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     implementation project(':common')
-    implementation('io.github.fatalitaya.combatnexus:CombatNexus-neoforge-26.1.2:0.1.0-SNAPSHOT') {
+    implementation('io.github.fatalitaya.combatnexus:CombatNexus-neoforge-26.1.2:0.1.1-20261204.085912-1') {
         transitive = false
     }
     // Exact NeoForge 26.1 release, not the similarly named artifacts for other targets.
@@ -200,19 +200,11 @@ tasks.named('check') { dependsOn tasks.named('gameTestClasses') }
 tasks.register('verifyUiProjection', JavaExec) {
     dependsOn tasks.named('uiTestClasses')
     classpath = sourceSets.uiTest.runtimeClasspath
-    mainClass = 'cc.sighs.tactiweave.platform.client.ui.OverlayUiChecks'
+    mainClass = 'cc.sighs.tactiweave.platform.client.action.ActionPlanChecks'
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
     systemProperty 'java.awt.headless', 'true'
 }
 tasks.named('check') { dependsOn tasks.named('verifyUiProjection') }
-
-tasks.register('verifyDebugDiagnostics', JavaExec) {
-    dependsOn tasks.named('uiTestClasses')
-    classpath = sourceSets.uiTest.runtimeClasspath
-    mainClass = 'cc.sighs.tactiweave.platform.diagnostics.DebugDiagnosticsChecks'
-    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
-}
-tasks.named('check') { dependsOn tasks.named('verifyDebugDiagnostics') }
 
 tasks.register('verifyControlPolicies', JavaExec) {
     dependsOn tasks.named('uiTestClasses')

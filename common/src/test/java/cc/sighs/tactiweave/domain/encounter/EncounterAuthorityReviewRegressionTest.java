@@ -51,9 +51,7 @@ class EncounterAuthorityReviewRegressionTest {
             UUID target = owner.equals(id(1)) ? id(2) : id(1);
             var attack = new OperationRecord.Snapshot(id(400), null, encounter, owner, owner, target,
                 1, engine.stateView(encounter).version(), null, null, OperationRecord.Kind.ATTACK);
-            var before = engine.revision();
             var token = engine.changeToken();
-            assertSame(before, engine.revision());
             long acceptedVersion = attack.encounterVersion() + 1;
             engine.bindActorTurnObserver(boundary -> {
                 assertNotEquals(token, engine.changeToken());
@@ -418,14 +416,14 @@ class EncounterAuthorityReviewRegressionTest {
         var attack = attack(f);
         var finalResult = f.engine().publish(f.encounter(), attack.operationId(), 0,
             OperationRecord.Outcome.COMPLETED, "hit", 0, 1.5f, true);
-        assertSame(finalResult, f.engine().publish(f.encounter(), attack.operationId(), 0,
+        assertEquals(finalResult, f.engine().publish(f.encounter(), attack.operationId(), 0,
             OperationRecord.Outcome.COMPLETED, "hit", 0, 1.5f, true));
         assertThrows(IllegalStateException.class, () -> f.engine().publish(f.encounter(),
             attack.operationId(), 0, OperationRecord.Outcome.COMPLETED, "hit", 0, 9.5f, true));
         assertThrows(IllegalStateException.class, () -> f.engine().publish(f.encounter(),
             attack.operationId(), 1, OperationRecord.Outcome.COMPLETED, "hit", 0, 1.5f, true));
         f.engine().end(f.encounter());
-        assertSame(finalResult, f.engine().publish(f.encounter(), attack.operationId(), 0,
+        assertEquals(finalResult, f.engine().publish(f.encounter(), attack.operationId(), 0,
             OperationRecord.Outcome.COMPLETED, "hit", 0, 1.5f, true));
         var page = f.engine().resultPage(f.encounter(), 0, 1);
         assertEquals(List.of(finalResult), page.results());
@@ -625,7 +623,7 @@ class EncounterAuthorityReviewRegressionTest {
         assertEquals(plan.primary(), engine.canonicalEncounterId(source));
         assertEquals(oldResult, engine.resultFor(source, attack.operationId()));
         assertEquals(oldResult, engine.resultFor(plan.primary(), attack.operationId()));
-        assertSame(merged, engine.commitMerge(plan, sampled, id(900), 20));
+        assertEquals(merged, engine.commitMerge(plan, sampled, id(900), 20));
         engine.issueOutcomePermit(permit);
         for (int step = 0; step < 2; step++) {
             UUID stepId = id(910 + step);

@@ -36,7 +36,7 @@ side = "CLIENT"
 [[dependencies.${mod_id}]]
 modId = "combatnexus"
 type = "required"
-versionRange = "[0.1.0-SNAPSHOT]"
+versionRange = "[0.1.1-SNAPSHOT]"
 ordering = "AFTER"
 side = "BOTH"
 

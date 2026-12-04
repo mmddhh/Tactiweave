@@ -105,6 +105,35 @@ public final class ParticipantEffectsChecks {
         }).thenSucceed();
     }
 
+    public static void budgetedClock(GameTestHelper h) {
+        var arena = arena(h, 128001);
+        var player = arena.player;
+        var operation = UUID.randomUUID();
+        long[] version = {0};
+        h.runAtTickTime(119, arena.cleanup);
+        h.startSequence().thenIdle(30).thenExecute(() -> {
+            // Rebind a clock with a persisted quantum larger than one upstream tick's 2048-request budget.
+            cc.sighs.tactiweave.platform.server.effect.vanilla.EffectClockTestAccess.bind(player, 3072);
+            arena.service.lifecycle().requestStart(player, UUID.randomUUID());
+            ready(h, arena);
+            player.addEffect(new MobEffectInstance(MobEffects.DARKNESS, 5000));
+            player.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 5000));
+            player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(200);
+            player.setHealth(10);
+            var id = arena.service.encounterOf(player.getUUID());
+            version[0] = arena.service.state(id).version();
+            var accepted = arena.service.combat().endTurn(id, player, operation, version[0]);
+            h.assertTrue(!accepted.terminal() && arena.service.combat().endTurn(id, player, operation, version[0]).equals(accepted),
+                    "pending effect turn did not return the original admission");
+        }).thenWaitUntil(() -> {
+            var id = arena.service.encounterOf(player.getUUID());
+            var result = arena.service.combat().endTurn(id, player, operation, version[0]);
+            h.assertTrue(result.terminal(), "waiting for the effect clock to finish");
+            h.assertTrue(darknessTicks(player) == 3072 && Math.abs(player.getHealth() - 71.44) < .001,
+                    "resumed effect round repeated recovery or advanced the wrong duration");
+        }).thenExecute(arena.cleanup).thenSucceed();
+    }
+
     private static int darknessTicks(ServerPlayer player) {
         var world = io.github.fatalitaya.combatnexus.combat.api.CombatAccess.find(
             (io.github.fatalitaya.combatnexus.combat.api.WorldLookup)player.level()).orElseThrow();

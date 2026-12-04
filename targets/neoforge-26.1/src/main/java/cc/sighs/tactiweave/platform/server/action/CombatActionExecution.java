@@ -85,6 +85,7 @@ public final class CombatActionExecution implements cc.sighs.tactiweave.platform
     private final ActorStateAuthority actorStates;
     private final MovementExecutionCoordinator movement;
     private final VanillaEffectRoundController vanillaEffects;
+    private final Map<UUID, OperationRecord.Result> deferredTurns = new java.util.LinkedHashMap<>();
     private final DamageResolution damageResolution;
     private final TriggeredAbilities triggers;
     private final Outcomes outcomes;
@@ -265,6 +266,11 @@ public final class CombatActionExecution implements cc.sighs.tactiweave.platform
         Objects.requireNonNull(operationId);
         OperationRecord.Result previous = engine.resultFor(encounterId, operationId);
         if (previous != null) return matchingEndTurn(previous, owner, expectedVersion);
+        var deferred = deferredTurns.get(operationId);
+        if (deferred != null) {
+            if (!deferred.snapshot().encounterId().equals(encounterId)) throw new IllegalStateException("turn encounter changed");
+            return matchingEndTurn(deferred, owner, expectedVersion);
+        }
         StateView state = engine.stateView(encounterId);
         if (state.version() != expectedVersion) throw ActionFailure.staleEncounter();
         if (!actor.level().tickRateManager().runsNormally()) throw new IllegalStateException("global freeze holds turn settlement");
@@ -278,31 +284,58 @@ public final class CombatActionExecution implements cc.sighs.tactiweave.platform
             state.version(), new GridCell(pos.getX(), pos.getY(), pos.getZ()), null,
             OperationRecord.Kind.END_TURN);
         if (!engine.beginOperation(snapshot)) throw new IllegalStateException("end turn not authorized");
+        return settleTurn(actor, snapshot);
+    }
+
+    public void resumeEffectTurns() {
+        for (var result : List.copyOf(deferredTurns.values())) {
+            var root = result.snapshot();
+            if (!root.encounterId().equals(engine.encounterOf(root.owner()))
+                    || !root.equals(engine.pendingOperation(root.encounterId(), root.operationId()))) {
+                deferredTurns.remove(root.operationId());
+                continue;
+            }
+            var actor = host.resolve(root.owner());
+            if (actor == null || !actor.level().tickRateManager().runsNormally()) continue;
+            try { settleTurn(actor, root); }
+            catch (RuntimeException failure) { LOGGER.error("Deferred effect round failed: {}", root.operationId(), failure); }
+        }
+    }
+
+    private OperationRecord.Result settleTurn(Entity actor, OperationRecord.Snapshot snapshot) {
+        var encounterId = snapshot.encounterId();
+        var operationId = snapshot.operationId();
+        var owner = snapshot.owner();
+        var state = engine.stateView(encounterId);
         outcomes.enterOutcome();
         try {
-        if(actor instanceof LivingEntity living) vanillaEffects.settle(living,snapshot);
-        if (state.phase() == EncounterPhase.CANDIDATE) {
-            // A candidate turn boundary reviews every directed Mob target, including player turns.
-            for (UUID sourceId : state.members().keySet()) {
-                Entity found = host.resolve(sourceId);
-                if (!(found instanceof Mob mob)) continue;
-                LivingEntity target = mob.getTarget();
-                for (UUID memberId : state.members().keySet()) {
-                    if (!memberId.equals(sourceId)) engine.setHostile(encounterId, sourceId, memberId,
-                        target != null && target.getUUID().equals(memberId));
+            if (actor instanceof LivingEntity living && !vanillaEffects.settle(living, snapshot))
+                return deferredTurns.computeIfAbsent(operationId, id -> engine.publish(encounterId, id, 0,
+                    OperationRecord.Outcome.ACCEPTED, "effect clock advancing", 0, 0, false));
+            deferredTurns.remove(operationId);
+            if (state.phase() == EncounterPhase.CANDIDATE) {
+                // A candidate turn boundary reviews every directed Mob target, including player turns.
+                for (UUID sourceId : state.members().keySet()) {
+                    Entity found = host.resolve(sourceId);
+                    if (!(found instanceof Mob mob)) continue;
+                    LivingEntity target = mob.getTarget();
+                    for (UUID memberId : state.members().keySet()) {
+                        if (!memberId.equals(sourceId)) engine.setHostile(encounterId, sourceId, memberId,
+                            target != null && target.getUUID().equals(memberId));
+                    }
                 }
             }
-        }
-        actorStates.advance(owner, EffectDefinition.Clock.TURN_END, operationId);
-        if (actor instanceof LivingEntity living && living.isAlive())
-            triggers.drain(actorStates.context(living), snapshot,
-                    TriggeredAbilityInvocation.Timing.OWNER_TURN_END);
-        OperationRecord.Result result = engine.publish(encounterId, operationId, 0, OperationRecord.Outcome.COMPLETED,
-            "turn ended", 0, 0, true);
-        return result;
+            actorStates.advance(owner, EffectDefinition.Clock.TURN_END, operationId);
+            if (actor instanceof LivingEntity living && living.isAlive())
+                triggers.drain(actorStates.context(living), snapshot,
+                        TriggeredAbilityInvocation.Timing.OWNER_TURN_END);
+            OperationRecord.Result result = engine.publish(encounterId, operationId, engine.nextResultStep(encounterId, operationId), OperationRecord.Outcome.COMPLETED,
+                "turn ended", 0, 0, true);
+            return result;
         } catch(RuntimeException failure) {
+            deferredTurns.remove(operationId);
             if(engine.pendingOperation(encounterId,operationId)!=null)
-                engine.publish(encounterId,operationId,0,OperationRecord.Outcome.UNKNOWN,
+                engine.publish(encounterId,operationId,engine.nextResultStep(encounterId,operationId),OperationRecord.Outcome.UNKNOWN,
                     "turn settlement uncertain; not replayed: "+failure.getClass().getSimpleName(),0,0,true);
             // Unknown native effects cannot be made safe by trying the boundary again.
             outcomes.stop(encounterId);

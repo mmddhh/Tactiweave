@@ -123,7 +123,7 @@ final class ClassicalRest {
         receipt.putDouble("amount", amount);
         receipt.putString("result", "SUBMITTED");
         var settled = cc.sighs.tactiweave.platform.server.damage.CombatNexusAdapter.heal(player.level(), player, player,
-            request, source, amount);
+            source, amount);
         receipt.putString("result", settled.outcome().name());
         receipt.putDouble("recovered", settled.actualRecovery());
         if (settled.outcome() == io.github.fatalitaya.combatnexus.combat.healing.api.HealingSettlement.Outcome.UNKNOWN)

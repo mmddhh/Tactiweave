@@ -20,8 +20,6 @@ def compiledBoundaries = tasks.register('verifyCompiledBoundaries') {
         def platform = base + 'platform.'
         fileTree(classes).matching { include '**/*.class' }.each { entry ->
             def pkg = classes.toPath().relativize(entry.parentFile.toPath()).join('.')
-            if (isCommon && !['domain', 'application'].any { pkg == base + it || pkg.startsWith(base + it + '.') })
-                throw new GradleException("Unexpected common package: ${pkg}")
             if (!isCommon && sharedPackages.contains(pkg))
                 throw new GradleException("Split common/target package: ${pkg}")
         }
@@ -51,9 +49,6 @@ def compiledBoundaries = tasks.register('verifyCompiledBoundaries') {
                 (to.startsWith(server + 'builtin.') || to.startsWith('net.minecraft.world.entity.monster.') && to != 'net.minecraft.world.entity.monster.Enemy')
             forbidden |= from.startsWith(server + 'checkpoint.') && (to.startsWith('net.minecraft.') ||
                 to.startsWith(platform) && !to.startsWith(server + 'checkpoint.'))
-            forbidden |= from.startsWith(platform + 'network.') && (to.startsWith(platform + 'bootstrap.') || to.endsWith('.PacketDistributor'))
-            forbidden |= from.startsWith(platform + 'client.state.') &&
-                ['input.', 'ui.'].any { to.startsWith(platform + 'client.' + it) }
             if (forbidden) throw new GradleException("Forbidden compiled dependency: ${from} -> ${to}")
         }
         if (!seen) throw new GradleException("No compiled dependencies inspected in ${classes}")

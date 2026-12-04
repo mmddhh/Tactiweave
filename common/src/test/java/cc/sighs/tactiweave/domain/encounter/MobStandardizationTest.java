@@ -93,7 +93,7 @@ class MobStandardizationTest {
                 new GridCell(0, 0, 0), -1, 0, 0, 0);
         var intent = new ActionIntent("test:area", 1, null, ActionIntent.Capability.ATTACK, target, null, source,
                 null, CombatRules.RULES_REVISION, Map.of("shape", "small"));
-        assertSame(definition, registry.require(intent));
+        assertEquals(definition, registry.require(intent));
         assertEquals(OperationRecord.Kind.USE_ITEM, registry.require(intent).executionKind());
         assertEquals(ActionCost.ATTACK, registry.require(intent).cost());
         assertThrows(IllegalArgumentException.class, () -> definition.validateParameters(Map.of("shape", "unbounded")));

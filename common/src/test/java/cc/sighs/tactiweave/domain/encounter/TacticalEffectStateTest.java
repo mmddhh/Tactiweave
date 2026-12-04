@@ -128,7 +128,7 @@ class TacticalEffectStateTest {
             var command = new ActorStates.Command(UUID.randomUUID(), actor, 1,
                     List.of(new ActorStates.Resource(new ResourceKey("test:mana"), 1, true), invalid));
             assertThrows(IllegalArgumentException.class, () -> owner.apply(command));
-            assertSame(before, owner.state(actor)); assertNull(owner.receipt(command.operation()));
+            assertEquals(before, owner.state(actor)); assertNull(owner.receipt(command.operation()));
         }
         assertThrows(IllegalArgumentException.class, () -> new ActorStates.AddStacks(effect.id(), -1));
     }
@@ -147,7 +147,7 @@ class TacticalEffectStateTest {
         assertTrue(refreshed.runtime().effects().get(effect.id()).revision() < owner.state(actor).runtime().effects().get(effect.id()).revision());
         var command = new ActorStates.Command(UUID.randomUUID(), actor, owner.state(actor).revision(), List.of(new ActorStates.ConsumeStacks(effect.id(), 1)));
         var result = owner.apply(command);
-        assertTrue(result.runtime().effects().isEmpty()); assertSame(result, owner.apply(command));
+        assertTrue(result.runtime().effects().isEmpty()); assertEquals(result, owner.apply(command));
         var restored = new ActorStates(); restored.restore(owner.snapshot(), owner.receipts());
         assertEquals(result, restored.apply(command));
         assertThrows(IllegalArgumentException.class, () -> restored.apply(new ActorStates.Command(command.operation(), actor, command.expectedRevision(), List.of())));

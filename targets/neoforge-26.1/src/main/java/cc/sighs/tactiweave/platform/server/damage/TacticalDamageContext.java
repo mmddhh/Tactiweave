@@ -147,7 +147,7 @@ public final class TacticalDamageContext {
             Vec3 velocityBefore = target.getDeltaMovement();
             var body = runtime == null ? target : runtime.damageBody(target, operationId);
             CombatNexusAdapter.Receipt application = CombatNexusAdapter.apply(level, source, target, body,
-                frame.operationId, channel, amount, null);
+                CombatNexusAdapter.issueDamage(level, frame.operationId), channel, amount, null);
             boolean accepted = application.outcome() == cc.sighs.tactiweave.domain.encounter.operation.OperationRecord.Outcome.COMPLETED
                 || application.outcome() == cc.sighs.tactiweave.domain.encounter.operation.OperationRecord.Outcome.PARTIAL;
             if (accepted && amount > 0 && frame.blockingItem != null

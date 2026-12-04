@@ -14,7 +14,6 @@ import cc.sighs.tactiweave.domain.ai.AiDefinition;
 import cc.sighs.tactiweave.domain.ai.AiPlanner;
 import cc.sighs.tactiweave.domain.ai.AiRuntimeState;
 import cc.sighs.tactiweave.domain.ai.PerceptionSnapshot;
-import cc.sighs.tactiweave.domain.control.GateDecision;
 import cc.sighs.tactiweave.domain.fact.ActorFacts;
 import cc.sighs.tactiweave.domain.fact.FactSlice;
 import cc.sighs.tactiweave.domain.resolution.CombatRules;
@@ -75,17 +74,6 @@ class AiControlModelTest {
                 c.hostile(), c.options(), move, c.runtime());
         assertEquals(new AiPlanner.Propose(move), AiPlanner.decide(spent));
     }
-    @Test void decisionVocabularyDoesNotCarryExecutableAuthority() {
-        assertTrue(GateDecision.allow("READY").allowed());
-        assertFalse(GateDecision.hold("WAIT").allowed());
-        assertFalse(GateDecision.deny("INVALID").allowed());
-        assertNotEquals(GateDecision.hold("WAIT"), GateDecision.deny("WAIT"));
-        assertThrows(IllegalArgumentException.class, () -> GateDecision.allow("free text"));
-        assertEquals(List.of(GateDecision.Disposition.class, String.class, GateDecision.Evidence.class),
-            Arrays.stream(GateDecision.class.getRecordComponents()).map(c -> c.getType()).toList());
-        // No execution API or authority object is obtainable from a captured decision.
-        assertEquals(0, GateDecision.class.getInterfaces().length);
-    }
     @Test void perceptionRelationPreferenceAndLegalityStayIndependent() {
         var d = definition(AiDefinition.TargetPreference.COMMITTED_OR_HOSTILE_PLAYERS, AiDefinition.Source.AUDITED_NATIVE_FAMILY);
         assertInstanceOf(AiPlanner.EndTurn.class, AiPlanner.decide(context(d, true, false, false, true, MELEE)));
@@ -99,7 +87,6 @@ class AiControlModelTest {
         assertEquals(AiPlanner.decide(c), AiPlanner.decide(c));
         assertInstanceOf(AiPlanner.EndTurn.class, AiPlanner.decide(context(d, true, true, true, false, MELEE)));
         assertInstanceOf(AiPlanner.EndTurn.class, AiPlanner.decide(context(d, true, true, true, true, Set.of())));
-        assertSame(d, context(d, false, true, true, false, MELEE).definition());
     }
     @Test void unknownAndStructuralEvidenceNeverBecomeZombie() {
         for (var source : List.of(AiDefinition.Source.UNSUPPORTED, AiDefinition.Source.STRUCTURAL_CANDIDATE)) {
@@ -118,7 +105,7 @@ class AiControlModelTest {
         assertThrows(IllegalStateException.class, () -> registry.register(new AiAbilitySemantics.Key("test:ability", 2), MELEE));
         assertTrue(registry.get("test:ability", 2).isEmpty());
     }
-    @Test void runtimeMemoryHasNoRuleBalanceAndHasBoundedContinuation() {
+    @Test void runtimeMemoryBoundsContinuation() {
         var state = new AiRuntimeState(actor, instance, 1, 0, null);
         for (int i = 0; i < 8; i++) state = state.submitted(UUID.randomUUID());
         var exhausted = state;

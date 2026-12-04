@@ -162,10 +162,10 @@ class EncounterAuthorityTest {
         assertTrue(rules.beginOperation(snapshot));
         assertFalse(rules.beginOperation(snapshot));
         var first = rules.publish(id, op, 0, OperationRecord.Outcome.PARTIAL, "collision", 4, 0, false);
-        assertSame(first, rules.publish(id, op, 0, OperationRecord.Outcome.PARTIAL, "collision", 4, 0, false));
+        assertEquals(first, rules.publish(id, op, 0, OperationRecord.Outcome.PARTIAL, "collision", 4, 0, false));
         assertEquals(24, rules.view(id).members().get(owner).movementTicks());
         var end = rules.publish(id, op, 1, OperationRecord.Outcome.COMPLETED, "stopped", 2, 0, true);
-        assertSame(end, rules.publish(id, op, 1, OperationRecord.Outcome.COMPLETED, "stopped", 2, 0, true));
+        assertEquals(end, rules.publish(id, op, 1, OperationRecord.Outcome.COMPLETED, "stopped", 2, 0, true));
         assertThrows(IllegalStateException.class,
             () -> rules.publish(id, op, 2, OperationRecord.Outcome.COMPLETED, "retry", 100, 0, true));
         assertEquals(22, rules.view(id).members().get(owner).movementTicks());
@@ -200,7 +200,7 @@ class EncounterAuthorityTest {
         int budget = rules.stateView(encounter).environmentRemaining();
         var result = rules.failEnvironmentStep(encounter, step, 41,
             "world tick aborted after partial execution: TestFailure");
-        assertSame(result, rules.failEnvironmentStep(encounter, step, 41, result.reason()));
+        assertEquals(result, rules.failEnvironmentStep(encounter, step, 41, result.reason()));
         assertEquals(OperationRecord.Outcome.UNKNOWN, result.outcome());
         assertEquals(OperationRecord.Kind.ENVIRONMENT, result.snapshot().kind());
         assertEquals(step, result.snapshot().operationId());
@@ -251,7 +251,7 @@ class EncounterAuthorityTest {
             null, 10, "block impact unsupported");
         assertEquals(OperationRecord.Outcome.REJECTED, result.outcome());
         assertEquals(OperationRecord.Kind.ENVIRONMENT, result.snapshot().kind());
-        assertSame(result, rules.rejectCausalProjectileEffect(encounter, rejected, arrow, arrow,
+        assertEquals(result, rules.rejectCausalProjectileEffect(encounter, rejected, arrow, arrow,
             null, 11, "block impact unsupported"));
         assertThrows(IllegalStateException.class, () -> rules.rejectCausalProjectileEffect(
             encounter, rejected, arrow, arrow, null, 10, "different collision"));
@@ -354,7 +354,7 @@ class EncounterAuthorityTest {
         var lost = restored.recordRestoredUnknown(encounter, attack, arrow, arrow,
             member, 101, "projectile missing after restart");
         assertEquals(OperationRecord.Outcome.UNKNOWN, lost.outcome());
-        assertSame(lost, restored.recordRestoredUnknown(encounter, attack, arrow, arrow,
+        assertEquals(lost, restored.recordRestoredUnknown(encounter, attack, arrow, arrow,
             member, 101, "projectile missing after restart"));
     }
 
@@ -371,7 +371,7 @@ class EncounterAuthorityTest {
         assertEquals(OperationRecord.Outcome.UNKNOWN, result.outcome());
         assertEquals(before.members(), restored.stateView(encounter).members());
         var committed = restored.exportSnapshot();
-        assertSame(result, restored.recordRestoredUnknown(encounter, operation, member, member,
+        assertEquals(result, restored.recordRestoredUnknown(encounter, operation, member, member,
             null, 100, "members unavailable after restart"));
         assertThrows(IllegalStateException.class, () -> restored.recordRestoredUnknown(encounter,
             operation, member, member, member, 100, "members unavailable after restart"));

@@ -62,6 +62,11 @@ public final class RestartHistoryChecks {
                 returning.connection.resetPosition();
                 helper.runAtTickTime(30, () -> {
                     service.world().beforeLevelTick(level);
+                    if (values.containsKey("darknessTicks")) {
+                        var darkness = returning.getEffect(net.minecraft.world.effect.MobEffects.DARKNESS);
+                        helper.assertTrue(darkness != null && darkness.getDuration() == Integer.parseInt(values.getProperty("darknessTicks")),
+                            "reconnection lost the encounter effect clock: expected " + values.getProperty("darknessTicks") + " observed " + (darkness == null ? null : darkness.getDuration()));
+                    }
                     var terminal = service.lifecycle().results(activeEncounter, 0, 128).results().stream()
                         .filter(r -> r.snapshot().operationId().equals(activeOperation) && r.terminal()).toList();
                     helper.assertTrue(terminal.size() == 1 && terminal.getFirst().outcome() == OperationRecord.Outcome.INTERRUPTED,
@@ -106,7 +111,9 @@ public final class RestartHistoryChecks {
                     activeOperation, movementOptions.version(), move.intent(), false));
                 helper.assertTrue(service.actions().running(player.getUUID()) && service.movement().hasPlayerMoveLease(player.getUUID()),
                     "restart fixture did not leave a live movement stage");
+                player.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.DARKNESS, 91));
                 var values=new Properties();
+                values.setProperty("darknessTicks", Integer.toString(player.getEffect(net.minecraft.world.effect.MobEffects.DARKNESS).getDuration()));
                 values.setProperty("activeEncounter", activeEncounter.toString());
                 values.setProperty("activeOperation", activeOperation.toString());
                 values.setProperty("encounter",encounter.toString());values.setProperty("operation",operation.toString());

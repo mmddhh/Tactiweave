@@ -10,7 +10,13 @@ import java.util.UUID;
 
 public final class ActionPlanChecks {
     private ActionPlanChecks() {}
-    public static void run() { checkSelectionLifecycle(); checkDiscoveryLifecycle(); checkExitReplies(); checkItemUse(); }
+    public static void main(String[] args) {
+        checkSelectionLifecycle();
+        checkDiscoveryLifecycle();
+        checkExitReplies();
+        checkItemUse();
+        cc.sighs.tactiweave.platform.client.render.MovementPreviewChecks.run();
+    }
     private static void checkItemUse() {
         var source = cc.sighs.tactiweave.domain.ability.GrantEvidence.equipment(ActionIntent.Hand.MAIN_HAND,
             new ActionIntent.ItemReference(0, "confirmed-item"));
@@ -21,29 +27,29 @@ public final class ActionPlanChecks {
         var entityUse = new ActionProtocol.Ability("dndturn:entity_item", "entity", ActionIntent.Capability.USE_ITEM,
             java.util.Set.of(ActionIntent.TargetKind.ENTITY), 1, source);
         var generic = java.util.List.of(nativeUse, entityUse, tool);
-        require(ItemUseSelection.resolve(generic, ActionIntent.TargetKind.BLOCK) == tool,
+        require(tool.equals(ItemUseSelection.resolve(generic, ActionIntent.TargetKind.BLOCK)),
             "cursor block lost its useOn binding to self use");
-        require(ItemUseSelection.resolve(generic, ActionIntent.TargetKind.ENTITY) == entityUse,
+        require(entityUse.equals(ItemUseSelection.resolve(generic, ActionIntent.TargetKind.ENTITY)),
             "cursor entity lost its interaction binding");
-        require(ItemUseSelection.resolve(generic, ActionIntent.TargetKind.SELF) == nativeUse,
+        require(nativeUse.equals(ItemUseSelection.resolve(generic, ActionIntent.TargetKind.SELF)),
             "untargeted native use unavailable");
         for (String id : java.util.List.of("place", "spawn_item", "bucket", "bottle", "brush", "fishing_rod")) {
             var dedicated = new ActionProtocol.Ability("dndturn:" + id, id,
                 id.equals("place") ? ActionIntent.Capability.PLACE : ActionIntent.Capability.USE_ITEM,
                 java.util.Set.of(ActionIntent.TargetKind.BLOCK), 1, source);
             var choices = java.util.List.of(tool, nativeUse, entityUse, dedicated);
-            require(ItemUseSelection.resolve(choices, ActionIntent.TargetKind.BLOCK) == dedicated,
+            require(dedicated.equals(ItemUseSelection.resolve(choices, ActionIntent.TargetKind.BLOCK)),
                 "generic entry bypassed dedicated lifecycle: " + id);
             require(ItemUseSelection.resolve(choices, ActionIntent.TargetKind.SELF) == null,
                 "missing cursor target fell back to untargeted use: " + id);
-            require(ItemUseSelection.resolve(choices, ActionIntent.TargetKind.ENTITY) == entityUse,
+            require(entityUse.equals(ItemUseSelection.resolve(choices, ActionIntent.TargetKind.ENTITY)),
                 "item lost native entity interaction: " + id);
         }
         var consume = new ActionProtocol.Ability("dndturn:consume", "consume", ActionIntent.Capability.USE_ITEM,
             java.util.Set.of(ActionIntent.TargetKind.SELF), 1, source);
-        require(ItemUseSelection.resolve(java.util.List.of(tool, consume), ActionIntent.TargetKind.BLOCK) == tool,
+        require(tool.equals(ItemUseSelection.resolve(java.util.List.of(tool, consume), ActionIntent.TargetKind.BLOCK)),
             "consumable lost native useOn semantics");
-        require(ItemUseSelection.resolve(java.util.List.of(tool, consume), ActionIntent.TargetKind.SELF) == consume,
+        require(consume.equals(ItemUseSelection.resolve(java.util.List.of(tool, consume), ActionIntent.TargetKind.SELF)),
             "consumable self use lost its confirmed source");
         var block = new ActionProtocol.Ability("dndturn:block", "block", ActionIntent.Capability.USE_BLOCK,
             java.util.Set.of(ActionIntent.TargetKind.BLOCK), 1, cc.sighs.tactiweave.domain.ability.GrantEvidence.basic());

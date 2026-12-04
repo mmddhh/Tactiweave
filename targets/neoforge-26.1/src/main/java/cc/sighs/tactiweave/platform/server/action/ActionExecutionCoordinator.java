@@ -1,4 +1,6 @@
 package cc.sighs.tactiweave.platform.server.action;
+
+import cc.sighs.tactiweave.platform.server.damage.CombatNexusAdapter;
 import cc.sighs.tactiweave.platform.spatial.LoadedChunks;
 import cc.sighs.tactiweave.domain.encounter.StateView;
 import cc.sighs.tactiweave.platform.server.budget.AbilityWorkBudget;
@@ -767,8 +769,8 @@ public final class ActionExecutionCoordinator {
         execution.damageSteps.put(request, result); checkpoint(execution);
         try {
             var runtime = cc.sighs.tactiweave.platform.server.runtime.ServerRuntime.encounters(level.getServer());
-            var receipt = cc.sighs.tactiweave.platform.server.damage.CombatNexusAdapter.apply(level, actor, target,
-                request, nativeType, channel, afterDefense, new cc.sighs.tactiweave.platform.server.damage.DamageAttempt() {
+            var receipt = CombatNexusAdapter.apply(level, actor, target,
+                CombatNexusAdapter.issueDamage(level, request), nativeType, channel, afterDefense, new cc.sighs.tactiweave.platform.server.damage.DamageAttempt() {
                     public boolean cancelDamageAttempt(LivingEntity subject, net.minecraft.world.damagesource.DamageSource source, float amount, UUID operation) {
                         boolean cancelled = runtime.combat().cancelDamageAttempt(subject, source, amount, operation);
                         return cancelled || !decision.instance().equals(instance(subject))
@@ -848,8 +850,8 @@ public final class ActionExecutionCoordinator {
         int amount = Math.max(0, Math.addExact(modifier, dice.stream().mapToInt(Integer::intValue).sum()));
         execution.healing = new AbilityCheckpoint.Healing(targetId, instance(target), dice, modifier, amount, "SUBMITTED", 0);
         checkpoint(execution);
-        var settled = cc.sighs.tactiweave.platform.server.damage.CombatNexusAdapter.heal((ServerLevel) healer.level(),
-            healer, target, execution.root.operationId(), intent.behaviorId(), amount);
+        var settled = CombatNexusAdapter.heal((ServerLevel) healer.level(),
+            healer, target, intent.behaviorId(), amount);
         execution.healing = new AbilityCheckpoint.Healing(targetId, instance(target), dice, modifier, amount,
             settled.outcome().name(), settled.actualRecovery());
         checkpoint(execution);

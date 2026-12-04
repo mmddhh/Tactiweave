@@ -1,4 +1,6 @@
 package cc.sighs.tactiweave.compat;
+
+import cc.sighs.tactiweave.platform.server.damage.CombatNexusAdapter;
 import cc.sighs.tactiweave.domain.encounter.StateView;
 import cc.sighs.tactiweave.platform.server.action.MinecraftAbilityAdapter;
 import cc.sighs.tactiweave.platform.server.entity.LiveActorContext;
@@ -164,12 +166,12 @@ public final class CombatStructureChecks {
                 h.assertTrue(target.entity().equals(cow.getUUID()) && BodyTargets.resolve(cow, target.facet()).body() == part, "facet lost root mapping");
                 cow.setHealth(cow.getMaxHealth()); cow.invulnerableTime = 0;
                 float bodyHealth = cow.getHealth();
-                UUID bodyRequest = UUID.randomUUID();
-                var bodyReceipt = cc.sighs.tactiweave.platform.server.damage.CombatNexusAdapter.apply(level, source, cow, part,
+                var bodyRequest = CombatNexusAdapter.issueDamage(level, UUID.randomUUID());
+                var bodyReceipt = CombatNexusAdapter.apply(level, source, cow, part,
                     bodyRequest, "dndturn:bludgeoning", 1, null);
                 h.assertTrue(bodyReceipt.outcome() == OperationRecord.Outcome.COMPLETED && bodyReceipt.health() == 1
                     && cow.getHealth() == bodyHealth - 1, "registered body did not settle against its root exactly once");
-                var repeatedBody = cc.sighs.tactiweave.platform.server.damage.CombatNexusAdapter.apply(level, source, cow, part,
+                var repeatedBody = CombatNexusAdapter.apply(level, source, cow, part,
                     bodyRequest, "dndturn:bludgeoning", 1, null);
                 h.assertTrue(repeatedBody.outcome() == OperationRecord.Outcome.REJECTED && cow.getHealth() == bodyHealth - 1,
                     "registered body replayed the same numerical request");

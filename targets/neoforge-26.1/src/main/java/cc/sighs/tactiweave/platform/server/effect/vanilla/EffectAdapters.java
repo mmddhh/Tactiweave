@@ -23,6 +23,17 @@ public final class EffectAdapters {
         }
     }
     private static final Map<String, Adapter> entries = new LinkedHashMap<>();
+    private static final Map<String, Integer> roundPeriods = new LinkedHashMap<>();
+
+    /** Base period of a one-point CombatNexus round settlement, before amplifier scaling. */
+    public static synchronized void registerRoundPeriod(String effect, int ticks) {
+        FactKey.requireId(effect);
+        if (ticks < 1 || frozen || roundPeriods.size() >= 128 || roundPeriods.putIfAbsent(effect, ticks) != null)
+            throw new IllegalStateException("Invalid or duplicate round effect period: " + effect);
+    }
+
+    static int roundPeriod(String effect) { return roundPeriods.getOrDefault(effect, 0); }
+
     private static boolean frozen;
     private static final Adapter BASIC = new Adapter("dndturn:basic_effect", 1, e -> true, Set.of(), Tick.NONE);
     private static final Adapter UNKNOWN = new Adapter("dndturn:unadapted_effect", 1, e -> true, Set.of(), Tick.NEEDS_ADAPTER);

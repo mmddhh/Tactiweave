@@ -1,5 +1,7 @@
 package cc.sighs.tactiweave.platform.server.encounter;
 
+import io.github.fatalitaya.combatnexus.combat.api.transaction.CombatOperation;
+
 import cc.sighs.tactiweave.compat.ArcheryExtension;
 import cc.sighs.tactiweave.domain.ability.GrantEvidence;
 import cc.sighs.tactiweave.domain.action.ActionIntent;
@@ -78,7 +80,7 @@ public final class MobStandardizationChecks {
                 var source = new io.github.fatalitaya.combatnexus.combat.api.CombatSource(io.github.fatalitaya.combatnexus.api.id.NexusId.parse("dndturn:fixture"),Optional.empty(),Optional.empty());
                 var definition = new io.github.fatalitaya.combatnexus.combat.shield.api.ShieldDefinition(20,0,Set.of(),Set.of(),Set.of(),0,0,
                     io.github.fatalitaya.combatnexus.combat.shield.api.ShieldDefinition.Stacking.REPLACE_SAME_SOURCE);
-                h.assertTrue(world.shields().grant(UUID.randomUUID(),player.getUUID(),new io.github.fatalitaya.combatnexus.combat.shield.api.ShieldGrant(source,definition,20,OptionalLong.empty())).applied(),"shield grant rejected");
+                h.assertTrue(world.shields().grant(world.issue(CombatOperation.SHIELD),player.getUUID(),new io.github.fatalitaya.combatnexus.combat.shield.api.ShieldGrant(source,definition,20,OptionalLong.empty())).applied(),"shield grant rejected");
             }
             float before = player.getHealth();
             service.actions().submit(actor,service.generation(),id,operation,state.version(),intent,false);
@@ -222,6 +224,11 @@ public final class MobStandardizationChecks {
         var player=TestPlayers.survival(h);
         player.setPos(base.getX()+.5,base.getY(),base.getZ()+.5);
         player.connection.resetPosition();
+        // A critical arrow must leave the observation target alive until its receipt is checked.
+        if (external) {
+            player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(100);
+            player.setHealth(100);
+        }
         Mob mob=external ? EntityType.COW.create(level,EntitySpawnReason.COMMAND) : EntityType.SKELETON.create(level,EntitySpawnReason.COMMAND);
         if(external) mob.addTag(ArcheryExtension.GROUP);
         mob.setPos(base.getX()+2.5,base.getY(),base.getZ()+.5); mob.setNoAi(true); mob.setPersistenceRequired();

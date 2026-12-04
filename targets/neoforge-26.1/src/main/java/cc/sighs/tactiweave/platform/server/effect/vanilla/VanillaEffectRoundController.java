@@ -1,5 +1,8 @@
 package cc.sighs.tactiweave.platform.server.effect.vanilla;
 
+import cc.sighs.tactiweave.platform.server.damage.CombatNexusAdapter;
+import io.github.fatalitaya.combatnexus.effect.platform.NativeEffectBridge;
+
 import cc.sighs.tactiweave.platform.spatial.LoadedChunks;
 import cc.sighs.tactiweave.domain.encounter.EncounterAuthority;
 import cc.sighs.tactiweave.domain.encounter.EncounterPhase;
@@ -27,6 +30,9 @@ import static cc.sighs.tactiweave.platform.server.checkpoint.VanillaEffectSettle
 public final class VanillaEffectRoundController {
     private final VanillaEffectHost service;
     private final EncounterAuthority engine;
+    private final EncounterEffectClock effectClock = new EncounterEffectClock();
+    private record Pending(UUID operation, EncounterEffectClock.Increment increment, Map<String,List<Timer>> nativeTimers) {}
+    private final Map<UUID, Pending> pending = new HashMap<>();
     private final GroupEffects groupEffects = new GroupEffects();
     private final Map<UUID, Owner> owners = new HashMap<>();
     private final Map<UUID, Settlement> settlements = new LinkedHashMap<>();
@@ -45,7 +51,7 @@ public final class VanillaEffectRoundController {
             APPLICATION.set(this);
         }
         public void close() { targets.clear(); APPLICATION.remove(); }
-        private void invoke(MobEffect effect, ServerLevel level, LivingEntity target, int amplifier, double scale, Runnable nativeCall) {
+        private void invoke(MobEffect effect, ServerLevel level, Entity direct, Entity owner, LivingEntity target, int amplifier, double scale, Runnable nativeCall) {
             var root=Objects.requireNonNull(cause.get(), "instant effect requires executing item operation");
             if (targets.get(target.getUUID())!=target || level.getEntity(target.getUUID())!=target || target.level()!=level
                 || !level.getServer().isSameThread() || !target.isAlive()
@@ -88,7 +94,11 @@ public final class VanillaEffectRoundController {
                 if (!engine.beginOperation(child,permit)) throw new IllegalStateException("instant effect admission failed");
                 admitted=true;
                 CURRENT.set(new Frame(VanillaEffectRoundController.this,child,target,id,amplifier,new RoundTime(1),1));
-                nativeCall.run();
+                if ((effect == MobEffects.INSTANT_DAMAGE.value() || effect == MobEffects.INSTANT_HEALTH.value())
+                        && (effect == MobEffects.INSTANT_DAMAGE.value()) != target.isInvertedHealAndHarm()) {
+                    var source = direct == null ? level.damageSources().magic() : level.damageSources().indirectMagic(direct, owner);
+                    hurt(level, target, source, (int) (scale * (6 << amplifier) + 0.5));
+                } else nativeCall.run();
                 if (engine.encounterOf(target.getUUID()) != null) {
                     var displays = instantDisplays.computeIfAbsent(target.getUUID(), ignored -> new LinkedHashMap<>());
                     if (displays.size() < 128 || displays.containsKey(id)) displays.put(id,
@@ -119,7 +129,7 @@ public final class VanillaEffectRoundController {
         return level.dimension()!=spawn.dimension() || level.getServer().getPlayerList().getOps().isEmpty() || radius<=0
             || Math.max(Math.abs((long)pos.getX()-spawn.pos().getX()),Math.abs((long)pos.getZ()-spawn.pos().getZ()))>radius;
     }
-    public void cloud(AreaEffectCloud cloud, LivingEntity target, MobEffect effect, int amplifier, double scale,
+    public void cloud(AreaEffectCloud cloud, Entity owner, LivingEntity target, MobEffect effect, int amplifier, double scale,
                       UUID domain, UUID step, Runnable nativeCall) {
         if (step==null || cloud.level()!=target.level() || cloud.level().getEntity(cloud.getUUID())!=cloud
             || !cloud.level().tickRateManager().runsNormally()) throw new IllegalStateException("cloud step unavailable");
@@ -135,7 +145,7 @@ public final class VanillaEffectRoundController {
                 engine.publish(domain,root.operationId(),0,OperationRecord.Outcome.REJECTED,"cloud position unavailable or protected",0,0,true);
                 return;
             }
-            scope.invoke(effect,level,target,amplifier,scale,nativeCall);
+            scope.invoke(effect,level,cloud,owner,target,amplifier,scale,nativeCall);
             engine.publish(domain,root.operationId(),0,OperationRecord.Outcome.COMPLETED,"native cloud application",0,0,true);
         } catch (RuntimeException failure) {
             cloud.getPersistentData().putBoolean("dndturn:native_effect_uncertain",true);
@@ -208,10 +218,10 @@ public final class VanillaEffectRoundController {
     public ApplicationScope applications(java.util.function.Supplier<OperationRecord.Snapshot> cause, List<LivingEntity> targets) {
         return new ApplicationScope(cause,targets);
     }
-    public static boolean instant(MobEffect effect, ServerLevel level, LivingEntity target, int amplifier, double scale, Runnable nativeCall) {
+    public static boolean instant(MobEffect effect, ServerLevel level, Entity direct, Entity owner, LivingEntity target, int amplifier, double scale, Runnable nativeCall) {
         var scope=APPLICATION.get();
         if (scope==null) return false;
-        scope.invoke(effect,level,target,amplifier,scale,nativeCall); return true;
+        scope.invoke(effect,level,direct,owner,target,amplifier,scale,nativeCall); return true;
     }
     private static final ThreadLocal<Frame> CURRENT = new ThreadLocal<>();
     private static final class Frame {
@@ -269,22 +279,21 @@ public final class VanillaEffectRoundController {
         owners.putAll(saved); restored.addAll(saved.keySet()); settlements.putAll(evidence);
     }
 
-    /** All participant durations are owned here; unsupported callbacks are never ticked. */
-    
+    /** Capture native timers and observe CombatNexus projections while ordinary ticks are held. */
     public boolean holdEffect(LivingEntity actor, MobEffectInstance effect) {
         var runtime=this;
-        if(runtime.restored.contains(actor.getUUID())) return true;
+        if(runtime.restored.contains(actor.getUUID()) || pending.containsKey(actor.getUUID())) return true;
         runtime.captureEffect(actor,effect);
         return true;
     }
     public boolean holdFire(Entity entity) {
         if (!(entity instanceof Mob actor) || actor.getRemainingFireTicks()<=0) return false;
         var runtime=this;
-        if(runtime.restored.contains(actor.getUUID())) return true;
+        if(runtime.restored.contains(actor.getUUID()) || pending.containsKey(actor.getUUID())) return true;
         runtime.captureFire(actor);
         return true;
     }
-    public RoundTime time(LivingEntity actor) { return engine.roundTime(engine.encounterOf(actor.getUUID())); }
+    public RoundTime time(LivingEntity actor) { return effectClock.time(actor.getUUID(), engine.roundTime(engine.encounterOf(actor.getUUID()))); }
     private static String key(MobEffectInstance effect) { return BuiltInRegistries.MOB_EFFECT.getKey(effect.getEffect().value()).toString(); }
     private static List<MobEffectInstance> chain(MobEffectInstance top) {
         var list=new ArrayList<MobEffectInstance>();
@@ -312,7 +321,7 @@ public final class VanillaEffectRoundController {
                 captured.add(existing); continue;
             }
             var duration=RoundDuration.capture(time(actor),current.getDuration());
-            access.tactiweave$duration(duration.nativeTicks());
+            if (!NativeEffectBridge.managed(current.getEffect())) access.tactiweave$duration(duration.nativeTicks());
             captured.add(new Timer(access.tactiweave$timerInstance(),current.getAmplifier(),current.getDuration(),duration,EffectAdapters.resolve(current.getEffect().value()).id(),EffectAdapters.resolve(current.getEffect().value()).version()));
         }
         if(!captured.equals(old)) {
@@ -328,7 +337,7 @@ public final class VanillaEffectRoundController {
         if(old!=null && old.instance().equals(instance) && old.expectedNativeTicks()==actor.getRemainingFireTicks()) return old;
         if(actor.getRemainingFireTicks()<=0) { save(actor.getUUID(),previous.effects(),null); return null; }
         var duration=RoundDuration.capture(time(actor),actor.getRemainingFireTicks());
-        actor.setRemainingFireTicks(duration.nativeTicks());
+        // The CombatNexus clock rounds burning when it is installed or refreshed.
         var captured=new Timer(instance,0,actor.getRemainingFireTicks(),duration,"dndturn:fire",1);
         save(actor.getUUID(),previous.effects(),captured); return captured;
     }
@@ -360,6 +369,8 @@ public final class VanillaEffectRoundController {
     }
     /** Also samples newly applied effects when END_TURN arrives before another body tick. */
     public void capture(LivingEntity actor) {
+        if (pending.containsKey(actor.getUUID())) return;
+        if (actor.isAlive()) effectClock.bind(actor, time(actor));
         groupEffects.capture(service, actor);
         ActorLifecycleAdapters.capture(service, actor);
         if(restored.contains(actor.getUUID()) && !reconcile(actor)) throw new IllegalStateException("effect restore evidence mismatch");
@@ -372,7 +383,7 @@ public final class VanillaEffectRoundController {
         if(actor instanceof Mob mob) captureFire(mob);
     }
     public void release(LivingEntity actor) {
-        if(engine.encounterOf(actor.getUUID())!=null) {
+        if(actor.isAlive() && !actor.isRemoved() && engine.encounterOf(actor.getUUID())!=null) {
             // A failed restart reconciliation must not overwrite newer native state with old timers.
             if(!restored.contains(actor.getUUID()) || reconcile(actor)) capture(actor);
         }
@@ -380,36 +391,54 @@ public final class VanillaEffectRoundController {
         groupEffects.release(service, actor);
         if (actor.isAlive()) for (var effect:actor.getActiveEffects())
             for (var current:chain(effect)) ((EffectTimerAccess)current).tactiweave$suppressLifecycle(false);
+        effectClock.releaseRestored(actor);
         forget(actor.getUUID()); // native timers already represent remaining rounds * captured base
     }
-    public void forget(UUID owner) { instantDisplays.remove(owner); groupEffects.forget(owner); if(owners.remove(owner)!=null) service.changed(); restored.remove(owner); }
+    public void releaseUnboundClock(LivingEntity actor) {
+        effectClock.releaseRestored(actor);
+    }
+    public void forget(UUID owner) { effectClock.release(owner); pending.remove(owner); instantDisplays.remove(owner); groupEffects.forget(owner); if(owners.remove(owner)!=null) service.changed(); restored.remove(owner); }
     private void evidence(OperationRecord.Snapshot root,Phase phase,List<Observation> observations) {
         settlements.put(root.operationId(),new Settlement(root.operationId(),root.encounterId(),root.owner(),POLICY,VERSION,phase,observations));
         service.changed();
     }
-    public void settle(LivingEntity actor,OperationRecord.Snapshot root) {
-        if(CURRENT.get()!=null || settlements.containsKey(root.operationId())
-            || !root.equals(engine.pendingOperation(root.encounterId(),root.operationId()))
-            || root.kind()!=OperationRecord.Kind.END_TURN || !root.owner().equals(actor.getUUID()))
+    public boolean settle(LivingEntity actor,OperationRecord.Snapshot root) {
+        var turn = pending.get(actor.getUUID());
+        if (CURRENT.get() != null || (turn == null ? settlements.containsKey(root.operationId()) : !turn.operation().equals(root.operationId()))
+                || !root.equals(engine.pendingOperation(root.encounterId(),root.operationId()))
+                || root.kind()!=OperationRecord.Kind.END_TURN || !root.owner().equals(actor.getUUID()))
             throw new IllegalStateException("turn settlement identity unavailable");
-        capture(actor);
-        var observations=new ArrayList<Observation>(); evidence(root,Phase.PREPARED,observations);
+        var observations = new ArrayList<Observation>();
+        if (turn == null) {
+            capture(actor);
+            var nativeTimers = new LinkedHashMap<String,List<Timer>>();
+            for (var effect : actor.getActiveEffects()) if (!NativeEffectBridge.managed(effect.getEffect()))
+                nativeTimers.put(key(effect), captureEffect(actor, effect));
+            var increment = effectClock.prepare(actor, root.operationId(), time(actor));
+            if (nativeTimers.size() + increment.round().amounts().size() > 129)
+                throw new IllegalStateException("Turn exceeds effect observation capacity");
+            turn = new Pending(root.operationId(), increment, nativeTimers);
+            pending.put(actor.getUUID(), turn);
+            evidence(root, Phase.PREPARED, observations);
+        }
         try {
-            var boundary=List.copyOf(actor.getActiveEffects());
-            var captured=new IdentityHashMap<MobEffectInstance,List<Timer>>();
-            for(var effect:boundary) captured.put(effect,captureEffect(actor,effect));
-            for(var effect:boundary) {
-                if(!actor.isAlive()) break;
-                if(actor.getEffect(effect.getEffect())!=effect) continue;
-                if (!unchanged(effect,captured.get(effect))) { captureEffect(actor,effect); continue; }
-                settleEffect(actor,effect,root,observations);
+            if (!effectClock.advance(actor, turn.increment(), time(actor), observations)) {
+                evidence(root, Phase.PREPARED, observations);
+                return false;
             }
-            if(actor.isAlive() && actor instanceof Mob mob) settleFire(mob,root,observations);
+            for (var effect : List.copyOf(actor.getActiveEffects())) {
+                if (!actor.isAlive()) break;
+                var timers = turn.nativeTimers().get(key(effect));
+                if (timers != null && actor.getEffect(effect.getEffect()) == effect && unchanged(effect, timers))
+                    settleEffect(actor, effect, root, observations);
+            }
             if (actor.isAlive()) {
                 net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new ParticipantTurnSettled(actor, root,
                     engine.stateView(root.encounterId()), time(actor).ticks()));
             }
             evidence(root,Phase.OBSERVED,observations);
+            pending.remove(actor.getUUID());
+            return true;
         } catch(RuntimeException failure) {
             evidence(root,Phase.UNKNOWN,observations); throw failure;
         } finally { CURRENT.remove(); }
@@ -487,27 +516,6 @@ public final class VanillaEffectRoundController {
             }
         }
     }
-    private void settleFire(Mob actor,OperationRecord.Snapshot root,List<Observation> observations) {
-        var timer=captureFire(actor); if(timer==null) return;
-        var frame=new Frame(this,root,actor,"minecraft:on_fire",0,timer.duration().time(),20);
-        float health=actor.getHealth(),absorption=actor.getAbsorptionAmount(); CURRENT.set(frame);
-        try {
-            if(actor.fireImmune()) actor.clearFire();
-            else {
-                if(!actor.isInLava()) hurt((ServerLevel)actor.level(),actor,actor.damageSources().onFire(),1);
-                if(actor.getRemainingFireTicks()==timer.expectedNativeTicks()) {
-                    var duration=timer.duration().endTurn();actor.setRemainingFireTicks(duration.nativeTicks());
-                    var previous=owner(actor.getUUID());
-                    save(actor.getUUID(),previous.effects(),duration.active()?new Timer(timer.instance(),0,duration.nativeTicks(),duration,"dndturn:fire",1):null);
-                }
-            }
-            observations.add(new Observation(frame.effect,0,frame.time,frame.amount,health,actor.getHealth(),absorption,
-                actor.getAbsorptionAmount(),frame.accepted,Phase.OBSERVED,frame.details));
-        } catch(RuntimeException failure) {
-            observations.add(new Observation(frame.effect,0,frame.time,frame.amount,health,actor.getHealth(),absorption,
-                actor.getAbsorptionAmount(),frame.accepted,Phase.UNKNOWN,frame.details));throw failure;
-        } finally { CURRENT.remove(); }
-    }
     public static void heal(LivingEntity target,float nativeAmount) {
         var frame=CURRENT.get();
         if(frame==null || frame.actor!=target) { target.heal(nativeAmount);return; }
@@ -522,7 +530,6 @@ public final class VanillaEffectRoundController {
             case "minecraft:poison" -> source.is(net.neoforged.neoforge.common.NeoForgeMod.POISON_DAMAGE) || source.is(DamageTypes.MAGIC);
             case "minecraft:instant_health", "minecraft:instant_damage" -> source.is(DamageTypes.MAGIC) || source.is(DamageTypes.INDIRECT_MAGIC);
             case "minecraft:wither" -> source.is(DamageTypes.WITHER);
-            case "minecraft:on_fire" -> source.is(DamageTypes.ON_FIRE);
             default -> false;
         };
         if(!sourceMatches || frame.invoked || target.level()!=level || !level.getServer().isSameThread())
@@ -539,15 +546,15 @@ public final class VanillaEffectRoundController {
         try {
             if(!engine.beginOperation(child,permit)) throw new IllegalStateException("periodic damage admission failed");
             admitted=true;frame.damageSource=source;frame.priorInvulnerability=target.invulnerableTime;
-            if (frame.effect.equals("minecraft:on_fire")) {
-                var receipt = cc.sighs.tactiweave.platform.server.damage.CombatNexusAdapter.apply(
-                    level, source, target, operation, "combatnexus:fire", (float) frame.amount, null);
+            if (frame.effect.equals("minecraft:instant_health") || frame.effect.equals("minecraft:instant_damage")) {
+                var receipt = CombatNexusAdapter.apply(
+                    level, source, target, CombatNexusAdapter.issueDamage(level, operation), "combatnexus:magic", (float) frame.amount, null);
                 frame.accepted = receipt.outcome() == OperationRecord.Outcome.COMPLETED
                     || receipt.outcome() == OperationRecord.Outcome.PARTIAL;
                 engine.publish(root.encounterId(), operation, 0, receipt.outcome(), frame.effect + " " + receipt.reason(),
                     0, receipt.health(), true);
                 if (receipt.outcome() == OperationRecord.Outcome.UNKNOWN)
-                    throw new IllegalStateException("turn-end fire outcome unknown");
+                    throw new IllegalStateException("instant damage outcome unknown");
                 return frame.accepted;
             }
             frame.accepted=target.hurtServer(level,source,(float)frame.amount);
@@ -565,6 +572,7 @@ public final class VanillaEffectRoundController {
     }
     /** Called at Incoming, after native immunity/override early returns and finite permit admission. */
     public static boolean authorizeIncoming(LivingIncomingDamageEvent event) {
+        if (EncounterEffectClock.applying(event)) return true;
         var frame=CURRENT.get();
         if(frame==null || frame.actor!=event.getEntity() || frame.damageSource!=event.getSource() || frame.incomingObserved) return false;
         frame.incomingObserved=true;

@@ -41,6 +41,9 @@ public final class MinecraftCombatRuntime {
         Entity entity = event.getEntity();
         if (entity.level() instanceof ServerLevel level) {
             EncounterRuntime formal = ServerRuntime.existingEncounter(level.getServer());
+            // On rejoin CombatNexus can restore a saved clock for an encounter that ended while offline.
+            if (formal != null && entity.tickCount == 2 && entity instanceof net.minecraft.world.entity.LivingEntity living
+                    && !formal.isMember(living.getUUID())) formal.vanillaEffects().releaseUnboundClock(living);
             if (formal != null) formal.movement().noteMobTick(entity.getUUID());
             if (formal != null && entity instanceof net.minecraft.world.entity.LivingEntity living
                     && !(living instanceof ServerPlayer)) formal.actorStates().simulated(living);
@@ -55,6 +58,7 @@ public final class MinecraftCombatRuntime {
             formal.finishMovementTicks();
             formal.lifecycle().reconcileMemberLocations();
             formal.lifecycle().tickDeadlines();
+            formal.combat().resumeEffectTurns();
             formal.advanceMobTurns();
             formal.flushResultPages();
             formal.syncBodyStateTransitions();

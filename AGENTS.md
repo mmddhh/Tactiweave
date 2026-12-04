@@ -1,24 +1,35 @@
-# Tactiweave 开发约束
+# Tactiweave development rules
 
-本文件维护仓库的长期开发约束。README 只保留面向玩家的项目简介。任务进度、验证结果和待决问题在对应的变更说明中记录。
+## Scope
 
-## 模块与发布
+Edit production source code by default. Change tests, resources, build files, CI, or documentation only when the task explicitly calls for them or the requested behavior requires them. Keep repository development rules in this file and the README player-facing. Report progress and verification in the handoff. Preserve unrelated work and commit, publish, or push only on explicit request.
 
-- common 使用 Java 17，承载平台无关的领域模型和应用逻辑。应用层依赖领域层。各 Minecraft 目标分别维护加载器、网络、渲染和 Mixin 集成，使用独立包名和发布产物。专服入口只能加载服务端可用的类。
-- Tactiweave 核心应能独立编译和启动。职业、种族、装备映射、法术、具体效果、生物行为及其表现由内容包提供。每个内容包声明自己的模组身份、资源和依赖。第一方内容以加载器可发现的 Jar-in-Jar 交付，与外部内容包使用相同的注册和校验入口。
-- 核心提供多项费用的原子校验、占用、确认、中断结算和受控恢复，并管理可增减的行动额度与动作内的分次执行。TWClassical 等内容包定义资源类型与上限、每回合授予的额度、额外攻击的等级与次数，以及休息的触发条件和恢复量。
-- 调整模块边界时保留既有玩法、公开内容 ID 和存档绑定。资源由一个模块负责，避免通过类路径顺序选择实现。
+## Internal contracts
 
-## 状态与执行
+- Internal versioning is prohibited in every form. This applies to save data, checkpoints, configuration, content and rule definitions, network payloads and channels, handshakes, and admission or execution gates. Do not encode a version in a field, constant, identifier, suffix, type name, hash, or feature flag.
+- Every change to an internal contract is a breaking change. Update its owners, producers, and consumers together. Support only the current contract. Do not negotiate versions, detect legacy formats, migrate old data, supply historical defaults, or maintain parallel codecs or compatibility paths.
+- Validate the current data before applying it. If a save or configuration cannot be read, preserve the original and report the error. Keep operation identity, ordering, and freshness checks tied to actual runtime state. Never use them to identify a contract revision.
 
-- 遭遇管理成员、先攻、回合和行动额度；角色状态管理角色选择、能力准备、资源和效果实例；过程所有者管理阶段、时钟、检查点和释放。Minecraft 管理实时实体、物品栏和世界状态。通过 CombatNexus 的公开接口执行数值结算，已计入原版有效属性的修正只计算一次。
-- 玩家和 AI 共用能力发现、校验、授权和执行路径。查询、预览和 UI 读取有界快照。服务端从连接确定身份，并在提交、接近目标后和产生世界效果前复核行为主体、能力来源、目标和版本。限制请求大小以及查询和寻路的累计开销。
-- 同一操作 ID 和载荷重试时返回已记录结果，拒绝冲突载荷。费用在动作被接受时结算一次。中断时保留已生效的部分，释放尚未确认的占用。结果未知时保留证据，禁止自动重放或退款。
-- 在遭遇开始或成员加入时绑定规则与内容版本。完整校验目录后再发布新版本。合并、卸载和恢复时保留成员绑定、剩余额度、未结算占用及延迟工作的顺序和剩余时间。持久化值检查点，待实体与区域可用后恢复。遇到无法读取的存档或配置时保留原数据并报告错误。
-- 分开管理遭遇成员和模拟范围。环境参与者在实体回合后推进受管工作，普通物理与同步世界响应继续运行。客户端只展示已确认的结果；切换世界、断线或取消选择后，丢弃过期回包。
+## Module boundaries
 
-## 变更与验证
+- Keep platform-independent domain and application logic in Java 17 `common`. The application layer may depend on the domain layer. Each Minecraft target owns its loader, networking, rendering, and Mixin integration and produces its own artifact. Dedicated-server entry points must load only server-available classes.
+- The core must compile and start independently. Content packs own concrete character options, equipment mappings, spells, effects, mob behavior, and their presentation. Each pack declares its own mod identity, dependencies, and resources. Ship first-party packs as loader-discoverable nested JARs through the same registration and validation path as external packs. Give each resource one owner.
+- The core owns action allowances, multi-step execution, and atomic reservation, settlement, and release of costs. Content packs define resource limits, turn grants, extra attacks, and rest and recovery policies.
+- Each ability grant identifies its source. Revoking one source removes only its contribution. Possessing a matching resource or satisfying an AI target preference cannot grant an ability. Previews and execution use the same targeting and movement rules and retain the selected target and grant through approach.
 
-- 修改前检查分支、工作区、正常调用入口和目标实现。沿现有所有者追踪创建、执行、中断、合并、恢复和清理。保留无关改动，合并前核对目标分支与共同祖先。仅在明确要求时提交、发布或推送。
-- 交付可玩或可观察的改动，在能观察对应行为的最低层验证。纯规则使用 common 测试，编解码使用目标测试，世界交互使用匹配加载器的 GameTest。真实输入、相机与多人表现使用客户端验证；跨进程恢复使用同一存档重启专服验证。
-- 从实际发布 JAR 检查加载器元数据、嵌套内容包和测试夹具隔离，并分别验证带内容包和仅核心的启动路径。共享 common 构建输出的目标应串行构建。交付时说明验证命令、结果和未覆盖范围。
+## State and execution
+
+- Encounters own membership, initiative, turns, and action allowances. Character state owns selections, prepared abilities, resources, and effect instances. Each process owns its phases, clock, checkpoint, and release. Minecraft owns live entities, inventories, and world state. Settle combat values through the public CombatNexus API and count modifiers already reflected in effective attributes exactly once.
+- Players and AI share ability discovery, validation, authorization, and execution. Derive player identity from the connection. Recheck the actor, ability source, target, and current state at submission, after approach, and before applying world effects. Bound request sizes and cumulative query and pathfinding work. Use bounded snapshots for queries and previews. Clients display confirmed outcomes and discard stale replies after world changes, disconnects, or deselection.
+- Repeating an operation ID with the same payload returns its recorded result. Reject conflicting payloads. Charge accepted costs once. On interruption, retain committed effects and release unconfirmed reservations. An unknown outcome retains its evidence and prevents automatic replay or refund.
+- Link each debit and world-effect receipt to the operation and step that produced it. Refund only a proven reversible debit. World writes and separate saved records can complete independently. Reconcile their evidence on recovery and retain any recorded roll or result. A failed client notification cannot undo a committed action.
+- If a required content pack is missing, preserve the affected records and block execution for actors and encounters that depend on them. Keep unrelated actors usable. Revalidate the preserved state when the dependency returns.
+- Validate the complete content catalog before exposing it. Bind each member to the applicable rules at encounter start or admission. Preserve those bindings, remaining allowances, outstanding reservations, and the order and remaining time of deferred work across merges, unloads, and recovery. Persist checkpoint values and resume only when the required entities and regions are available.
+- Track encounter membership separately from simulation scope. Advance managed environmental work after entity turns while allowing ordinary physics and synchronous world responses to continue.
+- Give each managed effect a single clock and settlement owner. CombatNexus owns effect layers and their remaining time. Tactiweave advances the bound clock on the affected member's turn boundary and releases it on departure. Content packs define periodic rules. Preserve the next pending step when work exceeds the tick budget. Client animations may advance independently of authoritative duration.
+
+## Verification
+
+Verify a change at the lowest layer that can observe the outcome. Use common tests for rules, target tests for codecs, loader GameTests for world interaction, and real clients for input, camera, and multiplayer behavior. Verify cross-process recovery by restarting a dedicated server on the same save with the current build. Keep checks that detect observable contract or architectural regressions. Avoid assertions tied solely to source layout, object reuse, or presentation details.
+
+For packaging changes, inspect the actual release JAR for loader metadata, nested packs, and test fixture isolation. Verify both core-only and bundled startup. Build targets serially when they share common output. Report the verification commands, results, and remaining coverage gaps.

@@ -14,6 +14,10 @@ final class ClassicalEffects {
     private ClassicalEffects() {}
 
     static void register() {
+        EffectAdapters.registerRoundPeriod("minecraft:regeneration", 50);
+        EffectAdapters.registerRoundPeriod("minecraft:poison", 25);
+        EffectAdapters.registerRoundPeriod("minecraft:wither", 40);
+        EffectAdapters.registerRoundPeriod("combatnexus:burning", 20);
         EffectAdapters.register(new Adapter("dndturn:native_round_effect", 1,
                 e -> e == MobEffects.REGENERATION.value() || e == MobEffects.POISON.value()
                     || e == MobEffects.WITHER.value() || e == MobEffects.ABSORPTION.value()

@@ -1,0 +1,8 @@
+{
+  "environment": "dndturn:participant_effect_budget",
+  "structure": "dndturn:local_time_arena",
+  "max_ticks": 120,
+  "required": true,
+  "type": "minecraft:function",
+  "function": "dndturn:participant_effect_budget"
+}
