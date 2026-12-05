@@ -1,4 +1,6 @@
 {
+  "itemGroup.twclassical.tactiweave": "Tactiweave",
+  "block.twclassical.dice_pedestal": "D20 骰台",
   "background.twclassical.unavailable": "在遭遇外可以为尚无背景的 Classical 角色选择一次背景。",
   "background.twclassical.required": "请先选择角色背景。",
   "background.twclassical.chosen": "已选择背景 %s，获得 %s 熟练。",

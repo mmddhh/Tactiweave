@@ -1,4 +1,6 @@
 {
+  "itemGroup.twclassical.tactiweave": "Tactiweave",
+  "block.twclassical.dice_pedestal": "D20 Pedestal",
   "background.twclassical.unavailable": "Choose a background once, outside an encounter, for a living Classical character.",
   "background.twclassical.required": "Choose a character background first.",
   "background.twclassical.chosen": "Chose %s and gained proficiency in %s.",

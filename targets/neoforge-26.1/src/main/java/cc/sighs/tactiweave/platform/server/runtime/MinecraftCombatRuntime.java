@@ -65,7 +65,6 @@ public final class MinecraftCombatRuntime {
             formal.advancePersistenceClock();
             formal.persistIfChanged();
         }
-        cc.sighs.tactiweave.platform.server.character.CharacterOptions.offer(event.getServer());
     }
 
     public static boolean isFormalEntitySimulationPaused(Entity entity) {
@@ -85,7 +84,6 @@ public final class MinecraftCombatRuntime {
             MinecraftServer server = player.level().getServer();
             EncounterRuntime formal = ServerRuntime.existingEncounter(server);
             if (formal != null) {
-                ServerRuntime.content(server).forget(player.getUUID());
                 formal.entityProjections().removeViewer(player.getUUID());
                 formal.lifecycle().consentDisconnected(player.getUUID());
                 if (!formal.lifecycle().waitingForRecovery(player.getUUID())) formal.lifecycle().leave(player.getUUID());

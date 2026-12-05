@@ -1,8 +1,10 @@
 package cc.sighs.twclassical.mobs.client;
 
 import cc.sighs.tactiweave.platform.client.presentation.PresentationAdapters;
+import cc.sighs.twclassical.dice.client.DicePedestalRenderer;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.bus.api.IEventBus;
 
 import java.util.Set;
 import net.minecraft.client.renderer.entity.*;
@@ -19,7 +21,8 @@ import static cc.sighs.tactiweave.platform.client.presentation.PresentationAdapt
 /** Built-ins use the same extension contract as external client adapters. */
 @Mod(value = "twclassical", dist = Dist.CLIENT)
 public final class BuiltinPresentation {
-    public BuiltinPresentation() {
+    public BuiltinPresentation(IEventBus modBus) {
+        modBus.addListener(DicePedestalRenderer::register);
         PresentationAdapters.register(new Adapter("dndturn:humanoid", 1,
             Set.of(Channel.AGE, Channel.GAIT, Channel.ATTACK, Channel.USE, Channel.HURT),
             Set.of(Port.HUMANOID_HANDS),

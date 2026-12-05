@@ -100,6 +100,8 @@ public final class LocalTimeGameTests {
         DeferredRegister.create(BuiltInRegistries.TEST_FUNCTION, "dndturn");
     private static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> TACTICAL_EFFECT_STATE =
         TEST_FUNCTIONS.register("tactical_effect_state", () -> TacticalEffectChecks::state);
+    private static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> DICE_PEDESTAL =
+        TEST_FUNCTIONS.register("dice_pedestal", () -> DicePedestalChecks::run);
     private static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> TACTICAL_EFFECT_REACTIONS =
         TEST_FUNCTIONS.register("tactical_effect_reactions", () -> EffectReactionChecks::run);
     private static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> EFFECT_REACTION_RESTART =

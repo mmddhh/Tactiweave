@@ -1,0 +1,120 @@
+{
+  "meta": {
+    "format_version": "4.10",
+    "model_format": "java_block",
+    "box_uv": false
+  },
+  "name": "d20_pedestal",
+  "model_identifier": "",
+  "visible_box": [
+    1,
+    1,
+    0
+  ],
+  "variable_placeholders": "",
+  "resolution": {
+    "width": 32,
+    "height": 64
+  },
+  "elements": [
+    {
+      "name": "Pedestal",
+      "box_uv": false,
+      "type": "cube",
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        2,
+        16
+      ],
+      "origin": [
+        8,
+        0,
+        8
+      ],
+      "uuid": "90ab1f3a-73ab-4b20-8ddd-000000000001",
+      "faces": {
+        "north": {
+          "uv": [
+            0,
+            46,
+            32,
+            50
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            0,
+            46,
+            32,
+            50
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            0,
+            46,
+            32,
+            50
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            0,
+            46,
+            32,
+            50
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            32,
+            32
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            0,
+            32,
+            32,
+            64
+          ],
+          "texture": 0
+        }
+      }
+    }
+  ],
+  "outliner": [
+    "90ab1f3a-73ab-4b20-8ddd-000000000001"
+  ],
+  "textures": [
+    {
+      "name": "d20_pedestal.png",
+      "id": "0",
+      "uuid": "90ab1f3a-73ab-4b20-8ddd-000000000002",
+      "width": 32,
+      "height": 64,
+      "uv_width": 32,
+      "uv_height": 64,
+      "path": "",
+      "relative_path": "",
+      "folder": "",
+      "namespace": "",
+      "mode": "bitmap",
+      "internal": true,
+      "saved": false,
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAABACAYAAAB7jnWuAAAChklEQVR4nO2XXY7UMBCE8wi7k/+f2dkFbsDFeOE4XIELIXEbo+rlG3lrNsryEIKEW6px0m5317jttlN9/3JJP799TunH16Tntp/SMJ2jvTu10Z6aPnTdMKd3d3XqxyXem26MVrivu/T+vrnay7Zuh7BRn3R6zmPpuXJFN54D4/IYmM5PgfPjpwDv7bAEeO+nhwB288OHQN1NgeXyMZDH0nPlCgIz0AM6MQJBgD8wzJcA9hDzGa9csTeBzRRg2PRzgHd3CEH02EEUQvhh3GYK9ibw5hTgyAkx5QQG2Dsx/JGazRTsTeAmBdqv+aLCEIcEpp8AEHHQ74vWUyQb1ZRKReRQApoBDfSC40RwREHxQoR+rYDh78UfHeZ/gIDq/WuFxAMCppp3J+rbkpS8tq11VlQ6KI4ioPVX6YRSBw59AA6937ejpwA7AFH8hi/NgPJwKAH95FPqjpmytVLriwu9Fyj3E3+yG5/rwKEEVAykWDuGceSFyAsURPzi4odRPj4Woa5RRxFQ7CCgKffDhpQwpR6Y/jWCPs63t/qiFOvnKAJRCdkFa1coBkLMr1wEyh0La1e4/LhWEbxWwiMI6Kp+cyPyEuoXlLVF6tvOUwqxN19K9yKweSn1xeeFBYceCDv60f/xpXRvApsp8FLs245FSCr82r72CQc2U7A3gc0U+CIDTKEvLj9m/Xj2P7CZAhUmfX6rVaXSlY3PbaDyLb1OMz7nBek1TtA7rWqNINubFBQpUqRIkSJF/D7wt5+ruh3TqdHZv6RGXzC/27afQy/IRu9NfNE+Q3rsNEbAV+4H39jhDz9XAmoFBmKEPieE43xcHkhgPMQhmROTzfEpKFKkSJEiRf57+QW+3aPt6wBeQQAAAABJRU5ErkJggg=="
+    }
+  ]
+}

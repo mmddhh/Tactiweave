@@ -2,6 +2,7 @@ package cc.sighs.twclassical;
 
 import cc.sighs.tactiweave.platform.server.ai.MovementPorts;
 import cc.sighs.twclassical.characters.DndEquipmentItems;
+import cc.sighs.twclassical.dice.DicePedestal;
 import net.neoforged.bus.api.IEventBus;
 import cc.sighs.twclassical.mobs.server.ai.VanillaAiFamilies;
 import cc.sighs.twclassical.mobs.server.creeper.CreeperAbilities;
@@ -24,6 +25,7 @@ public final class TWClassical {
         NeoForge.EVENT_BUS.addListener(LegendaryResistance::onFailure);
         NeoForge.EVENT_BUS.addListener(ClassicalBackgrounds::commands);
         DndEquipmentItems.register(modBus);
+        DicePedestal.register(modBus);
         ClassicalEffects.register();
         NeoForge.EVENT_BUS.addListener(cc.sighs.twclassical.mobs.server.ai.WardenDarkness::endTurn);
         ClassicalActions.register();

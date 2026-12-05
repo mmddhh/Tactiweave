@@ -8,7 +8,6 @@ import cc.sighs.tactiweave.platform.network.CharacterProtocol;
 import cc.sighs.tactiweave.platform.server.runtime.ServerRuntime;
 import java.util.Comparator;
 import java.util.UUID;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -49,7 +48,6 @@ public final class CharacterOptions {
         var status = status(player);
         if (status.problem() != null) { player.sendSystemMessage(status.problem()); return; }
         if (status.created()) { CharacterSheet.send(player); return; }
-        content.markOffered(player.getUUID());
         CharacterProtocol.Open page;
         try { page = project(catalog, UUID.randomUUID(), replaces); }
         catch (IllegalArgumentException projectionFailure) {
@@ -97,24 +95,8 @@ public final class CharacterOptions {
         return new Status(character.created(), null);
     }
 
-    /** New players get the creation screen once; players who already created keep their existing sheet. */
-    public static void offer(MinecraftServer server) {
-        if (server.getClass().getName().startsWith("net.minecraft.gametest")) return;
-        var service = cc.sighs.tactiweave.platform.server.runtime.ServerRuntime.existingEncounter(server);
-        if (service == null) return;
-        var catalog = ServerRuntime.content(server).current();
-        if (!hasCreationOptions(catalog)) return;
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            var status = status(player);
-            if (status.created() || status.problem() != null) continue;
-            if (ServerRuntime.content(server).markOffered(player.getUUID())) send(player);
-        }
-    }
-
-    /** Kept for callers that want an immediate login attempt; the server tick is authoritative. */
     public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         PlayerCharacterService.restoreFeatures(player);
-        offer(player.level().getServer());
     }
 }
