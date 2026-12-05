@@ -1,10 +1,12 @@
 package cc.sighs.tactiweave.platform.server.character;
 
-import java.util.UUID;
-import java.util.Set;
-import java.util.HashSet;
 import cc.sighs.tactiweave.domain.character.RulesCatalog;
 import com.mojang.logging.LogUtils;
+import java.util.Map;
+import java.lang.ref.WeakReference;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.server.level.ServerPlayer;
+import java.util.WeakHashMap;
 import java.nio.file.Path;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.storage.LevelResource;
@@ -16,9 +18,19 @@ public final class CharacterContentService {
     private RulesCatalog current = RulesCatalog.empty();
     private String lastFailure = "";
     private final Path root;
-    private final Set<UUID> offered = new HashSet<>();
-    boolean markOffered(UUID player) { return offered.add(player); }
-    public void forget(UUID player) { offered.remove(player); }
+    private final Map<ServerPlayer, WeakReference<BlockEntity>> stations =
+        new WeakHashMap<>();
+
+    void useStation(ServerPlayer player, BlockEntity station) {
+        stations.put(player, new WeakReference<>(station));
+    }
+
+    public boolean canUseStation(ServerPlayer player) {
+        var reference = stations.get(player);
+        var station = reference == null ? null : reference.get();
+        return station != null && !station.isRemoved() && station.getLevel() == player.level()
+            && player.isAlive() && !player.isSpectator() && player.isWithinBlockInteractionRange(station.getBlockPos(), 0);
+    }
 
     public CharacterContentService(MinecraftServer server) {
         root = server.getWorldPath(LevelResource.ROOT).resolve("dndturn-content");

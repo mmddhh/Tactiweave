@@ -1,6 +1,6 @@
 package cc.sighs.twclassical.dice.client;
 
-import cc.sighs.twclassical.dice.DicePedestal;
+import cc.sighs.twclassical.dice.DiceBlock;
 import cc.sighs.twclassical.dice.DicePedestalEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -76,7 +76,7 @@ public final class DicePedestalRenderer implements BlockEntityRenderer<DicePedes
     }
 
     public static void register(EntityRenderersEvent.RegisterRenderers event) {
-        event.registerBlockEntityRenderer(DicePedestal.ENTITY.get(), DicePedestalRenderer::new);
+        event.registerBlockEntityRenderer(DiceBlock.ENTITY.get(), DicePedestalRenderer::new);
     }
 
     private DicePedestalRenderer(BlockEntityRendererProvider.Context context) {}

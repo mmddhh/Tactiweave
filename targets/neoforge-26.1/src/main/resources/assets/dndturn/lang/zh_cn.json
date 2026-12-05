@@ -348,7 +348,6 @@
   "screen.dndclasses.race.assign_incomplete": "请先分配完所有种族加成。",
   "screen.dndclasses.race.points_label": "种族点数",
   "screen.dndclasses.race.points_unspent": "请先把种族属性点分配完。",
-  "key.dndturn.character": "角色",
   "damage_type.dndturn.bludgeoning": "钝击",
   "damage_type.dndturn.piercing": "穿刺",
   "damage_type.dndturn.slashing": "挥砍",

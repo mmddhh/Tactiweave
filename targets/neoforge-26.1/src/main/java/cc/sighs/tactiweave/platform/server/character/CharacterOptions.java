@@ -46,7 +46,13 @@ public final class CharacterOptions {
         return new CharacterProtocol.Detail(value.toString());
     }
 
-    public static void send(ServerPlayer player) {
+    public static void openAt(ServerPlayer player, net.minecraft.world.level.block.entity.BlockEntity station) {
+        var content = ServerRuntime.content(player.level().getServer());
+        content.useStation(player, station);
+        if (content.canUseStation(player)) refresh(player, null);
+    }
+
+    static void send(ServerPlayer player) {
         refresh(player, null);
     }
 

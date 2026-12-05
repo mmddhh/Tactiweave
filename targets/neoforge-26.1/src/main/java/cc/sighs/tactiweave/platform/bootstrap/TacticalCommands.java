@@ -1,14 +1,11 @@
 package cc.sighs.tactiweave.platform.bootstrap;
 
 import cc.sighs.tactiweave.domain.character.Ability;
-import cc.sighs.tactiweave.domain.character.AbilityScores;
-import cc.sighs.tactiweave.platform.server.character.PlayerCharacterService;
 import cc.sighs.tactiweave.platform.network.EncounterProtocol;
 import cc.sighs.tactiweave.platform.server.runtime.EncounterRuntime;
 import cc.sighs.tactiweave.platform.server.network.CombatIntentHandler;
 import cc.sighs.tactiweave.platform.server.runtime.ServerRuntime;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import java.util.UUID;
 import net.minecraft.commands.CommandSourceStack;
@@ -40,42 +37,12 @@ public final class TacticalCommands {
                     }
                 })))
             .then(Commands.literal("character")
-                .then(Commands.literal("create")
-                    .then(Commands.argument("class", StringArgumentType.word())
-                        .then(Commands.argument("race", StringArgumentType.word())
-                            .then(Commands.argument("str", IntegerArgumentType.integer(8, 15))
-                                .then(Commands.argument("dex", IntegerArgumentType.integer(8, 15))
-                                    .then(Commands.argument("con", IntegerArgumentType.integer(8, 15))
-                                        .then(Commands.argument("int", IntegerArgumentType.integer(8, 15))
-                                            .then(Commands.argument("wis", IntegerArgumentType.integer(8, 15))
-                                                .then(Commands.argument("cha", IntegerArgumentType.integer(8, 15))
-                                                    .executes(TacticalCommands::createCharacter))))))))))
                 .then(Commands.literal("xp")
                     .then(Commands.literal("add")
                         .requires(Commands.hasPermission(Commands.LEVEL_ADMINS))
                         .then(Commands.argument("amount", IntegerArgumentType.integer(1, 1_000_000))
                             .executes(TacticalCommands::addExperience))))
-                .then(Commands.literal("asi").executes(context -> {
-                    cc.sighs.tactiweave.platform.server.character.CharacterAsi.open(
-                        context.getSource().getPlayerOrException());
-                    return 1;
-                }))
-                .then(Commands.literal("subclass").executes(context -> {
-                    cc.sighs.tactiweave.platform.server.character.CharacterSubclass.open(
-                        context.getSource().getPlayerOrException());
-                    return 1;
-                }))
-                .then(Commands.literal("sheet").executes(context -> {
-                    cc.sighs.tactiweave.platform.server.character.CharacterSheet.send(
-                        context.getSource().getPlayerOrException());
-                    return 1;
-                }))
-                .then(Commands.literal("show").executes(TacticalCommands::showCharacter))
-                .then(Commands.literal("ui").executes(context -> {
-                    cc.sighs.tactiweave.platform.server.character.CharacterOptions.send(
-                        context.getSource().getPlayerOrException());
-                    return 1;
-                })))
+                .then(Commands.literal("show").executes(TacticalCommands::showCharacter)))
             .then(Commands.literal("encounter")
                 .requires(Commands.hasPermission(Commands.LEVEL_ADMINS))
                 .then(Commands.literal("stop").then(Commands.argument("uuid", UuidArgument.uuid())
@@ -96,30 +63,6 @@ public final class TacticalCommands {
                 .then(Commands.literal("end").executes(context -> intent(context.getSource().getPlayerOrException(), EncounterProtocol.IntentKind.END_TURN)))
                 .then(Commands.literal("exit").executes(context -> intent(context.getSource().getPlayerOrException(), EncounterProtocol.IntentKind.EXIT)))));
     }
-    private static int createCharacter(CommandContext<CommandSourceStack> context) throws
-            com.mojang.brigadier.exceptions.CommandSyntaxException {
-        ServerPlayer player = context.getSource().getPlayerOrException();
-        var scores = new AbilityScores(
-            IntegerArgumentType.getInteger(context, "str"),
-            IntegerArgumentType.getInteger(context, "dex"),
-            IntegerArgumentType.getInteger(context, "con"),
-            IntegerArgumentType.getInteger(context, "int"),
-            IntegerArgumentType.getInteger(context, "wis"),
-            IntegerArgumentType.getInteger(context, "cha"));
-        try {
-            var state = PlayerCharacterService.create(player,
-                StringArgumentType.getString(context, "class"),
-                StringArgumentType.getString(context, "race"), scores);
-            context.getSource().sendSuccess(() -> Component.literal("Character created: "
-                + state.progression().classId() + " / " + state.progression().raceId()
-                + " level " + state.progression().level()), true);
-            return 1;
-        } catch (RuntimeException failure) {
-            context.getSource().sendFailure(Component.literal("Character creation rejected: " + failure.getMessage()));
-            return 0;
-        }
-    }
-
     private static int addExperience(CommandContext<CommandSourceStack> context) throws
             com.mojang.brigadier.exceptions.CommandSyntaxException {
         ServerPlayer player = context.getSource().getPlayerOrException();
@@ -141,7 +84,7 @@ public final class TacticalCommands {
         var character = ServerRuntime.encounters(player.level().getServer())
             .actorStates().state(player.getUUID()).persistent().character();
         if (!character.created()) {
-            context.getSource().sendFailure(Component.literal("No character; use /tactiweave character create"));
+            context.getSource().sendFailure(Component.literal("No character created"));
             return 0;
         }
         var p = character.progression();

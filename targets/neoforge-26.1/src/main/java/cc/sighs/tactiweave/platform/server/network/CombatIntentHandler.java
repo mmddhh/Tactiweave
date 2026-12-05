@@ -34,10 +34,8 @@ public final class CombatIntentHandler {
         registrar.playToServer(InspectionProtocol.Query.TYPE, InspectionProtocol.Query.CODEC, (payload, context) ->
             enqueue(context, player -> net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player,
                 ServerRuntime.encounters(player.level().getServer()).inspections().query(player, payload))));
-        registrar.playToServer(CharacterProtocol.RequestUi.TYPE, CharacterProtocol.RequestUi.CODEC, (payload, context) ->
-            enqueueInput(context, CharacterOptions::send));
         registrar.playToServer(CharacterProtocol.DetailRequest.TYPE, CharacterProtocol.DetailRequest.CODEC, (payload, context) ->
-            enqueueInput(context, player -> {
+            enqueueCharacter(context, player -> {
                 var catalog = ServerRuntime.content(player.level().getServer()).current();
                 var definition = catalog.classes().get(payload.classId());
                 if (!catalog.revision().equals(payload.revision()) || definition == null) {
@@ -47,7 +45,7 @@ public final class CombatIntentHandler {
                 CharacterOptions.sendDetail(player, definition, payload.page());
             }));
         registrar.playToServer(CharacterProtocol.CreateJson.TYPE, CharacterProtocol.CreateJson.CODEC, (payload, context) ->
-            enqueueInput(context, player -> {
+            enqueueCharacter(context, player -> {
                 var result = new JsonObject();
                 try {
                     var root = com.google.gson.JsonParser.parseString(payload.json()).getAsJsonObject();
@@ -84,7 +82,7 @@ public final class CombatIntentHandler {
                     CharacterOptions.refresh(player, UUID.fromString(result.get("page").getAsString()));
             }));
         registrar.playToServer(CharacterProtocol.AsiChoice.TYPE, CharacterProtocol.AsiChoice.CODEC, (payload, context) ->
-            enqueueInput(context, player -> {
+            enqueueCharacter(context, player -> {
                 try {
                     cc.sighs.tactiweave.platform.server.character.CharacterAsi.apply(player, payload.json());
                 } catch (RuntimeException failure) {
@@ -93,7 +91,7 @@ public final class CombatIntentHandler {
                 }
             }));
         registrar.playToServer(CharacterProtocol.SheetAction.TYPE, CharacterProtocol.SheetAction.CODEC, (payload, context) ->
-            enqueueInput(context, player -> {
+            enqueueCharacter(context, player -> {
                 try {
                     if ("asi".equals(payload.action())) {
                         cc.sighs.tactiweave.platform.server.character.CharacterAsi.open(player);
@@ -108,7 +106,7 @@ public final class CombatIntentHandler {
                 }
             }));
         registrar.playToServer(CharacterProtocol.SubclassChoice.TYPE, CharacterProtocol.SubclassChoice.CODEC, (payload, context) ->
-            enqueueInput(context, player -> {
+            enqueueCharacter(context, player -> {
                 try {
                     cc.sighs.tactiweave.platform.server.character.CharacterSubclass.apply(player, payload.id());
                 } catch (RuntimeException failure) {
@@ -131,6 +129,14 @@ public final class CombatIntentHandler {
         }));
         registrar.playToServer(CombatIntent.TYPE, CombatIntent.STREAM_CODEC,
             (payload, context) -> enqueueInput(context, player -> handleIntent(player, payload)));
+    }
+
+    private static void enqueueCharacter(net.neoforged.neoforge.network.handling.IPayloadContext context,
+                                         java.util.function.Consumer<ServerPlayer> command) {
+        enqueueInput(context, player -> {
+            if (ServerRuntime.content(player.level().getServer()).canUseStation(player)) command.accept(player);
+            else PacketDistributor.sendToPlayer(player, new CharacterProtocol.Reply(false, "Character station out of reach"));
+        });
     }
 
     private static void enqueueInput(net.neoforged.neoforge.network.handling.IPayloadContext context,

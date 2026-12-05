@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": ["A", "S"],
+  "key": {
+    "A": "minecraft:amethyst_shard",
+    "S": "minecraft:stone_slab"
+  },
+  "result": {
+    "id": "twclassical:dice_pedestal"
+  }
+}

@@ -6,6 +6,6 @@ import net.minecraft.world.level.block.state.BlockState;
 
 public final class DicePedestalEntity extends BlockEntity {
     public DicePedestalEntity(BlockPos pos, BlockState state) {
-        super(DicePedestal.ENTITY.get(), pos, state);
+        super(DiceBlock.ENTITY.get(), pos, state);
     }
 }

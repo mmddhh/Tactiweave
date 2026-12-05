@@ -45,14 +45,6 @@ public final class CharacterProtocol {
         public Type<Open> type() { return TYPE; }
     }
 
-    /** Client request for whichever character page is appropriate. */
-    public record RequestUi() implements CustomPacketPayload {
-        public static final Type<RequestUi> TYPE = new Type<>(Identifier.fromNamespaceAndPath(cc.sighs.tactiweave.platform.ModIdentity.MOD_ID, "character_request_ui"));
-        public static final StreamCodec<RegistryFriendlyByteBuf, RequestUi> CODEC = StreamCodec.of(
-            (buffer, value) -> {}, buffer -> new RequestUi());
-        public Type<RequestUi> type() { return TYPE; }
-    }
-
     /** Bound JSON emitted by the linked classes creation page. */
     public record CreateJson(String json) implements CustomPacketPayload {
         public CreateJson {

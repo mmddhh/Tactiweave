@@ -28,7 +28,7 @@ import net.neoforged.neoforge.registries.DeferredHolder;
 import net.minecraft.world.item.BlockItem;
 import com.mojang.serialization.MapCodec;
 
-public final class DicePedestal extends BaseEntityBlock {
+public final class DiceBlock extends BaseEntityBlock {
     private static final String ID = "dice_pedestal";
     private static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks("twclassical");
     private static final DeferredRegister.Items ITEMS = DeferredRegister.createItems("twclassical");
@@ -36,7 +36,7 @@ public final class DicePedestal extends BaseEntityBlock {
         DeferredRegister.create(Registries.CREATIVE_MODE_TAB, "twclassical");
     private static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES =
         DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, "twclassical");
-    private static final DeferredBlock<DicePedestal> BLOCK = BLOCKS.registerBlock(ID, DicePedestal::new,
+    private static final DeferredBlock<DiceBlock> BLOCK = BLOCKS.registerBlock(ID, DiceBlock::new,
         () -> Properties.of().strength(1.5F).noOcclusion());
     private static final DeferredItem<BlockItem> ITEM = ITEMS.registerSimpleBlockItem(BLOCK);
     private static final DeferredHolder<CreativeModeTab, CreativeModeTab> TACTIWEAVE_TAB =
@@ -48,7 +48,7 @@ public final class DicePedestal extends BaseEntityBlock {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<DicePedestalEntity>> ENTITY =
         BLOCK_ENTITIES.register(ID, () -> new BlockEntityType<>(DicePedestalEntity::new, BLOCK.get()));
 
-    private static final MapCodec<DicePedestal> CODEC = simpleCodec(DicePedestal::new);
+    private static final MapCodec<DiceBlock> CODEC = simpleCodec(DiceBlock::new);
     private static final VoxelShape BASE = Block.box(0, 0, 0, 16, 2, 16);
     private static final VoxelShape OUTLINE = Shapes.or(BASE, Block.box(0.5, 2, 0.5, 15.5, 16, 15.5));
 
@@ -59,12 +59,12 @@ public final class DicePedestal extends BaseEntityBlock {
         TABS.register(modBus);
     }
 
-    private DicePedestal(Properties properties) {
+    private DiceBlock(Properties properties) {
         super(properties);
     }
 
     @Override
-    protected MapCodec<DicePedestal> codec() {
+    protected MapCodec<DiceBlock> codec() {
         return CODEC;
     }
 
@@ -95,8 +95,8 @@ public final class DicePedestal extends BaseEntityBlock {
 
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-        if (player instanceof ServerPlayer serverPlayer) {
-            CharacterOptions.send(serverPlayer);
+        if (player instanceof ServerPlayer serverPlayer && level.getBlockEntity(pos) instanceof DicePedestalEntity station) {
+            CharacterOptions.openAt(serverPlayer, station);
         }
         return InteractionResult.SUCCESS;
     }
