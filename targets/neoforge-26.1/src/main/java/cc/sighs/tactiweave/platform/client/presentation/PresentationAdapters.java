@@ -23,14 +23,14 @@ public final class PresentationAdapters {
         /** Called once per client update. Must not mutate the entity or retain it. */
         Frame update(Entity entity, Input input);
     }
-    public record Adapter(String id, int version, Set<Channel> channels, Set<Port> ports,
+    public record Adapter(String id, Set<Channel> channels, Set<Port> ports,
                           BiPredicate<Entity, Object> matches, Function<Entity, State> create) {
-        public Adapter(String id, int version, Set<Channel> channels,
+        public Adapter(String id, Set<Channel> channels,
                        BiPredicate<Entity, Object> matches, Function<Entity, State> create) {
-            this(id, version, channels, Set.of(), matches, create);
+            this(id, channels, Set.of(), matches, create);
         }
         public Adapter {
-            if (!id.matches("[a-z0-9_.-]+:[a-z0-9_./-]+") || id.length() > 128 || version < 1)
+            if (!id.matches("[a-z0-9_.-]+:[a-z0-9_./-]+") || id.length() > 128)
                 throw new IllegalArgumentException("presentation identity");
             channels = Set.copyOf(channels);
             ports = Set.copyOf(ports);

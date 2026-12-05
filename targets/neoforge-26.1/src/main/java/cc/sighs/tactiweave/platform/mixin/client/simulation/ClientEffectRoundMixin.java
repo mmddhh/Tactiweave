@@ -1,5 +1,7 @@
 package cc.sighs.tactiweave.platform.mixin.client.simulation;
 
+import cc.sighs.tactiweave.platform.client.presentation.HeldEffectPresentation;
+
 import cc.sighs.tactiweave.platform.client.simulation.ClientEntitySimulation;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;

@@ -23,19 +23,18 @@ import static cc.sighs.tactiweave.platform.client.presentation.PresentationAdapt
 public final class BuiltinPresentation {
     public BuiltinPresentation(IEventBus modBus) {
         modBus.addListener(DicePedestalRenderer::register);
-        PresentationAdapters.register(new Adapter("dndturn:humanoid", 1,
-            Set.of(Channel.AGE, Channel.GAIT, Channel.ATTACK, Channel.USE, Channel.HURT),
+        PresentationAdapters.register(new Adapter("dndturn:humanoid", Set.of(Channel.AGE, Channel.GAIT, Channel.ATTACK, Channel.USE, Channel.HURT),
             Set.of(Port.HUMANOID_HANDS),
             (entity, renderer) -> entity instanceof Player && renderer.getClass() == AvatarRenderer.class
                 && ((LivingEntityRenderer<?, ?, ?>)renderer).getModel().getClass() == net.minecraft.client.model.player.PlayerModel.class
                 || entity.getClass() == Zombie.class && renderer.getClass() == ZombieRenderer.class
                 && ((LivingEntityRenderer<?, ?, ?>)renderer).getModel().getClass() == net.minecraft.client.model.monster.zombie.ZombieModel.class,
             entity -> new Humanoid()));
-        PresentationAdapters.register(new Adapter("dndturn:bat", 1, Set.of(Channel.AGE, Channel.SPECIAL, Channel.HURT),
+        PresentationAdapters.register(new Adapter("dndturn:bat", Set.of(Channel.AGE, Channel.SPECIAL, Channel.HURT),
             (entity, renderer) -> entity.getClass() == Bat.class && renderer.getClass() == BatRenderer.class
                 && ((LivingEntityRenderer<?, ?, ?>)renderer).getModel().getClass() == net.minecraft.client.model.ambient.BatModel.class,
             entity -> new BatState((Bat)entity)));
-        PresentationAdapters.register(new Adapter("dndturn:item", 1, Set.of(Channel.AGE),
+        PresentationAdapters.register(new Adapter("dndturn:item", Set.of(Channel.AGE),
             (entity, renderer) -> entity.getClass() == ItemEntity.class && renderer.getClass() == ItemEntityRenderer.class,
             entity -> (current, input) -> (target, weight, partial) -> {}));
     }
