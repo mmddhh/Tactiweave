@@ -82,6 +82,7 @@ public final class CharacterProtocol {
         public SheetAction {
             Objects.requireNonNull(action);
             if (!action.equals("asi") && !action.equals("subclass")
+                && !action.matches("level/[0-9]{1,19}/[0-9]{1,2}/[0-9]{1,10}")
                 && !action.matches("page/[0-9]{1,19}/[0-9]{1,6}")
                 && !action.matches("(un)?prepare/[0-9]{1,19}/[0-9a-f-]{36}")) throw new IllegalArgumentException("sheet action");
         }

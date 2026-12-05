@@ -32,7 +32,7 @@ public final class WitchPotions extends MinecraftAbilityAdapter {
     private final int turns;
 
     private WitchPotions(String id, boolean drink, int turns) {
-        super(new AbilityDefinition(id, 1, drink ? "Drink healing potion" : "Throw splash potion",
+        super(new AbilityDefinition(id, drink ? "Drink healing potion" : "Throw splash potion",
             ActionIntent.Capability.USE_ITEM, Set.of(drink ? ActionIntent.TargetKind.SELF : ActionIntent.TargetKind.ENTITY),
             AbilityDefinition.Activation.MANUAL, ActionCost.USE, RuleFacts.AVAILABILITY, id,
             AbilityDefinition.TargetPolicy.NATIVE_INTERACTION, AbilityDefinition.Learning.UNAVAILABLE));
@@ -52,16 +52,16 @@ public final class WitchPotions extends MinecraftAbilityAdapter {
             public int priority() { return 0; }
             public boolean matches(LiveActorContext actor) { return actor.body() instanceof Witch; }
             public ActorDefinition definition(LiveActorContext actor) {
-                return new ActorDefinition(ROLE, 1, Set.of(), new FactSlice(Map.of(WOUNDED, wounded(actor)), Map.of()),
-                    List.of(new EffectDefinition.Grant(DRINK.id(), 1), new EffectDefinition.Grant(THROW.id(), 1)),
+                return new ActorDefinition(ROLE, Set.of(), new FactSlice(Map.of(WOUNDED, wounded(actor)), Map.of()),
+                    List.of(new EffectDefinition.Grant(DRINK.id()), new EffectDefinition.Grant(THROW.id())),
                     ActorDefinition.Classification.unspecified(), Map.of());
             }
         });
         AiPlanner.register(ROLE, WitchPotions::choose);
-        AiDefinitions.register(ROLE, 1, new AiDefinition(ROLE, 1, ROLE, Set.of(),
+        AiDefinitions.register(ROLE, new AiDefinition(ROLE, ROLE, Set.of(),
             AiDefinition.TargetPreference.COMMITTED_OR_HOSTILE_ACTORS, AiDefinition.Positioning.GROUND_OPPORTUNITY,
             AiDefinition.ResourcePreference.CONSERVATIVE, AiDefinition.RiskPreference.AUDITED_OPPORTUNITIES_ONLY,
-            ActorFacts.DECISION, new AiDefinition.Provenance(AiDefinition.Source.EXPLICIT_PROVIDER, ROLE, 1, "Witch potions")));
+            ActorFacts.DECISION, new AiDefinition.Provenance(AiDefinition.Source.EXPLICIT_PROVIDER, ROLE, "Witch potions")));
     }
 
     private static AiPlanner.Decision choose(AiDecisionContext context) {

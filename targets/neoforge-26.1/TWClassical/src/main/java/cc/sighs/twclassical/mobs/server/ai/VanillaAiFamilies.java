@@ -21,11 +21,10 @@ public final class VanillaAiFamilies {
     }
     private static boolean ground(Mob mob) { return mob instanceof PathfinderMob && mob.getNavigation() instanceof GroundPathNavigation; }
     private static void register(String id, java.util.function.Predicate<Mob> matches, AiDefinition.TargetPreference preference) {
-        AiDefinitions.registerFamily(new AiDefinitions.Family(id, 1, 0, matches,
-                new AiDefinition(id, 1, "dndturn:shared_ground", Set.of("BOUNDED_PROPOSALS"), preference,
+        AiDefinitions.registerFamily(new AiDefinitions.Family(id, 0, matches,
+                new AiDefinition(id, "dndturn:shared_ground", Set.of("BOUNDED_PROPOSALS"), preference,
                         AiDefinition.Positioning.GROUND_OPPORTUNITY, AiDefinition.ResourcePreference.CONSERVATIVE,
                         AiDefinition.RiskPreference.AUDITED_OPPORTUNITIES_ONLY, ActorFacts.DECISION,
-                        new AiDefinition.Provenance(AiDefinition.Source.AUDITED_NATIVE_FAMILY, id, 1,
-                                "Minecraft 26.1 / NeoForge 26.1.2.84; capability authorization remains independent"))));
+                        new AiDefinition.Provenance(AiDefinition.Source.AUDITED_NATIVE_FAMILY, id, "Minecraft 26.1 / NeoForge 26.1.2.84; capability authorization remains independent"))));
     }
 }

@@ -15,15 +15,15 @@ import net.minecraft.world.entity.Mob;
 /** First-use definition bake. Cache keys contain cold compatibility identity, never equipment/perception.
  * Native classes remain here, never in the planner or AI runtime state. */
 public final class AiDefinitions {
-    private record ActorKey(String id, int version) {}
+    private record ActorKey(String id) {}
     private record BakeKey(ActorKey actor, Class<?> implementation, Class<?> navigation) {}
     private static final Map<ActorKey, AiDefinition> explicit = new HashMap<>();
     private static final Map<BakeKey, AiDefinition> baked = new HashMap<>();
     private static boolean frozen;
-    public record Family(String id, int version, int priority, java.util.function.Predicate<Mob> matches,
+    public record Family(String id, int priority, java.util.function.Predicate<Mob> matches,
                          AiDefinition definition) {
         public Family { FactKey.requireId(id); Objects.requireNonNull(matches); Objects.requireNonNull(definition);
-            if (version < 1 || definition.provenance().source() != AiDefinition.Source.AUDITED_NATIVE_FAMILY)
+            if (definition.provenance().source() != AiDefinition.Source.AUDITED_NATIVE_FAMILY)
                 throw new IllegalArgumentException("audited AI family evidence required"); }
     }
     private static final Map<String, Family> families = new LinkedHashMap<>();
@@ -51,17 +51,17 @@ public final class AiDefinitions {
         }
         return new Compatibility(definition(actor, mob), candidates, truncated);
     }
-    public static synchronized void register(String actorId, int actorVersion, AiDefinition definition) {
+    public static synchronized void register(String actorId, AiDefinition definition) {
         FactKey.requireId(actorId);
-        if (frozen || actorVersion < 1 || explicit.size() >= 128) throw new IllegalStateException("AI registration closed");
+        if (frozen || explicit.size() >= 128) throw new IllegalStateException("AI registration closed");
         if (definition.provenance().source() != AiDefinition.Source.EXPLICIT_PROVIDER)
             throw new IllegalArgumentException("explicit provider provenance required");
-        if (explicit.putIfAbsent(new ActorKey(actorId, actorVersion), definition) != null)
+        if (explicit.putIfAbsent(new ActorKey(actorId), definition) != null)
             throw new IllegalArgumentException("duplicate actor AI binding");
     }
     public static synchronized void freeze() { SEMANTICS.freeze(); AiPlanner.freeze(); frozen = true; }
     public static synchronized AiDefinition definition(ActorDefinition actor, Mob mob) {
-        var key = new ActorKey(actor.id(), actor.version());
+        var key = new ActorKey(actor.id());
         var provided = explicit.get(key);
         if (provided != null && !provided.traits().contains(AiDefinition.FAMILY_TARGETING)) return provided;
         var cacheKey = new BakeKey(key, mob.getClass(), mob.getNavigation().getClass());
@@ -86,11 +86,10 @@ public final class AiDefinitions {
         var preference = mob instanceof net.minecraft.world.entity.monster.Enemy
                 ? AiDefinition.TargetPreference.VISIBLE_PLAYERS_OR_HOSTILE_ACTORS : AiDefinition.TargetPreference.COMMITTED_OR_HOSTILE_ACTORS;
         String id = "dndturn:generic_combat";
-        var definition = new AiDefinition(id, 1, "dndturn:shared_ground", Set.of("BOUNDED_PROPOSALS"), preference,
+        var definition = new AiDefinition(id, "dndturn:shared_ground", Set.of("BOUNDED_PROPOSALS"), preference,
             movement ? AiDefinition.Positioning.MOVEMENT_OPPORTUNITY : AiDefinition.Positioning.STATIONARY,
             AiDefinition.ResourcePreference.CONSERVATIVE, AiDefinition.RiskPreference.AUDITED_OPPORTUNITIES_ONLY, ActorFacts.DECISION,
-            new AiDefinition.Provenance(source, "dndturn:native_ai_translation", 1,
-                "Minecraft 26.1 / NeoForge 26.1.2.84; default native facts and shared abilities; navigation checked independently"));
+            new AiDefinition.Provenance(source, "dndturn:native_ai_translation", "Minecraft 26.1 / NeoForge 26.1.2.84; default native facts and shared abilities; navigation checked independently"));
         baked.put(cacheKey, definition);
         return definition;
     }

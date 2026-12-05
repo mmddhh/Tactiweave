@@ -53,7 +53,7 @@ public final class ActorHistoryChecks {
             try {
                 h.assertTrue(service.actorStates().fault(player.getUUID()) == null, "player still quarantined");
                 service.actorStates().close();
-                var saved = server.getDataStorage().computeIfAbsent(ActorSavedData.TYPE).restore();
+                server.getDataStorage().computeIfAbsent(ActorSavedData.TYPE).restore(cc.sighs.tactiweave.platform.server.persistence.PersistenceTestAccess.live(server));
                 player.getInventory().setItem(3, new ItemStack(Items.IRON_SWORD));
                 // The field only admits mobs with an actual directed lock; presence alone is not enough.
                 mob.setTarget(player);
@@ -88,10 +88,13 @@ public final class ActorHistoryChecks {
                     EffectDefinition.Clock.SIMULATION_STEP,n)),ActorStates.DeliveryStatus.COMPLETED));
         }
         owner.restoreDeliveries(events); owner.fault(actor,"ACTIVATION_FAILED:IllegalStateException");
-        var data = new ActorSavedData(); data.update(owner); var restored = data.restore();
+        var directory = cc.sighs.tactiweave.platform.server.persistence.PersistenceTestAccess.directory(h);
+        var data = new ActorSavedData();
+        data.restore(directory);
+        data.update(owner); var restored = data.restore(directory);
         h.assertTrue(restored.compactSimulationHistory()==16384,"completed clock history not compacted");
-        data.update(restored); restored = data.restore();
-        data.update(restored); restored = data.restore();
+        data.update(restored); restored = data.restore(directory);
+        data.update(restored); restored = data.restore(directory);
         var first = events.getFirst();
         h.assertTrue(restored.registerReactions(first.root(),actor,first.events()).status()==ActorStates.DeliveryStatus.COMPLETED,
                 "archived event replayed after codec roundtrip");

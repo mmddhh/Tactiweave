@@ -4,8 +4,8 @@ import java.util.*;
 
 /** Definition-owned, version keyed, frozen registry; unknown semantics grant nothing. */
 public final class AiAbilitySemantics {
-    public record Key(String id, int version) {
-        public Key { Objects.requireNonNull(id); if (version < 1) throw new IllegalArgumentException("version"); }
+    public record Key(String id) {
+        public Key { Objects.requireNonNull(id);  }
     }
     private final Map<Key, Set<AiAffordance>> values = new LinkedHashMap<>();
     private boolean frozen;
@@ -14,5 +14,5 @@ public final class AiAbilitySemantics {
         if (values.putIfAbsent(key, Set.copyOf(semantics)) != null) throw new IllegalArgumentException("duplicate AI semantics");
     }
     public synchronized void freeze() { frozen = true; }
-    public synchronized Set<AiAffordance> get(String id, int version) { return values.getOrDefault(new Key(id, version), Set.of()); }
+    public synchronized Set<AiAffordance> get(String id) { return values.getOrDefault(new Key(id), Set.of()); }
 }

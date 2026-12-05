@@ -30,8 +30,8 @@ import java.util.stream.Stream;
 public final class CharacterContentLoader {
     private static final int MAX_FILES = RulesCatalog.MAX_ENTRIES;
     private static final int MAX_FILE_BYTES = 64 * 1024;
-    private static final Set<String> CLASS_FIELDS = Set.of("id", "version", "name", "hit_die", "saves");
-    private static final Set<String> RACE_FIELDS = Set.of("id", "version", "name", "speed", "size", "ability_boosts");
+    private static final Set<String> CLASS_FIELDS = Set.of("id", "name", "hit_die", "saves");
+    private static final Set<String> RACE_FIELDS = Set.of("id", "name", "speed", "size", "ability_boosts");
 
     private static final Map<String, EquipmentRules.Weapon> weapons = new LinkedHashMap<>();
     private static final Map<String, EquipmentRules.Armor> armor = new LinkedHashMap<>();
@@ -48,18 +48,18 @@ public final class CharacterContentLoader {
     public static boolean ordinaryAmmo(String id) { return ordinaryAmmo.contains(id); }
     private static boolean hasTurnDefaults;
     private static final Map<CharacterPolicy.Reference, CharacterPolicy> policies = new LinkedHashMap<>();
-    private static CharacterPolicy.Reference legacyPolicy;
+    private static CharacterPolicy.Reference defaultPolicy;
 
-    public static synchronized void registerPolicy(CharacterPolicy.Reference reference, CharacterPolicy policy, boolean legacy) {
+    public static synchronized void registerPolicy(CharacterPolicy.Reference reference, CharacterPolicy policy, boolean useAsDefault) {
         java.util.Objects.requireNonNull(reference);
         java.util.Objects.requireNonNull(policy);
-        if (frozen || policies.size() >= RulesCatalog.MAX_ENTRIES || policies.containsKey(reference) || legacy && legacyPolicy != null)
+        if (frozen || policies.size() >= RulesCatalog.MAX_ENTRIES || policies.containsKey(reference) || useAsDefault && defaultPolicy != null)
             throw new IllegalStateException("character policy registration conflict");
         policies.put(reference, policy);
-        if (legacy) legacyPolicy = reference;
+        if (useAsDefault) defaultPolicy = reference;
     }
     static CharacterPolicy policy(CharacterClass definition) {
-        var reference = definition.policy() == null ? legacyPolicy : definition.policy();
+        var reference = definition.policy() == null ? defaultPolicy : definition.policy();
         var policy = policies.get(reference);
         if (policy == null) throw new IllegalStateException("character policy unavailable for " + definition.id());
         return policy;
@@ -89,17 +89,6 @@ public final class CharacterContentLoader {
         combined.putAll(entries);
         return combined;
     }
-    private static CatalogDefaults preDefaultsCatalog;
-
-    /** Rules for the historical six-field RulesCatalog, before providers could define defaults. */
-    public static synchronized void registerPreDefaultsCatalog(CatalogDefaults historical) {
-        if (frozen || preDefaultsCatalog != null) throw new IllegalStateException("legacy catalog rules already registered or frozen");
-        preDefaultsCatalog = java.util.Objects.requireNonNull(historical);
-    }
-    public static CatalogDefaults preDefaultsCatalog() {
-        if (preDefaultsCatalog == null) throw new IllegalStateException("legacy catalog rules provider unavailable");
-        return preDefaultsCatalog;
-    }
     public static CatalogDefaults installedDefaults() { return defaults; }
 
     public static synchronized void registerEquipment(Map<String, EquipmentRules.Weapon> newWeapons,
@@ -122,20 +111,27 @@ public final class CharacterContentLoader {
     public static RulesCatalog load(Path root) {
         Map<String, CharacterClass> classes = new LinkedHashMap<>();
         Map<String, CharacterRace> races = new LinkedHashMap<>();
-        Map<String, cc.sighs.tactiweave.domain.mob.MobDefinition> mobs = new LinkedHashMap<>();
+        var characterPacks = new LinkedHashMap<String, String>();
+        var mobs = new MobTemplates();
+        var options = new CharacterChildren();
         try {
-            loadInstalledCatalogs(classes, races, mobs);
-            loadClasses(root.resolve("classes"), classes);
-            loadRaces(root.resolve("races"), races);
-            loadMobs(root.resolve("mobs"), mobs);
+            loadInstalledCatalogs(classes, races, mobs, options, characterPacks);
+            loadClasses(root.resolve("classes"), classes, characterPacks);
+            loadRaces(root.resolve("races"), races, characterPacks);
+            for (String key : List.of("subclasses", "subraces"))
+                for (Path file : files(root.resolve(key))) options.add(key, read(file), file);
+            options.bind(classes, races);
+            for (Path file : files(root.resolve("mob_behaviors"))) mobs.addBehavior(read(file), file);
+            for (Path file : files(root.resolve("mob_families"))) mobs.add(read(file), file, true, true);
+            for (Path file : files(root.resolve("mobs"))) mobs.add(read(file), file, false, true);
         } catch (IOException error) {
             throw new IllegalStateException("cannot load character content from " + root, error);
         }
-        return new RulesCatalog(UUID.randomUUID().toString(), classes, races, mobs, weapons, armor, defaults);
+        return new RulesCatalog(UUID.randomUUID().toString(), classes, races, mobs.resolve(), weapons, armor, defaults, characterPacks);
     }
 
     private static void loadInstalledCatalogs(Map<String, CharacterClass> classes, Map<String, CharacterRace> races,
-                                              Map<String, cc.sighs.tactiweave.domain.mob.MobDefinition> mobs)
+                                              MobTemplates mobs, CharacterChildren options, Map<String, String> characterPacks)
             throws IOException {
         var seenClasses = new HashSet<String>();
         var seenRaces = new HashSet<String>();
@@ -144,54 +140,46 @@ public final class CharacterContentLoader {
             String prefix = "data/" + mod.getModId();
             String resource = prefix + "/tactiweave/catalog.json";
             var stream = contents.openFile(resource);
-            if (stream == null) {
-                resource = prefix + "/dndturn/catalog.json";
-                stream = contents.openFile(resource);
-            }
             Path file = Path.of(resource);
             JsonObject catalog;
             try (var input = stream) {
                 if (input == null) continue;
                 catalog = read(input, file);
             }
+            MobDefinitionLoader.rejectUnknown(catalog, Set.of("classes", "races", "subclasses", "subraces", "mobs", "mob_families", "mob_behaviors"), file);
+            for (String key : List.of("classes", "races", "subclasses", "subraces")) if (catalog.has(key))
+                for (var value : array(catalog, key, file))
+                    characterPacks.put(key + "/" + string(value.getAsJsonObject(), "id", file), mod.getModId());
+            for (String key : List.of("subclasses", "subraces")) if (catalog.has(key))
+                for (var value : array(catalog, key, file)) options.add(key, value.getAsJsonObject(), file);
+            if (catalog.has("mob_behaviors")) for (var value : array(catalog, "mob_behaviors", file))
+                mobs.addBehavior(value.getAsJsonObject(), file);
             if (catalog.has("classes"))
                 for (var value : array(catalog, "classes", file))
                     loadClass(value.getAsJsonObject(), file, classes, seenClasses);
             if (catalog.has("races"))
                 for (var value : array(catalog, "races", file))
                     loadRace(value.getAsJsonObject(), file, races, seenRaces);
-            if (catalog.has("mobs"))
-                for (var value : array(catalog, "mobs", file)) {
-                    var mob = MobDefinitionLoader.read(value.getAsJsonObject(), file);
-                    if (mobs.putIfAbsent(mob.id(), mob) != null)
-                        throw new IllegalArgumentException("duplicate mob " + mob.id() + " in " + file);
-                }
+            for (String key : List.of("mob_families", "mobs")) if (catalog.has(key))
+                for (var value : array(catalog, key, file))
+                    mobs.add(value.getAsJsonObject(), file, key.equals("mob_families"), false);
         }
     }
 
-    private static void loadMobs(Path directory, Map<String, cc.sighs.tactiweave.domain.mob.MobDefinition> target)
-            throws IOException {        Set<String> seen = new HashSet<>();
-        for (Path file : files(directory)) {
-            var json = read(file);
-            var mob = MobDefinitionLoader.read(json, file);
-            if (!seen.add(mob.id())) throw new IllegalArgumentException("duplicate mob id: " + mob.id() + " in " + file);
-            target.put(mob.id(), mob);
-        }
-    }
-
-    private static void loadClasses(Path directory, Map<String, CharacterClass> target) throws IOException {
+    private static void loadClasses(Path directory, Map<String, CharacterClass> target, Map<String, String> packs) throws IOException {
         Set<String> seen = new HashSet<>();
         for (Path file : files(directory)) {
             JsonObject json = read(file);
             loadClass(json, file, target, seen);
+            packs.remove("classes/" + string(json, "id", file));
         }
     }
 
     private static void loadClass(JsonObject json, Path file, Map<String, CharacterClass> target,
                                   Set<String> seen) {
         requireFields(json, CLASS_FIELDS, file);
+        MobDefinitionLoader.rejectUnknown(json, Set.of("id", "name", "hit_die", "saves", "asi_levels", "subclass_level", "equipment", "policy"), file);
         String id = string(json, "id", file);
-        int version = integer(json, "version", file);
         String name = string(json, "name", file);
         int hitDie = integer(json, "hit_die", file);
         var saves = new HashSet<Ability>();
@@ -200,8 +188,6 @@ public final class CharacterContentLoader {
         var levels = new HashSet<Integer>();
         for (var value : array(json, "asi_levels", file))
             if (!levels.add(value.getAsBigDecimal().intValueExact())) throw new IllegalArgumentException("duplicate ASI level");
-        var subclasses = new ArrayList<String>();
-        for (var value : array(json, "subclasses", file)) subclasses.add(value.getAsString());
         var kits = new LinkedHashMap<String, List<CharacterClass.Stack>>();
         object(json, "equipment", file).entrySet().forEach(entry -> {
             var stacks = new ArrayList<CharacterClass.Stack>();
@@ -213,32 +199,30 @@ public final class CharacterContentLoader {
             }
             kits.put(entry.getKey(), stacks);
         });
-        var reference = legacyPolicy;
-        if (json.has("policy")) {
-            var value = object(json, "policy", file);
-            reference = new CharacterPolicy.Reference(string(value, "id", file), integer(value, "version", file));
-        }
-        CharacterClass characterClass = new CharacterClass(id, version, name, hitDie, saves, levels,
-            integer(json, "subclass_level", file), subclasses, kits, reference);
+        var reference = defaultPolicy;
+        if (json.has("policy")) reference = new CharacterPolicy.Reference(string(json, "policy", file));
+        CharacterClass characterClass = new CharacterClass(id, name, hitDie, saves, levels,
+            integer(json, "subclass_level", file), List.of(), kits, reference);
         policy(characterClass);
         if (seen != null && !seen.add(id))
             throw new IllegalArgumentException("duplicate class id " + id + " in " + file);
         target.put(id, characterClass);
     }
 
-    private static void loadRaces(Path directory, Map<String, CharacterRace> target) throws IOException {
+    private static void loadRaces(Path directory, Map<String, CharacterRace> target, Map<String, String> packs) throws IOException {
         Set<String> seen = new HashSet<>();
         for (Path file : files(directory)) {
             JsonObject json = read(file);
             loadRace(json, file, target, seen);
+            packs.remove("races/" + string(json, "id", file));
         }
     }
 
     private static void loadRace(JsonObject json, Path file, Map<String, CharacterRace> target,
                                  Set<String> seen) {
         requireFields(json, RACE_FIELDS, file);
+        MobDefinitionLoader.rejectUnknown(json, RACE_FIELDS, file);
         String id = string(json, "id", file);
-        int version = integer(json, "version", file);
         String name = string(json, "name", file);
         int speed = integer(json, "speed", file);
         String size = string(json, "size", file);
@@ -247,13 +231,7 @@ public final class CharacterContentLoader {
         for (var entry : boostJson.entrySet()) {
             boosts.put(Ability.byId(entry.getKey()), integer(boostJson, entry.getKey(), file));
         }
-        var slots = new LinkedHashMap<String, List<Integer>>();
-        object(json, "subraces", file).entrySet().forEach(entry -> {
-            var values = new ArrayList<Integer>();
-            for (var value : entry.getValue().getAsJsonArray()) values.add(value.getAsBigDecimal().intValueExact());
-            slots.put(entry.getKey(), values);
-        });
-        CharacterRace race = new CharacterRace(id, version, name, speed, size, boosts, slots);
+        CharacterRace race = new CharacterRace(id, name, speed, size, boosts, Map.of());
         if (seen != null && !seen.add(id))
             throw new IllegalArgumentException("duplicate race id " + id + " in " + file);
         target.put(id, race);

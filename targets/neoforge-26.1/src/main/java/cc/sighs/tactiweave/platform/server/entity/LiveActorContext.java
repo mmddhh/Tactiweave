@@ -10,7 +10,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 
 /** Stack-scoped current instance. This context grants no execution permission and is never saved. */
-public record LiveActorContext(LivingEntity body, Facts facts) {
+public record LiveActorContext(LivingEntity body, Facts facts, RulesCatalog admissionCatalog) {
     /** Explicit read-only ports. These never expose another runtime owner. */
     public interface Facts {
         cc.sighs.tactiweave.domain.actor.ActorStates.State state(UUID actor);
@@ -28,7 +28,8 @@ public record LiveActorContext(LivingEntity body, Facts facts) {
         boolean hostile(UUID encounter, UUID actor, UUID target);
         void requireAbilityWork(UUID actor, UUID encounter, cc.sighs.tactiweave.platform.server.budget.AbilityWorkBudget.Work work);
     }
-    public LiveActorContext(LivingEntity body) { this(body, null); }
+    public LiveActorContext(LivingEntity body) { this(body, null, null); }
+    public LiveActorContext(LivingEntity body, Facts facts) { this(body, facts, null); }
     public Facts requireFacts() { return Objects.requireNonNull(facts, "actor query facts were not supplied"); }
     public cc.sighs.tactiweave.domain.actor.ActorStates.State state() { return requireFacts().state(id()); }
 

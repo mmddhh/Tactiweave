@@ -27,7 +27,7 @@ public final class WardenMovement implements MovementPorts.Port {
             var pos = heard.get();
             if (LoadedChunks.contains(actor.level(), pos) && state.region().containsBlock(pos.getX(), pos.getY(), pos.getZ())
                     && !pos.closerThan(warden.blockPosition(), 2))
-                return new ActionIntent("dndturn:move", 1, ActionIntent.Capability.MOVE,
+                return new ActionIntent("dndturn:move", ActionIntent.Capability.MOVE,
                     new ActionIntent.Target(ActionIntent.TargetKind.GROUND, state.region().dimension(), null,
                         MinecraftCoordinates.cell(pos), -1, 0, 0, 0), GrantEvidence.basic());
         }

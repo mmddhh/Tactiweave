@@ -42,12 +42,12 @@ public final class EvokerAbilities {
     private static final MobTurnEffect RECHARGING = new MobTurnEffect("twclassical:evoker_summon_recharge");
 
     private static final AbilityDefinition DEFINITION = new AbilityDefinition(
-        SUMMON, 1, "Summon vexes", ActionIntent.Capability.USE_ITEM, Set.of(ActionIntent.TargetKind.ENTITY),
+        SUMMON, "Summon vexes", ActionIntent.Capability.USE_ITEM, Set.of(ActionIntent.TargetKind.ENTITY),
         AbilityDefinition.Activation.MANUAL, ActionCost.USE, RuleFacts.AVAILABILITY, SUMMON,
         AbilityDefinition.TargetPolicy.NATIVE_INTERACTION, OperationRecord.Kind.USE_ITEM,
         Map.of(), AbilityDefinition.Learning.UNAVAILABLE);
     private static final AbilityDefinition FANG_DEFINITION = new AbilityDefinition(
-        FANGS, 1, "Evoker fangs", ActionIntent.Capability.USE_ITEM, Set.of(ActionIntent.TargetKind.ENTITY),
+        FANGS, "Evoker fangs", ActionIntent.Capability.USE_ITEM, Set.of(ActionIntent.TargetKind.ENTITY),
         AbilityDefinition.Activation.MANUAL, ActionCost.USE, RuleFacts.AVAILABILITY, FANGS,
         AbilityDefinition.TargetPolicy.NATIVE_INTERACTION, OperationRecord.Kind.USE_ITEM,
         Map.of(), AbilityDefinition.Learning.UNAVAILABLE);
@@ -65,8 +65,8 @@ public final class EvokerAbilities {
             public int priority() { return 20; }
             public boolean matches(LiveActorContext actor) { return actor.body() instanceof Evoker; }
             public ActorDefinition definition(LiveActorContext actor) {
-                return new ActorDefinition(id(), 1, Set.of(), new FactSlice(Map.of(), Map.of()),
-                    List.of(new EffectDefinition.Grant(SUMMON, 1), new EffectDefinition.Grant(FANGS, 1)),
+                return new ActorDefinition(id(), Set.of(), new FactSlice(Map.of(), Map.of()),
+                    List.of(new EffectDefinition.Grant(SUMMON), new EffectDefinition.Grant(FANGS)),
                     ActorDefinition.Classification.unspecified(), Map.of());
             }
         });
@@ -85,21 +85,20 @@ public final class EvokerAbilities {
                 return propose(context, FANGS, target.id());
             return fallback(context, "NO_TARGET_IN_RANGE");
         });
-        AiDefinitions.register("dndturn:evoker", 1, new AiDefinition("dndturn:evoker", 1, SUMMON, Set.of(),
+        AiDefinitions.register("dndturn:evoker", new AiDefinition("dndturn:evoker", SUMMON, Set.of(),
             AiDefinition.TargetPreference.VISIBLE_PLAYERS_OR_HOSTILE_ACTORS,
             AiDefinition.Positioning.GROUND_OPPORTUNITY, AiDefinition.ResourcePreference.CONSERVATIVE,
             AiDefinition.RiskPreference.AUDITED_OPPORTUNITIES_ONLY, ActorFacts.DECISION,
-            new AiDefinition.Provenance(AiDefinition.Source.EXPLICIT_PROVIDER, "dndturn:evoker", 1,
-                "Evoker summon action; four vexes and six-round recharge")));
+            new AiDefinition.Provenance(AiDefinition.Source.EXPLICIT_PROVIDER, "dndturn:evoker", "Evoker summon action; four vexes and six-round recharge")));
     }
 
     private static AiPlanner.Decision propose(cc.sighs.tactiweave.domain.ai.AiDecisionContext context,
                                                String ability, UUID target) {
         var binding = context.actor().abilities().stream()
-            .filter(b -> b.id().equals(ability) && b.version() == 1).findFirst().orElse(null);
+            .filter(b -> b.id().equals(ability)).findFirst().orElse(null);
         if (binding == null) return fallback(context, "NO_BINDING");
         var source = binding.source();
-        return new AiPlanner.Propose(new ActionIntent(ability, 1, source.hand(),
+        return new AiPlanner.Propose(new ActionIntent(ability, source.hand(),
             ActionIntent.Capability.USE_ITEM, new ActionIntent.Target(ActionIntent.TargetKind.ENTITY,
                 context.dimension(), target, null, -1, 0, 0, 0), source.item(), source));
     }

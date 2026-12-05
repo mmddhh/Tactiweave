@@ -8,15 +8,15 @@ import cc.sighs.tactiweave.domain.fact.RuleFacts;
 import java.util.*;
 
 /** Common rule definition; registration grants neither ownership nor execution permission. */
-public record AbilityDefinition(String id, int version, String label, ActionIntent.Capability kind,
+public record AbilityDefinition(String id, String label, ActionIntent.Capability kind,
                                 Set<ActionIntent.TargetKind> targets, Activation activation,
                                 ActionCost cost, ReadContract reads, String executor, TargetPolicy targetPolicy,
                                 OperationRecord.Kind executionKind,
                                 Map<String, Set<String>> parameters, Learning learning) {
-    public AbilityDefinition(String id, int version, String label, ActionIntent.Capability kind,
+    public AbilityDefinition(String id, String label, ActionIntent.Capability kind,
             Set<ActionIntent.TargetKind> targets, Activation activation, ActionCost cost, ReadContract reads,
             String executor, TargetPolicy targetPolicy, Learning learning) {
-        this(id, version, label, kind, targets, activation, cost, reads, executor, targetPolicy,
+        this(id, label, kind, targets, activation, cost, reads, executor, targetPolicy,
                 defaultExecutionKind(kind), Map.of(), learning);
     }
     private static OperationRecord.Kind defaultExecutionKind(ActionIntent.Capability kind) {
@@ -49,7 +49,7 @@ public record AbilityDefinition(String id, int version, String label, ActionInte
         parameters = Map.copyOf(bounded);
         if (parameters.size() > 16) throw new IllegalArgumentException("ability parameter bound");
         targets = Set.copyOf(targets);
-        if (version < 1 || label.isBlank() || label.length() > 128 || targets.isEmpty())
+        if (label.isBlank() || label.length() > 128 || targets.isEmpty())
             throw new IllegalArgumentException("ability definition");
         if (!reads.keys().contains(RuleFacts.SOURCE_VALID))
             throw new IllegalArgumentException("every ability must declare grant evidence");

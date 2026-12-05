@@ -34,13 +34,28 @@ public final class ActorDefinitions {
             else if (candidate.priority() == selected.priority()) conflict = true;
         }
         if (conflict) throw new IllegalStateException("ambiguous actor definition");
+        ActorDefinition definition;
         if (selected != null) {
-            var definition = Objects.requireNonNull(selected.definition(actor));
+            definition = Objects.requireNonNull(selected.definition(actor));
             if (definition.defaults().keys().stream().anyMatch(MinecraftFactProviders::owns))
                 throw new IllegalArgumentException("actor definition cannot replace native-owned facts");
-            return definition;
-        }
-        return new ActorDefinition(BuiltInRegistries.ENTITY_TYPE.getKey(actor.body().getType()).toString(),
-                1, Set.of(), new FactSlice(Map.of(), Map.of()), List.of(), ActorDefinition.Classification.unspecified(), Map.of());
+        } else definition = new ActorDefinition(BuiltInRegistries.ENTITY_TYPE.getKey(actor.body().getType()).toString(),
+                Set.of(), new FactSlice(Map.of(), Map.of()), List.of(), ActorDefinition.Classification.unspecified(), Map.of());
+        if (!(actor.body() instanceof net.minecraft.world.entity.Mob)) return definition;
+        var species = mob(actor);
+        if (species == null || species.behaviors().isEmpty()) return definition;
+        return new ActorDefinition(definition.id(), definition.groups(), definition.defaults(), definition.intrinsicGrants(),
+                definition.classification(), definition.resources(), species.behaviors());
+    }
+
+    public static cc.sighs.tactiweave.domain.mob.MobDefinition mob(LiveActorContext actor) {
+        String type = BuiltInRegistries.ENTITY_TYPE.getKey(actor.body().getType()).toString();
+        if (actor.admissionCatalog() != null) return actor.admissionCatalog().mobs().get(type);
+        var server = actor.level().getServer();
+        var runtime = cc.sighs.tactiweave.platform.server.runtime.ServerRuntime.existingEncounter(server);
+        var encounter = runtime == null ? null : runtime.encounterOf(actor.id());
+        var catalog = encounter == null ? cc.sighs.tactiweave.platform.server.runtime.ServerRuntime.content(server).current()
+                : Objects.requireNonNull(runtime.contentCache().find(encounter)).contentFor(actor.id());
+        return catalog.mobs().get(type);
     }
 }

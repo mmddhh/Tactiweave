@@ -34,12 +34,12 @@ public final class ActorCompilation {
         var result = new ArrayList<AbilityBinding>();
         state.persistent().grants().values().stream().sorted(Comparator.comparing(ActorPersistentState.Learned::id)).forEach(grant -> {
             if (!grant.requiresPreparation() || state.persistent().prepared().contains(grant.id())) {
-                var definition = registry.find(grant.ability(), grant.version());
+                var definition = registry.find(grant.ability());
                 if (definition != null) {
                     definition.validateLearning(grant.requiresPreparation());
                     result.add(new AbilityBinding(definition, new AbilityGrant(actor,
                         AbilityGrant.Origin.LEARNED, AbilityGrant.Owner.ACTOR_PERSISTENT,
-                        GrantEvidence.owned(GrantEvidence.Kind.PERSISTENT, "dndturn:actor_persistent", 1, actor, instance,
+                        GrantEvidence.owned(GrantEvidence.Kind.PERSISTENT, "dndturn:actor_persistent", actor, instance,
                                 grant.id(), grant.revision(), null))));
                 }
             }
@@ -47,11 +47,10 @@ public final class ActorCompilation {
         state.runtime().effects().values().stream().sorted(Comparator.comparing(EffectInstance::id)).forEach(effect -> {
             for (var grant : effect.definition().grants()) {
                 if (effect.stacks() < grant.minimumStacks() || effect.rank() < grant.minimumRank()) continue;
-                var definition = registry.find(grant.ability(), grant.version());
+                var definition = registry.find(grant.ability());
                 if (definition != null) result.add(new AbilityBinding(definition, new AbilityGrant(actor,
                         AbilityGrant.Origin.EFFECT, AbilityGrant.Owner.EFFECT_INSTANCE,
-                        GrantEvidence.owned(GrantEvidence.Kind.EFFECT, effect.definition().id(), effect.definition().version(),
-                                actor, instance, effect.id(), effect.grantRevision(), null))));
+                        GrantEvidence.owned(GrantEvidence.Kind.EFFECT, effect.definition().id(), actor, instance, effect.id(), effect.grantRevision(), null))));
             }
         });
         return List.copyOf(result);

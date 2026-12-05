@@ -37,17 +37,16 @@ public final class PlayerWeaponRules {
         int damageBonus = Math.max(0, character.modifier(ability));
         return new AttackProfile(attackBonus, spec.dice(), sides, damageBonus, spec.damageType());
     }
-    public static int meleeReach(net.minecraft.world.entity.LivingEntity actor) {
-        if (!(actor instanceof ServerPlayer player)) return 1;
+    public static double meleeReach(ServerPlayer player) {
+        double nativeReach = player.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.ENTITY_INTERACTION_RANGE);
         var runtime = cc.sighs.tactiweave.platform.server.runtime.ServerRuntime.encounters(player.level().getServer());
         UUID encounter = runtime.encounterOf(player.getUUID());
-        if (encounter == null) return 1;
+        if (encounter == null) return nativeReach;
         var binding = runtime.contentCache().find(encounter);
-        if (binding == null) return 1;
-        var participant = binding.require(player.getUUID());
-        var definition = participant.characterClass();
-        if (definition == null || definition.policy() == null) return 1;
+        if (binding == null) throw new IllegalStateException("encounter rules unavailable");
+        var definition = binding.characterClass(player.getUUID());
+        if (definition == null || definition.policy() == null) return nativeReach;
         var weapon = binding.contentFor(player.getUUID()).weapons().get(BuiltInRegistries.ITEM.getKey(player.getMainHandItem().getItem()).toString());
-        return weapon == null ? 1 : Math.clamp(CharacterContentLoader.policy(definition).meleeReach(weapon), 1, 16);
+        return weapon == null ? nativeReach : nativeReach + CharacterContentLoader.policy(definition).meleeReachBonus(weapon);
     }
 }

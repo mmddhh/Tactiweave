@@ -30,12 +30,12 @@ public final class RoundTimeChecks {
             } finally { Files.deleteIfExists(file); Files.deleteIfExists(directory); }
             var registry = new MeleeAdapters();
             var zombie = EntityType.ZOMBIE.create(helper.getLevel(), EntitySpawnReason.COMMAND);
-            var base = new MeleeAdapters.Attacker("test:base", 1, e -> true);
-            var specific = new MeleeAdapters.Attacker("test:specific", 1, e -> true, e -> 7, 10, Set.of("test:base"));
+            var base = new MeleeAdapters.Attacker("test:base", e -> true);
+            var specific = new MeleeAdapters.Attacker("test:specific", e -> true, e -> 7, 10, Set.of("test:base"));
             registry.register(specific); registry.register(base); registry.freeze();
             helper.assertTrue(registry.attacker(zombie) == specific, "explicit coverage depends on registration order");
             var ambiguous = new MeleeAdapters();
-            ambiguous.register(base); ambiguous.register(new MeleeAdapters.Attacker("test:other", 1, e -> true));
+            ambiguous.register(base); ambiguous.register(new MeleeAdapters.Attacker("test:other", e -> true));
             boolean rejected = false;
             try { ambiguous.attacker(zombie); } catch (IllegalStateException expected) { rejected = true; }
             helper.assertTrue(rejected, "equal priority ambiguity accepted");

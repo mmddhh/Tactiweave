@@ -46,13 +46,12 @@ import net.minecraft.world.phys.AABB;
 public final class ContentMobActions {
     public static final String ACTOR = "dndturn:content_mob";
     public static final String ACTION = "dndturn:content_action";
-    public static final String ACTION_PARAM = "action";
+    public static final String ACTION_KEY = "action";
     private static final AbilityDefinition DEFINITION = new AbilityDefinition(
-        ACTION, 1, "Monster action", ActionIntent.Capability.USE_ITEM,
+        ACTION, "Monster action", ActionIntent.Capability.USE_ITEM,
         Set.of(ActionIntent.TargetKind.ENTITY), AbilityDefinition.Activation.MANUAL, ActionCost.USE,
         RuleFacts.AVAILABILITY, ACTION, AbilityDefinition.TargetPolicy.NATIVE_INTERACTION,
-        OperationRecord.Kind.USE_ITEM, Map.of(ACTION_PARAM, java.util.stream.IntStream.range(0, 32)
-            .mapToObj(Integer::toString).collect(java.util.stream.Collectors.toUnmodifiableSet())),
+        OperationRecord.Kind.USE_ITEM, Map.of(),
         AbilityDefinition.Learning.UNAVAILABLE);
 
     static final MobTurnEffect AIMING = new MobTurnEffect("twclassical:aiming");
@@ -77,42 +76,34 @@ public final class ContentMobActions {
         AIMING.register();
         var adapter = new Adapter();
         AbilityExecutors.register(DEFINITION, adapter, adapter);
-        AiDefinitions.SEMANTICS.register(new AiAbilitySemantics.Key(ACTION, 1),
+        AiDefinitions.SEMANTICS.register(new AiAbilitySemantics.Key(ACTION),
             Set.of(AiAffordance.DAMAGE, AiAffordance.MELEE, AiAffordance.RANGED, AiAffordance.AREA));
         ActorDefinitions.register(new ActorDefinitions.Provider() {
             public String id() { return ACTOR; }
             public int priority() { return -10; }
             public boolean matches(LiveActorContext actor) {
                 if (!(actor.body() instanceof Mob)) return false;
-                var definition = contentDefinition(actor);
+                var definition = ActorDefinitions.mob(actor);
                 return definition != null && definition.rechargeMin() == 0
-                    && !definition.actions().isEmpty() && definition.actions().size() <= 32;
+                    && !definition.actions().isEmpty();
             }
             public ActorDefinition definition(LiveActorContext actor) {
-                var content = java.util.Objects.requireNonNull(contentDefinition(actor));
+                var content = java.util.Objects.requireNonNull(ActorDefinitions.mob(actor));
                 var ranges = new java.util.HashMap<cc.sighs.tactiweave.domain.fact.FactKey<?>, Object>();
                 for (int i = 0; i < content.actions().size(); i++) {
                     var action = content.actions().get(i);
-                    if (available(actor, action)) {
-                        ranges.put(ContentMobPlanner.rangeKey(i), range(action));
-                        ranges.put(ContentMobPlanner.actionKey(i), action.id());
-                        if (action instanceof MobAction.Attack attack && attack.mainHandTag() != null)
-                            ranges.put(ContentMobPlanner.heldKey(i), true);
-                        if (action instanceof MobAction.SaveArea area)
-                            ranges.put(ContentMobPlanner.areaKey(i), (double) (area.participantArea() ? area.radiusTicks() : -area.radiusTicks()));
-                    }
+                    if (available(actor, action)) ranges.put(ContentMobPlanner.actionKey(i), action);
                 }
-                return new ActorDefinition(ACTOR, 1, Set.of(), new FactSlice(ranges, Map.of()),
-                    List.of(new EffectDefinition.Grant(ACTION, 1)),
+                return new ActorDefinition(ACTOR, Set.of(), new FactSlice(ranges, Map.of()),
+                    List.of(),
                     ActorDefinition.Classification.unspecified(), Map.of());
             }
         });
-        AiDefinitions.register(ACTOR, 1, new AiDefinition(ACTOR, 1, "dndturn:mob_action", Set.of(AiDefinition.FAMILY_TARGETING),
+        AiDefinitions.register(ACTOR, new AiDefinition(ACTOR, "dndturn:mob_action", Set.of(AiDefinition.FAMILY_TARGETING),
             AiDefinition.TargetPreference.COMMITTED_OR_HOSTILE_ACTORS,
             AiDefinition.Positioning.GROUND_OPPORTUNITY, AiDefinition.ResourcePreference.CONSERVATIVE,
             AiDefinition.RiskPreference.AUDITED_OPPORTUNITIES_ONLY, ActorFacts.DECISION,
-            new AiDefinition.Provenance(AiDefinition.Source.EXPLICIT_PROVIDER, ACTOR, 1,
-                "captured content actions; bounded numerical applications")));
+            new AiDefinition.Provenance(AiDefinition.Source.EXPLICIT_PROVIDER, ACTOR, "captured content actions; bounded numerical applications")));
         AiPlanner.register("dndturn:mob_action", ContentMobPlanner::plan);
     }
 
@@ -122,24 +113,13 @@ public final class ContentMobActions {
         return id == null ? null : Objects.requireNonNull(runtime.contentCache().find(id), "missing encounter content");
     }
 
-    private static MobDefinition contentDefinition(LiveActorContext actor) {
-        var content = encounter(actor);
-        var runtime = ServerRuntime.existingEncounter(actor.level().getServer());
-        if (runtime == null) return null;
-        var catalog = content == null ? ServerRuntime.content(actor.level().getServer()).current() : content.contentFor(actor.id());
-        return catalog.mobs().get(BuiltInRegistries.ENTITY_TYPE.getKey(actor.body().getType()).toString());
-    }
-
     private static MobAction actionFor(LiveActorContext actor, ActionIntent intent) {
-        var definition = contentDefinition(actor);
+        var definition = ActorDefinitions.mob(actor);
         if (definition == null || definition.rechargeMin() != 0) return null;
-        String selected = intent.parameters().get(ACTION_PARAM);
+        String selected = intent.source().dependencies().get(ACTION_KEY);
         if (selected == null) return null;
-        int index;
-        try { index = Integer.parseInt(selected); } catch (NumberFormatException invalid) { return null; }
-        if (index < 0 || index >= definition.actions().size()) return null;
-        var action = definition.actions().get(index);
-        if (!available(actor, action)) return null;
+        var action = definition.actions().stream().filter(a -> a.id().equals(selected)).findFirst().orElse(null);
+        if (action == null || !available(actor, action)) return null;
         boolean held = action instanceof MobAction.Attack attack && attack.mainHandTag() != null;
         if (held != (intent.source().kind() == GrantEvidence.Kind.EQUIPMENT)) return null;
         if (held) ActorEquipment.validate(actor, intent.source(), intent.item().revision());
@@ -150,7 +130,7 @@ public final class ContentMobActions {
         return action;
     }
 
-    private static double range(MobAction action) {
+    static double range(MobAction action) {
         return action instanceof MobAction.Attack attack ? Math.max(attack.reachTicks(), attack.rangeTicks())
             : ((MobAction.SaveArea) action).rangeTicks();
     }
@@ -158,11 +138,20 @@ public final class ContentMobActions {
     private static final class Adapter extends MinecraftAbilityAdapter {
         Adapter() { super(DEFINITION); }
         @Override public GrantEvidence source(LiveActorContext actor, ActionIntent.Hand hand) {
-            if (hand != ActionIntent.Hand.MAIN_HAND || !(actor.body() instanceof Mob)) return null;
-            var mob = contentDefinition(actor);
-            if (mob == null || mob.actions().stream().noneMatch(a -> a instanceof MobAction.Attack attack
-                && attack.mainHandTag() != null && equipped(actor, attack))) return null;
-            return GrantEvidence.equipment(hand, ActorEquipment.reference(actor, hand));
+            return sources(actor).stream().filter(value -> value.hand() == hand).findFirst().orElse(null);
+        }
+        @Override public List<GrantEvidence> sources(LiveActorContext actor) {
+            if (!(actor.body() instanceof Mob) || !ActorDefinitions.capture(actor).id().equals(ACTOR)) return List.of();
+            var mob = ActorDefinitions.mob(actor);
+            var result = new java.util.ArrayList<GrantEvidence>();
+            for (var action : mob.actions()) {
+                if (!available(actor, action)) continue;
+                boolean held = action instanceof MobAction.Attack attack && attack.mainHandTag() != null;
+                var source = held ? GrantEvidence.equipment(ActionIntent.Hand.MAIN_HAND, ActorEquipment.reference(actor, ActionIntent.Hand.MAIN_HAND))
+                    : GrantEvidence.intrinsic(mob.id(), actor.id(), actor.instance());
+                result.add(source.withDependencies(Map.of(ACTION_KEY, action.id())));
+            }
+            return List.copyOf(result);
         }
         @Override public String unavailable(LiveActorContext actor, ActionIntent intent, StateView state) {
             var action = actionFor(actor, intent);
@@ -227,7 +216,7 @@ public final class ContentMobActions {
             if (targets.size() >= 64) throw new IllegalStateException("content area scan budget exceeded");
             targets.sort(Comparator.comparing(LivingEntity::getUUID));
         } else targets.add(target);
-        int repeats = action instanceof MobAction.Attack ? Math.max(1, contentDefinition(actor).multiattack()) : 1;
+        int repeats = action instanceof MobAction.Attack ? Math.max(1, ActorDefinitions.mob(actor).multiattack()) : 1;
         if ((long) targets.size() * repeats * action.damage().size() > 63)
             throw new IllegalStateException("content damage target budget exceeded");
         actions.beginStep(actor.body(), execution);
@@ -258,7 +247,12 @@ public final class ContentMobActions {
                     if (current == null || !MobTargeting.areaTarget(actor, current, target, victim)) continue;
                 }
                 var component = action.damage().get(part);
-                int rolled = component.roll(random) * (critical ? 2 : 1);
+                int base = component.roll(random);
+                if (part == 0 && action instanceof MobAction.Attack attack && attack.rangeTicks() == 0) {
+                    var damage = actor.body().getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE);
+                    if (damage != null) base = Math.addExact(base, (int) Math.floor(damage.getValue()));
+                }
+                int rolled = Math.multiplyExact(base, critical ? 2 : 1);
                 int after = action instanceof MobAction.Attack ? (success ? rolled : 0)
                     : !success ? rolled : ((MobAction.SaveArea) action).halfOnSave() ? rolled / 2 : 0;
                 results.add(actions.numericalStep(actor.body(), execution, victim, "content_" + repeat + "_" + part,

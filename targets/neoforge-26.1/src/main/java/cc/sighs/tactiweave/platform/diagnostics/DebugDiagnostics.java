@@ -39,7 +39,7 @@ public final class DebugDiagnostics {
     /** Only call inside a lazy log supplier; omit item encodings and world objects. */
     public static String intent(ActionIntent intent) {
         if (intent == null) return "intent=cancel";
-        return "ability=" + intent.behaviorId() + "@" + intent.behaviorVersion()
+        return "ability=" + intent.behaviorId()
             + " source=" + intent.source().kind() + " hand=" + intent.hand()
             + " cost=" + intent.capability() + " target=" + intent.target()
             + " approach=" + intent.approach();

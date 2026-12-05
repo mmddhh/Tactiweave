@@ -72,7 +72,6 @@ public final class CharacterAsi {
         var command = new ActorStates.Command(UUID.randomUUID(), player.getUUID(), current.revision(),
             List.of(new ActorStates.Character(next)), null);
         service.actorStates().command(new LiveActorContext(player), command);
-        PlayerCharacterService.refreshMaxHealth(player, next);
         PacketDistributor.sendToPlayer(player, new CharacterProtocol.Reply(true, "Ability score improved"));
     }
 

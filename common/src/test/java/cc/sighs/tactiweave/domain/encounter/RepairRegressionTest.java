@@ -29,9 +29,9 @@ class RepairRegressionTest {
         var modifiers = IntStream.range(0, 64).mapToObj(i -> new NativeAttributeObservation.Modifier(
                 "test:modifier_" + i, NativeAttributeObservation.Operation.ADD_VALUE, 1, null, null)).toList();
         var trace = new NativeAttributeObservation(2, 10, modifiers, true);
-        var definition = new ActorDefinition("test:actor", 1, Set.of(), new FactSlice(Map.of(), Map.of()),
+        var definition = new ActorDefinition("test:actor", Set.of(), new FactSlice(Map.of(), Map.of()),
                 List.of(), ActorDefinition.Classification.unspecified(), Map.of());
-        var snapshot = new ActorSnapshot(self, instance, definition, new ActorSnapshot.Revision(capture, 0, "test:rules"), facts, List.of());
+        var snapshot = new ActorSnapshot(self, instance, definition, new ActorSnapshot.Revision(capture, 0), facts, List.of());
         var nativeState = new NativeActorObservation(self, instance, capture, "test:actor", "Actor",
                 new NativeActorObservation.Transform("test:world", 1, 2, 3, 0, 0),
                 new NativeActorObservation.Vitals(10, 20, 2, true), new NativeActorObservation.Body(1, 2, 1.5, "STANDING", true, false, false),

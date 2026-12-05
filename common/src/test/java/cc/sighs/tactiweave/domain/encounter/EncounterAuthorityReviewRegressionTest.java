@@ -6,6 +6,7 @@ import cc.sighs.tactiweave.domain.encounter.operation.OperationRecord;
 import cc.sighs.tactiweave.domain.resolution.CombatRules;
 import cc.sighs.tactiweave.domain.spatial.GridCell;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
@@ -108,6 +109,36 @@ class EncounterAuthorityReviewRegressionTest {
             assertEquals(intruder, engine.stateView(encounter).current());
             assertTrue(engine.stateView(encounter).members().get(intruder).action());
         }
+    }
+
+    @Test
+    void restoredAndMergedMemberKeepsFractionalModeChargesAndZeroAllowance() {
+        var engine = new EncounterAuthority(new Random(7), 28, 2);
+        var ground = cc.sighs.tactiweave.domain.mob.MovementMode.GROUND;
+        var swim = cc.sighs.tactiweave.domain.mob.MovementMode.SWIMMING;
+        var speeds = Map.of(ground, 20, swim, 40);
+        var actor = id(1);
+        var session = id(100);
+        var modes = new cc.sighs.tactiweave.domain.mob.ModeMovement(speeds, Map.of(), ground, 1);
+        engine.beginCandidate(session, region(0), Set.of(actor), Map.of(actor, 20), 2,
+                Map.of(actor, TurnAllowance.LEGACY), Map.of(actor, modes));
+        var op = new OperationRecord.Snapshot(UUID.randomUUID(), null, session, actor, actor, null,
+                1, engine.stateView(session).version(), null, null, OperationRecord.Kind.MOVE);
+        assertTrue(engine.beginOperation(op));
+        engine.publish(session, op.operationId(), 0, OperationRecord.Outcome.COMPLETED, "walked", 10, 0, true);
+        engine.selectMovementMode(session, actor, swim);
+        var restored = EncounterAuthority.restoreSnapshot(engine.exportSnapshot(), new Random(1));
+        assertEquals(20, restored.stateView(session).members().get(actor).movementTicks());
+        restored.beginCandidate(id(101), region(3), Set.of(id(2)), Map.of(id(2), 0), 2);
+        var again = EncounterAuthority.restoreSnapshot(restored.exportSnapshot(), new Random(2));
+        assertEquals(0, again.movementSpeed(id(101), id(2)));
+        var plan = again.planMerge(session);
+        for (var memberSession : plan.encounters())
+            again.endTurn(memberSession, again.stateView(memberSession).current());
+        var merged = again.planMerge(session);
+        again.commitMerge(merged, projectedRegion(2, 0, 3), id(800), 1);
+        assertEquals(10, again.movementModes(merged.primary(), actor).spent().get(ground));
+        assertEquals(20, again.movementModes(merged.primary(), actor).select(swim).remaining());
     }
 
     @Test
@@ -725,7 +756,7 @@ class EncounterAuthorityReviewRegressionTest {
         assertEquals(0, f.engine().resultPage(f.encounter(), 0, 1).total());
         var wrongSource = new DamageTrace(attack.operationId(), f.target(), CombatRules.RollMode.NORMAL,
             10, 10, 10, 15, 1, true, false, 2, 0, 2, true, 0, 1,
-            new DamageTrace.DamageEvidence(id(997), CombatRules.RULES_REVISION, 1, false,
+            new DamageTrace.DamageEvidence(id(997), 1, false,
                 DamageTrace.Stage.VANILLA_ACCEPTED, 0, false, false, false, List.of()));
         assertThrows(IllegalArgumentException.class, () -> f.engine().publish(f.encounter(),
             attack.operationId(), 0, OperationRecord.Outcome.COMPLETED, "hit", 0, 1, true, wrongSource));

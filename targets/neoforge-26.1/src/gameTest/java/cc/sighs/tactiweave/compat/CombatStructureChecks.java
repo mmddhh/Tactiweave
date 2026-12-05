@@ -31,21 +31,20 @@ public final class CombatStructureChecks {
     private static final Map<Entity, LivingEntity> ROOTS = new IdentityHashMap<>();
     private static final Map<LivingEntity, Entity> PARTS = new IdentityHashMap<>();
     private static final List<UUID> CALLS = new ArrayList<>();
-    private static final EffectDefinition DEFENSE = new EffectDefinition("test:causal_defense", 1,
-            EffectDefinition.Clock.EXPLICIT, EffectDefinition.Stacking.REJECT, 1, false, true,
-            List.of(), List.of(new EffectDefinition.Grant("test:defense_free", 1), new EffectDefinition.Grant("test:defense_paid", 1)));
+    private static final EffectDefinition DEFENSE = new EffectDefinition("test:causal_defense", EffectDefinition.Clock.EXPLICIT, EffectDefinition.Stacking.REJECT, 1, false, true,
+            List.of(), List.of(new EffectDefinition.Grant("test:defense_free"), new EffectDefinition.Grant("test:defense_paid")));
     private static ProcessDefinition process(String id) {
-        return new ProcessDefinition(id, 1, ProcessDefinition.Clock.AUTHORIZED_EXECUTION_STEP,
+        return new ProcessDefinition(id, ProcessDefinition.Clock.AUTHORIZED_EXECUTION_STEP,
                 ProcessDefinition.Recovery.FAIL_UNKNOWN, 2, Set.of("test:defense_control"), "GameTest defensive adapter");
     }
     public static void register() {
-        BodyTargets.register(new BodyTargets.Registration("test:body_parts", 1, new BodyTargets.Adapter() {
+        BodyTargets.register(new BodyTargets.Registration("test:body_parts", new BodyTargets.Adapter() {
             public LivingEntity root(Entity hit) { return ROOTS.get(hit); }
             public String part(Entity hit) { return "head"; }
             public Entity resolve(LivingEntity root, String part) { return "head".equals(part) ? PARTS.get(root) : null; }
         }));
         for (String name : List.of("free", "paid")) {
-            var definition = new AbilityDefinition("test:defense_" + name, 1, name, ActionIntent.Capability.USE_ITEM,
+            var definition = new AbilityDefinition("test:defense_" + name, name, ActionIntent.Capability.USE_ITEM,
                     Set.of(ActionIntent.TargetKind.SELF), AbilityDefinition.Activation.TRIGGERED,
                     name.equals("free") ? ActionCost.FREE : ActionCost.REACTION, RuleFacts.AVAILABILITY,
                     "test:defense_" + name, AbilityDefinition.TargetPolicy.NATIVE_INTERACTION, cc.sighs.tactiweave.domain.ability.AbilityDefinition.Learning.UNAVAILABLE);
@@ -73,7 +72,7 @@ public final class CombatStructureChecks {
             AbilityAdapterRegistry.registerActorEffect(definition, new ActivationSpec(AbilityDefinition.Activation.TRIGGERED,
                     ActivationSpec.Event.DAMAGE_ATTEMPT, null, 0), new cc.sighs.tactiweave.domain.fact.ReadContract(Set.of(RuleFacts.SOURCE_VALID)),
                     input -> List.of(new TriggeredAbilityInvocation(
-                    definition.id(), 1, new ActionIntent.Target(ActionIntent.TargetKind.SELF, input.dimension(), null, null, -1, 0, 0, 0),
+                    definition.id(), new ActionIntent.Target(ActionIntent.TargetKind.SELF, input.dimension(), null, null, -1, 0, 0, 0),
                     TriggeredAbilityInvocation.Timing.IMMEDIATE)));
         }
         AbilityAdapterRegistry.effects().register(DEFENSE);

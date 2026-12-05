@@ -93,7 +93,7 @@ public final class ProjectionPublisher {
                 movementOperation.apply(player.getUUID()) != null
                     ? movementOperation.apply(player.getUUID()) : null, roster,
                 engine.resultPage(state.id(), 0, 1).total(), ready, projectionRevision,
-                engine.movementTicksPerTurn(state.id()), new EncounterProtocol.ExitNotice(exit.code(),
+                engine.movementSpeed(state.id(), player.getUUID()), new EncounterProtocol.ExitNotice(exit.code(),
                     Double.isFinite(exit.nearestEnemyDistance()) ? exit.nearestEnemyDistance() : -1, exit.requiredDistance()), effects));
             publishedEffects.put(player.getUUID(), effects);
         }

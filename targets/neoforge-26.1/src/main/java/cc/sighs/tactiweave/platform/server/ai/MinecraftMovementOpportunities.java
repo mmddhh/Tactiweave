@@ -26,7 +26,7 @@ final class MinecraftMovementOpportunities {
             var position = end == null ? stroll(actor, state, mob) : new net.minecraft.world.phys.Vec3(end.x + .5, end.y, end.z + .5);
             if (position == null) return null;
             var cell = MinecraftCoordinates.cell(net.minecraft.core.BlockPos.containing(position));
-            return new ActionIntent("dndturn:move", 1, ActionIntent.Capability.MOVE,
+            return new ActionIntent("dndturn:move", ActionIntent.Capability.MOVE,
                 new ActionIntent.Target(ActionIntent.TargetKind.GROUND, state.region().dimension(), null, cell, -1, 0, 0, 0), GrantEvidence.basic());
         }
         /** Same bounded ten-candidate sampler as .84 DefaultRandomPos, with decision-owned entropy.

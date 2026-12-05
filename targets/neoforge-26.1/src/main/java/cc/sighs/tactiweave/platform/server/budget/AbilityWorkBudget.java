@@ -6,7 +6,7 @@ import java.util.*;
 /** Server-thread work accounting. These counters never represent gameplay resources. */
 public final class AbilityWorkBudget {
     public enum Work {
-        QUERY(16, 64, 256), CANDIDATE(1024, 4096, 16384),
+        QUERY(16, 64, 256), OPTION(128, 512, 2048), CANDIDATE(1024, 4096, 16384),
         PROBE(262144, 524288, 2097152), AI(1, 1, 32);
         final int actorLimit, sessionLimit, totalLimit;
         Work(int actor, int session, int total) { actorLimit = actor; sessionLimit = session; totalLimit = total; }

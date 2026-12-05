@@ -28,12 +28,20 @@ public final class CharacterOptions {
             .map(value -> new CharacterProtocol.ClassOption(value.id(), value.name(), value.hitDie())).toList();
         page.add("classes", GSON.toJsonTree(classes));
         page.add("races", GSON.toJsonTree(catalog.races().values().stream()
-            .sorted(Comparator.comparing(value -> value.id())).toList()));
+            .sorted(Comparator.comparing(value -> value.id())).map(race -> {
+                var value = GSON.toJsonTree(race).getAsJsonObject();
+                var slots = new JsonObject();
+                race.subraces().forEach((id, option) -> slots.add(id, GSON.toJsonTree(option.slots())));
+                value.add("subraces", slots);
+                return value;
+            }).toList()));
         return new CharacterProtocol.Open(page.toString());
     }
 
     public static CharacterProtocol.Detail detail(CharacterClass definition, UUID page) {
         var value = GSON.toJsonTree(definition).getAsJsonObject();
+        value.remove("options");
+        value.add("subclasses", GSON.toJsonTree(definition.subclasses()));
         value.addProperty("page", page.toString());
         return new CharacterProtocol.Detail(value.toString());
     }
@@ -97,6 +105,15 @@ public final class CharacterOptions {
 
     public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        PlayerCharacterService.restoreFeatures(player);
+        var actors = ServerRuntime.encounters(player.level().getServer()).actorStates();
+        actors.characterRecoveryProblem(player.getUUID(), null);
+        try {
+            PlayerCharacterService.restoreFeatures(player);
+        } catch (RuntimeException failure) {
+            String problem = "Character recovery failed: " + failure.getMessage();
+            actors.characterRecoveryProblem(player.getUUID(), problem);
+            com.mojang.logging.LogUtils.getLogger().error("Character recovery failed for {}", player.getUUID(), failure);
+            player.sendSystemMessage(net.minecraft.network.chat.Component.literal(problem));
+        }
     }
 }

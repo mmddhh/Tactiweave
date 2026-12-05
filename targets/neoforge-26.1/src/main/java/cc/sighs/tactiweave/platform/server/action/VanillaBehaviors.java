@@ -42,9 +42,7 @@ public final class VanillaBehaviors {
     public static final class Melee extends PlayerBehavior {
         public Melee(AbilityDefinition definition) { super(definition); }
         public MeleeEffects meleeEffects(LiveActorContext actor, boolean configuredKnockback) {
-            double damage = actor.requirePlayer().getMainHandItem().getOrDefault(DataComponents.ATTRIBUTE_MODIFIERS,
-                net.minecraft.world.item.component.ItemAttributeModifiers.EMPTY).compute(
-                net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE, 0.0, net.minecraft.world.entity.EquipmentSlot.MAINHAND);
+            double damage = actor.requirePlayer().getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE);
             return new MeleeEffects(Math.max(0, damage), configuredKnockback, false, true);
         }
         public boolean supportsItem(ItemStack stack) {
@@ -55,13 +53,8 @@ public final class VanillaBehaviors {
             if (stack(p, i).isEmpty()) return "selected item is empty";
             return attackTarget(p, i, s);
         }
-        public boolean canExecute(ServerPlayer p, ActionIntent i, Vec3 feet) {
-            int reach = cc.sighs.tactiweave.platform.server.character.PlayerWeaponRules.meleeReach(p);
-            return cell(BlockPos.containing(feet)).chebyshev(targetCell(p, i)) <= reach && super.canExecute(p, i, feet);
-        }
-        public cc.sighs.tactiweave.platform.network.ActionProtocol.EntityGeometry entityGeometry(LiveActorContext actor) {
-            return new cc.sighs.tactiweave.platform.network.ActionProtocol.EntityGeometry(entityRange(),
-                cc.sighs.tactiweave.platform.server.character.PlayerWeaponRules.meleeReach(actor.body()), true);
+        @Override protected double entityRange(ServerPlayer player) {
+            return cc.sighs.tactiweave.platform.server.character.PlayerWeaponRules.meleeReach(player);
         }
         public void start(ActionExecutionCoordinator a, ServerPlayer p, Execution e) {
             a.combat.attackPlan(a.actorStates.context(p), e.root.target(), UUID.randomUUID(), e.root.operationId(),

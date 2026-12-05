@@ -245,8 +245,8 @@ function renderDetail() {
   body.appendChild(stats);
 
   var tabsBar = make("div", "tabs detail-tabs");
-  for (var t = 0; t < TABS.length; t++) {
-    bindTabButton(tabsBar, t, TABS[t]);
+  for (var tab = 0; tab < TABS.length; tab++) {
+    bindTabButton(tabsBar, tab, TABS[tab]);
   }
   body.appendChild(tabsBar);
 
@@ -620,6 +620,7 @@ function openSummary() {
   body.appendChild(summaryLine("screen.dndclasses.creation.summary_class",
     t("class.dndclasses." + c.key) + t("class.dndclasses." + c.key + ".subtitle_inline")));
   body.appendChild(summaryLine("screen.dndclasses.creation.hit_die", c.hitDie));
+  body.appendChild(mk("p", "detail-desc", "screen.tactiweave.encounter_stats"));
   body.appendChild(summaryLine("screen.dndclasses.creation.primary", t(c.primaryKey)));
   body.appendChild(summaryLine("screen.dndclasses.creation.saves",
     prefixKeys("ability.dndclasses.", c.saves).map(function (k) { return t(k); }).join(" / ")));
@@ -761,26 +762,22 @@ function sheetAbilities(abilities) {
 }
 
 function expBlock(data) {
-  var level = data.level ? data.level : 1;
-  var exp = data.exp ? data.exp : 0;
-  var start = data.expLevelStart ? data.expLevelStart : 0;
-  var next = data.expToNext ? data.expToNext : 0;
+  var exp = data.exp;
+  var next = data.upgradeCost;
   var wrap = make("div", "exp-block");
 
   var line = make("div", "exp-line");
   line.appendChild(mk("span", "exp-label", "screen.dndclasses.sheet.experience"));
 
   var bar = make("div", "progress-bar");
-  if (level >= 20) {
+  if (next === 0) {
     var maxed = make("span", "exp-value", null);
     maxed.innerHTML = exp + " / " + t("screen.dndclasses.sheet.max_level");
     line.appendChild(maxed);
     bar.setAttribute("style", "width:100%");
   } else {
     line.appendChild(make("span", "exp-value", exp + " / " + next));
-    var span = next - start;
-    var into = exp - start;
-    var pct = span > 0 ? Math.round(into * 100 / span) : 0;
+    var pct = Math.round(exp * 100 / next);
     if (pct < 0) pct = 0;
     if (pct > 100) pct = 100;
     bar.setAttribute("style", "width:" + pct + "%");
@@ -889,7 +886,7 @@ function renderSheet(data) {
     body.appendChild(sheetResources(data));
     body.appendChild(sectionLabel("screen.dndclasses.sheet.slots"));
     body.appendChild(sheetSlots(data.slots));
-    ["previousPage", "nextPage"].forEach(function(key) {
+    ["levelUp", "previousPage", "nextPage"].forEach(function(key) {
       if (!data[key]) return;
       var button = mk("button", "button", "screen.tactiweave." + key);
       button.setAttribute("type", "button");
@@ -1083,7 +1080,7 @@ function raceRenderDetail() {
   }
   detail.appendChild(mk("div", "card-title", "race.dndclasses." + race.key));
   var infoLine = make("div", "card-sub", null);
-  infoLine.innerHTML = t("screen.dndclasses.race.speed") + " " + race.speed + " ft  |  "
+  infoLine.innerHTML = t("screen.dndclasses.race.speed") + " +" + race.speed + "  |  "
     + t("size.dndclasses." + race.size);
   detail.appendChild(infoLine);
 

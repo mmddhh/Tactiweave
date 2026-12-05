@@ -322,7 +322,7 @@ public final class VanillaEffectRoundController {
             }
             var duration=RoundDuration.capture(time(actor),current.getDuration());
             if (!NativeEffectBridge.managed(current.getEffect())) access.tactiweave$duration(duration.nativeTicks());
-            captured.add(new Timer(access.tactiweave$timerInstance(),current.getAmplifier(),current.getDuration(),duration,EffectAdapters.resolve(current.getEffect().value()).id(),EffectAdapters.resolve(current.getEffect().value()).version()));
+            captured.add(new Timer(access.tactiweave$timerInstance(),current.getAmplifier(),current.getDuration(),duration,EffectAdapters.resolve(current.getEffect().value()).id()));
         }
         if(!captured.equals(old)) {
             var effects=new HashMap<>(previous.effects()); effects.put(key(effect),List.copyOf(captured));
@@ -338,7 +338,7 @@ public final class VanillaEffectRoundController {
         if(actor.getRemainingFireTicks()<=0) { save(actor.getUUID(),previous.effects(),null); return null; }
         var duration=RoundDuration.capture(time(actor),actor.getRemainingFireTicks());
         // The CombatNexus clock rounds burning when it is installed or refreshed.
-        var captured=new Timer(instance,0,actor.getRemainingFireTicks(),duration,"dndturn:fire",1);
+        var captured=new Timer(instance,0,actor.getRemainingFireTicks(),duration,"dndturn:fire");
         save(actor.getUUID(),previous.effects(),captured); return captured;
     }
     /** Validate persisted expectations before adopting new in-memory identities. Never replay effects. */
@@ -353,17 +353,16 @@ public final class VanillaEffectRoundController {
             for(int i=0;i<nativeChain.size();i++) {
                 var current=nativeChain.get(i); var old=entry.getValue().get(i);
                 if(!old.adapter().equals(EffectAdapters.resolve(current.getEffect().value()).id())
-                    || old.semanticVersion()!=EffectAdapters.resolve(current.getEffect().value()).version()
                     || current.getDuration()!=old.expectedNativeTicks() || current.getAmplifier()!=old.amplifier()) return false;
                 ((EffectTimerAccess)current).tactiweave$suppressLifecycle(!EffectAdapters.supported(current));
-                timers.add(new Timer(((EffectTimerAccess)current).tactiweave$timerInstance(),old.amplifier(),old.expectedNativeTicks(),old.duration(),old.adapter(),old.semanticVersion()));
+                timers.add(new Timer(((EffectTimerAccess)current).tactiweave$timerInstance(),old.amplifier(),old.expectedNativeTicks(),old.duration(),old.adapter()));
             }
             rebound.put(entry.getKey(),List.copyOf(timers));
         }
         Timer fire=saved.fire();
         if(fire!=null) {
             if(!(actor instanceof Mob) || actor.getRemainingFireTicks()!=fire.expectedNativeTicks()) return false;
-            fire=new Timer(((PresentationIdentity)actor).tactiweave$presentationInstance(),0,fire.expectedNativeTicks(),fire.duration(),fire.adapter(),fire.semanticVersion());
+            fire=new Timer(((PresentationIdentity)actor).tactiweave$presentationInstance(),0,fire.expectedNativeTicks(),fire.duration(),fire.adapter());
         }
         save(actor.getUUID(),rebound,fire); restored.remove(actor.getUUID()); return true;
     }
@@ -399,7 +398,7 @@ public final class VanillaEffectRoundController {
     }
     public void forget(UUID owner) { effectClock.release(owner); pending.remove(owner); instantDisplays.remove(owner); groupEffects.forget(owner); if(owners.remove(owner)!=null) service.changed(); restored.remove(owner); }
     private void evidence(OperationRecord.Snapshot root,Phase phase,List<Observation> observations) {
-        settlements.put(root.operationId(),new Settlement(root.operationId(),root.encounterId(),root.owner(),POLICY,VERSION,phase,observations));
+        settlements.put(root.operationId(),new Settlement(root.operationId(),root.encounterId(),root.owner(),POLICY,phase,observations));
         service.changed();
     }
     public boolean settle(LivingEntity actor,OperationRecord.Snapshot root) {
@@ -491,12 +490,12 @@ public final class VanillaEffectRoundController {
                 for(int i=0;i<after.size();i++) {
                     var duration=timers.get(i).duration().endTurn(); var current=after.get(i);
                     ((EffectTimerAccess)current).tactiweave$duration(duration.nativeTicks());
-                    advanced.add(new Timer(timers.get(i).instance(),current.getAmplifier(),current.getDuration(),duration,EffectAdapters.resolve(current.getEffect().value()).id(),EffectAdapters.resolve(current.getEffect().value()).version()));
+                    advanced.add(new Timer(timers.get(i).instance(),current.getAmplifier(),current.getDuration(),duration,EffectAdapters.resolve(current.getEffect().value()).id()));
                 }
                 boolean promoted=((EffectTimerAccess)effect).tactiweave$promoteHidden();
                 if(promoted) {
                     advanced.removeFirst(); var top=advanced.getFirst();
-                    advanced.set(0,new Timer(((EffectTimerAccess)effect).tactiweave$timerInstance(),top.amplifier(),top.expectedNativeTicks(),top.duration(),top.adapter(),top.semanticVersion()));
+                    advanced.set(0,new Timer(((EffectTimerAccess)effect).tactiweave$timerInstance(),top.amplifier(),top.expectedNativeTicks(),top.duration(),top.adapter()));
                 }
                 var owner=owner(actor.getUUID());var effects=new HashMap<>(owner.effects());effects.put(key(effect),List.copyOf(advanced));
                 save(actor.getUUID(),effects,owner.fire());

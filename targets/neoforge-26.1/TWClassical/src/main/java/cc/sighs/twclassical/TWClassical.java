@@ -40,8 +40,8 @@ public final class TWClassical {
         SkeletonFamily.register();
         VanillaAiFamilies.register();
         MovementPorts.register(new MovementPorts.Registration(
-                "dndturn:flying_navigation", 1, 10, new SpatialMovementPort()));
-        MovementPorts.register(new MovementPorts.Registration("twclassical:investigate_vibration", 1, 10,
+                "dndturn:flying_navigation", 10, new SpatialMovementPort()));
+        MovementPorts.register(new MovementPorts.Registration("twclassical:investigate_vibration", 10,
             new cc.sighs.twclassical.mobs.server.ai.WardenMovement()));
         NeoForge.EVENT_BUS.addListener(CreeperExplosion::onDetonate);
     }

@@ -22,13 +22,13 @@ import static org.junit.jupiter.api.Assertions.*;
 class EffectInvocationTest {
     private final UUID actor = UUID.randomUUID(), instance = UUID.randomUUID();
     private final AbilityRegistry registry = new AbilityRegistry();
-    private final AbilityDefinition observer = new AbilityDefinition("test:observer", 1, "observer", ActionIntent.Capability.USE_ITEM,
+    private final AbilityDefinition observer = new AbilityDefinition("test:observer", "observer", ActionIntent.Capability.USE_ITEM,
             Set.of(ActionIntent.TargetKind.SELF), AbilityDefinition.Activation.TRIGGERED, ActionCost.FREE,
             new ReadContract(Set.of(RuleFacts.SOURCE_VALID)), "test:observer", AbilityDefinition.TargetPolicy.NATIVE_INTERACTION, cc.sighs.tactiweave.domain.ability.AbilityDefinition.Learning.UNAVAILABLE);
     EffectInvocationTest() { registry.register(observer); }
     private EffectInstance effect(EffectDefinition.Clock clock) {
-        var definition = new EffectDefinition("test:effect", 1, clock, EffectDefinition.Stacking.STACK, 3, false, true,
-                List.of(), List.of(new EffectDefinition.Grant(observer.id(), 1, 3, 1)));
+        var definition = new EffectDefinition("test:effect", clock, EffectDefinition.Stacking.STACK, 3, false, true,
+                List.of(), List.of(new EffectDefinition.Grant(observer.id(), 3, 1)));
         return new EffectInstance(UUID.randomUUID(), UUID.randomUUID(), definition, 3, 1, 1);
     }
     @Test void removedExpiredAndDownwardEventsRetainTheirOwnGrantWithoutPublishingIt() {
@@ -56,7 +56,7 @@ class EffectInvocationTest {
         var event = new ActorActivations.Event(UUID.randomUUID(), UUID.randomUUID(), actor, null, ActivationSpec.Event.TURN_END, null, 0);
         var root = ActorActivations.root(event);
         var output = new TriggeredExecutionRecord(UUID.randomUUID(), root, event, binding,
-                new TriggeredAbilityInvocation("test:world", 1, new ActionIntent.Target(ActionIntent.TargetKind.SELF,
+                new TriggeredAbilityInvocation("test:world", new ActionIntent.Target(ActionIntent.TargetKind.SELF,
                         "minecraft:overworld", null, null, -1, 0, 0, 0), TriggeredAbilityInvocation.Timing.IMMEDIATE), TriggeredExecutionRecord.Status.PENDING, "");
         var bad = new ActorStates.Command(UUID.randomUUID(), actor, 1, List.of(new ActorStates.ConsumeStacks(effect.id(), 4)), root, 2, List.of(output));
         assertThrows(IllegalArgumentException.class, () -> owner.apply(bad));

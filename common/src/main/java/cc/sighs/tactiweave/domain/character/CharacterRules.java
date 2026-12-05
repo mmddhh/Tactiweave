@@ -19,6 +19,13 @@ public final class CharacterRules {
         return Math.max(1, (int) Math.round(total));
     }
 
+    /** Both the sheet projection and CombatNexus settlement use the same HP ratio. */
+    public static double healthScale(double nativeMaximum, int bonus) {
+        if (!Double.isFinite(nativeMaximum) || nativeMaximum <= 0 || bonus < 0)
+            throw new IllegalArgumentException("invalid health conversion");
+        return (nativeMaximum + bonus) / nativeMaximum;
+    }
+
     /** Player AC: unarmored 10 + DEX, light full DEX, medium max +2 DEX, heavy no DEX, shield +2. */
     public static int armorClass(ArmorCategory category, int baseArmorClass, int dexterityModifier, boolean shield) {
         if (category == null) throw new IllegalArgumentException("armor category");

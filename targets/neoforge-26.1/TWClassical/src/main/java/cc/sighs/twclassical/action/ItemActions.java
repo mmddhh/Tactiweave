@@ -42,7 +42,7 @@ public final class ItemActions {
     }
     /** Default item.use entry. Known charging/aimed abilities retain their dedicated lifecycle. */
     public static final class NativeUse extends Interaction {
-        public NativeUse() { super(new AbilityDefinition("dndturn:native_use", 1, "使用物品",
+        public NativeUse() { super(new AbilityDefinition("dndturn:native_use", "使用物品",
                 ActionIntent.Capability.USE_ITEM, Set.of(ActionIntent.TargetKind.SELF),
                 AbilityDefinition.Activation.MANUAL, ActionCost.USE,
                 RuleFacts.AVAILABILITY, "dndturn:native_use",

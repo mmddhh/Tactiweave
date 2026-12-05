@@ -19,7 +19,7 @@ import net.minecraft.resources.Identifier;
 
 /** Bounded value messages; no world objects, costs, damage or trusted actor from C2S. */
 public final class ActionProtocol {
-    private static final Gson JSON = new GsonBuilder().serializeNulls().create();
+    private static final Gson JSON = new GsonBuilder().registerTypeAdapterFactory(new RecordFields()).serializeNulls().create();
     private ActionProtocol() {}
     private static <T> StreamCodec<ByteBuf, T> codec(Class<T> type) {
         var text = ByteBufCodecs.stringUtf8(32768);
@@ -45,14 +45,14 @@ public final class ActionProtocol {
                 throw new IllegalArgumentException("invalid ability page");
         }
     }
-    public record AbilityChoice(String id, int version, GrantEvidence source) {
+    public record AbilityChoice(String id, GrantEvidence source) {
         public AbilityChoice {
             cc.sighs.tactiweave.domain.fact.FactKey.requireId(id);
-            if (version < 1) throw new IllegalArgumentException("ability version");
+
             Objects.requireNonNull(source);
         }
-        public boolean matches(String ability, int definitionVersion, GrantEvidence evidence) {
-            return id.equals(ability) && version == definitionVersion && source.equals(evidence);
+        public boolean matches(String ability, GrantEvidence evidence) {
+            return id.equals(ability) && source.equals(evidence);
         }
     }
     public record Query(UUID generation, UUID encounter, UUID query, ActionIntent.Target target,
@@ -78,14 +78,14 @@ public final class ActionProtocol {
     }
     public record EntityGeometry(double range, int cellReach, boolean sight) {
         public EntityGeometry {
-            if (!Double.isFinite(range) || range <= 0 || range > 32 || cellReach < 0 || cellReach > 16)
+            if (!Double.isFinite(range) || range < 0 || range > 128 || cellReach < 0 || cellReach > 16)
                 throw new IllegalArgumentException("invalid entity preview geometry");
         }
     }
     public record Ability(String id, String label, ActionIntent.Capability kind, java.util.Set<ActionIntent.TargetKind> targets,
-                          int version, GrantEvidence source, EntityGeometry geometry, cc.sighs.tactiweave.platform.spatial.ProjectileProfiles.Profile projectile) {
+                          GrantEvidence source, EntityGeometry geometry, cc.sighs.tactiweave.platform.spatial.ProjectileProfiles.Profile projectile) {
         public Ability(String id, String label, ActionIntent.Capability kind, java.util.Set<ActionIntent.TargetKind> targets,
-                       int version, GrantEvidence source) { this(id, label, kind, targets, version, source, null, null); }
+                       GrantEvidence source) { this(id, label, kind, targets, source, null, null); }
     }
     public record Offer(String label, ActionIntent intent, String reason, boolean approach, ActionFailure.Details failure) {
         public Offer(String label, ActionIntent intent, String reason, boolean approach) {

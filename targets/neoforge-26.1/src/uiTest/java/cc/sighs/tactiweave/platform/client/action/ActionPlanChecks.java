@@ -21,11 +21,11 @@ public final class ActionPlanChecks {
         var source = cc.sighs.tactiweave.domain.ability.GrantEvidence.equipment(ActionIntent.Hand.MAIN_HAND,
             new ActionIntent.ItemReference(0, "confirmed-item"));
         var tool = new ActionProtocol.Ability("dndturn:tool", "tool", ActionIntent.Capability.USE_ITEM,
-            java.util.Set.of(ActionIntent.TargetKind.BLOCK), 1, source);
+            java.util.Set.of(ActionIntent.TargetKind.BLOCK), source);
         var nativeUse = new ActionProtocol.Ability("dndturn:native_use", "use", ActionIntent.Capability.USE_ITEM,
-            java.util.Set.of(ActionIntent.TargetKind.SELF), 1, source);
+            java.util.Set.of(ActionIntent.TargetKind.SELF), source);
         var entityUse = new ActionProtocol.Ability("dndturn:entity_item", "entity", ActionIntent.Capability.USE_ITEM,
-            java.util.Set.of(ActionIntent.TargetKind.ENTITY), 1, source);
+            java.util.Set.of(ActionIntent.TargetKind.ENTITY), source);
         var generic = java.util.List.of(nativeUse, entityUse, tool);
         require(tool.equals(ItemUseSelection.resolve(generic, ActionIntent.TargetKind.BLOCK)),
             "cursor block lost its useOn binding to self use");
@@ -36,7 +36,7 @@ public final class ActionPlanChecks {
         for (String id : java.util.List.of("place", "spawn_item", "bucket", "bottle", "brush", "fishing_rod")) {
             var dedicated = new ActionProtocol.Ability("dndturn:" + id, id,
                 id.equals("place") ? ActionIntent.Capability.PLACE : ActionIntent.Capability.USE_ITEM,
-                java.util.Set.of(ActionIntent.TargetKind.BLOCK), 1, source);
+                java.util.Set.of(ActionIntent.TargetKind.BLOCK), source);
             var choices = java.util.List.of(tool, nativeUse, entityUse, dedicated);
             require(dedicated.equals(ItemUseSelection.resolve(choices, ActionIntent.TargetKind.BLOCK)),
                 "generic entry bypassed dedicated lifecycle: " + id);
@@ -46,13 +46,13 @@ public final class ActionPlanChecks {
                 "item lost native entity interaction: " + id);
         }
         var consume = new ActionProtocol.Ability("dndturn:consume", "consume", ActionIntent.Capability.USE_ITEM,
-            java.util.Set.of(ActionIntent.TargetKind.SELF), 1, source);
+            java.util.Set.of(ActionIntent.TargetKind.SELF), source);
         require(tool.equals(ItemUseSelection.resolve(java.util.List.of(tool, consume), ActionIntent.TargetKind.BLOCK)),
             "consumable lost native useOn semantics");
         require(consume.equals(ItemUseSelection.resolve(java.util.List.of(tool, consume), ActionIntent.TargetKind.SELF)),
             "consumable self use lost its confirmed source");
         var block = new ActionProtocol.Ability("dndturn:block", "block", ActionIntent.Capability.USE_BLOCK,
-            java.util.Set.of(ActionIntent.TargetKind.BLOCK), 1, cc.sighs.tactiweave.domain.ability.GrantEvidence.basic());
+            java.util.Set.of(ActionIntent.TargetKind.BLOCK), cc.sighs.tactiweave.domain.ability.GrantEvidence.basic());
         require(!ItemUseSelection.includes(block), "free block interaction merged into paid item use");
     }
     private static void checkExitReplies() {
@@ -140,9 +140,8 @@ public final class ActionPlanChecks {
     private static ActionProtocol.Ability attackAbility(String id) {
         return new ActionProtocol.Ability(id, "攻击",
             ActionIntent.Capability.ATTACK,
-            java.util.Set.of(ActionIntent.TargetKind.ENTITY), 1,
-            id.equals("dndturn:intrinsic_melee")
-                ? cc.sighs.tactiweave.domain.ability.GrantEvidence.intrinsic("test:natural", 1, UUID.randomUUID(), UUID.randomUUID())
+            java.util.Set.of(ActionIntent.TargetKind.ENTITY), id.equals("dndturn:intrinsic_melee")
+                ? cc.sighs.tactiweave.domain.ability.GrantEvidence.intrinsic("test:natural", UUID.randomUUID(), UUID.randomUUID())
                 : cc.sighs.tactiweave.domain.ability.GrantEvidence.equipment(ActionIntent.Hand.MAIN_HAND,
                     new ActionIntent.ItemReference(3, "test-item")));
     }

@@ -5,6 +5,11 @@ import cc.sighs.tactiweave.domain.ability.ActionCost;
 /** Resources are spent at one operation boundary, never by a client callback. */
 public final class ActionEconomy {
     private int movementTicks;
+    private cc.sighs.tactiweave.domain.mob.ModeMovement modes;
+
+    cc.sighs.tactiweave.domain.mob.ModeMovement modes() { return modes; }
+    void bind(cc.sighs.tactiweave.domain.mob.ModeMovement value) { modes = value; }
+    int speed(int base) { return modes == null ? base : modes.speed(); }
     private final TurnAllowance allowance;
     private int actions, reactions, bonusActions, stepsLeft;
     private final java.util.Set<String> usedThisTurn = new java.util.HashSet<>();
@@ -98,6 +103,7 @@ public final class ActionEconomy {
     public void reset(int ticks) {
         if (ticks < 0) throw new IllegalArgumentException("negative movement");
         movementTicks = ticks;
+        if (modes != null) modes = modes.reset();
         usedThisTurn.clear(); sequence = null; interruptible = null;
         openingCost(null, null);
         actions = allowance.actions(); reactions = allowance.reactions(); bonusActions = allowance.bonusActions(); stepsLeft = 0;
@@ -127,19 +133,21 @@ public final class ActionEconomy {
         stepsLeft = remaining;
     }
 
-    public int movementTicks() { return movementTicks; }
+    public int movementTicks() { return modes == null ? movementTicks : modes.remaining(); }
     public boolean hasAction() { return actions > 0; }
     public boolean hasReaction() { return reactions > 0; }
 
     public boolean spendMovement(int actualTicks) {
-        if (actualTicks < 0 || actualTicks > movementTicks) return false;
-        movementTicks -= actualTicks;
+        if (actualTicks < 0 || actualTicks > movementTicks()) return false;
+        if (modes == null) movementTicks -= actualTicks;
+        else modes = modes.spend(actualTicks);
         return true;
     }
 
     public void addMovement(int ticks) {
         if (ticks < 0) throw new IllegalArgumentException("negative movement");
-        movementTicks = Math.addExact(movementTicks, ticks);
+        if (modes == null) movementTicks = Math.addExact(movementTicks, ticks);
+        else modes = modes.dash();
     }
 
     /** Restore the remaining movement of a persisted member without changing its turn budget. */

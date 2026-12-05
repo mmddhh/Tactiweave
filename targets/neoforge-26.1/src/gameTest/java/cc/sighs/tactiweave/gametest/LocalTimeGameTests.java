@@ -454,6 +454,12 @@ public final class LocalTimeGameTests {
         ServerPlayer second = TestPlayers.survival(helper);
         first.connection.markClientLoaded();
         second.connection.markClientLoaded();
+        for (var observer : List.of(first, second)) {
+            observer.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(1000);
+            observer.setHealth(observer.getMaxHealth());
+        }
+        first.setNoGravity(true);
+        second.setNoGravity(true);
         first.teleportTo(anchor.getX() + sourceX + 0.5, anchor.getY(), anchor.getZ() + 2.5);
         second.teleportTo(anchor.getX() + destinationX + 0.5, anchor.getY(), anchor.getZ() + 2.5);
         for (int x = (anchor.getX() - 48) >> 4; x <= (anchor.getX() + 144) >> 4; x++)
@@ -540,7 +546,7 @@ public final class LocalTimeGameTests {
             if (firstId.equals(secondId)) {
                 var attacks = service.lifecycle().results(firstId, 0, 200).results().stream()
                     .filter(r -> r.snapshot().kind() == OperationRecord.Kind.ATTACK
-                        && r.snapshot().owner().equals(first.getUUID())).toList();
+                        && fired[0] != null && fired[0].getUUID().equals(r.snapshot().source())).toList();
                 if (!attacks.isEmpty()) {
                     try {
                         helper.assertTrue(attacks.size() == 1 && attacks.getFirst().damageTrace() != null
@@ -560,6 +566,7 @@ public final class LocalTimeGameTests {
             for (UUID id : new java.util.HashSet<>(List.of(firstId, secondId))) {
                 var state = service.state(id);
                 for (int turns = 0; turns < 5 && state.phase() != EncounterPhase.ENVIRONMENT; turns++) {
+                    if (state.current() == null || service.actions().running(state.current())) break;
                     service.combat().endCurrentTurn(id, UUID.randomUUID(), state.version());
                     state = service.state(id);
                 }
@@ -612,6 +619,10 @@ public final class LocalTimeGameTests {
                 UUID primary = service.encounterOf(first.getUUID());
                 try {
                     helper.assertFalse(removePending || pvp, "arrow never reached pending removal/PvP rejection probe");
+                    helper.assertTrue(primary != null && service.encounterOf(second.getUUID()) != null,
+                        "cross-session encounter lost its observer: source=" + primary + " destination=" + service.encounterOf(second.getUUID())
+                        + " sourceHealth=" + first.getHealth() + " destinationHealth=" + second.getHealth()
+                        + " sourcePosition=" + first.position() + " destinationPosition=" + second.position());
                     if (!primary.equals(service.encounterOf(second.getUUID()))) {
                         service.persistIfChanged();
                         var evidence = helper.getLevel().getServer().getDataStorage().computeIfAbsent(CombatSavedData.TYPE).envelope();
@@ -641,7 +652,7 @@ public final class LocalTimeGameTests {
                             + " initialHealth=" + health + " health=" + target.getHealth() + " fireTicks=" + target.getRemainingFireTicks());
                     helper.succeed();
                 } finally {
-                    service.lifecycle().stop(primary);
+                    if (primary != null) service.lifecycle().stop(primary);
                     UUID remaining = service.encounterOf(second.getUUID());
                     if (remaining != null) service.lifecycle().stop(remaining);
                     for (int x = (anchor.getX() - 48) >> 4; x <= (anchor.getX() + 144) >> 4; x++)
@@ -703,6 +714,13 @@ public final class LocalTimeGameTests {
             });
             Arrow arrow = new Arrow(helper.getLevel(), anchor.getX() + 13, anchor.getY() + 1,
                 anchor.getZ() + 0.5, new ItemStack(Items.ARROW), null);
+            var stationaryShooter = scenario == 1
+                    ? helper.spawn(EntityType.SHULKER, new BlockPos(arenaX + 8, arenaY, 4)) : null;
+            if (stationaryShooter != null) {
+                stationaryShooter.setNoAi(true);
+                arrow.setOwner(stationaryShooter);
+                helper.assertTrue(service.encounterOf(stationaryShooter.getUUID()) == null, "projectile owner already admitted");
+            }
             arrow.setNoGravity(true);
             arrow.setDeltaMovement(-14, 0, 0);
             helper.getLevel().addFreshEntity(arrow);
@@ -730,6 +748,11 @@ public final class LocalTimeGameTests {
                     helper.assertTrue(scenario == 0 ? target.getHealth() < healthBefore
                             : target.getHealth() == healthBefore,
                         "arrow health observation did not match the scenario " + scenario);
+                    if (stationaryShooter != null) {
+                        var member = service.state(created.id()).members().get(stationaryShooter.getUUID());
+                        helper.assertTrue(member != null && member.movementTicks() == 0,
+                            "arrow admission lost the shulker's zero movement allowance");
+                    }
                     var trace = attacks.getFirst().damageTrace();
                     helper.assertTrue(trace != null && trace.evidence() != null
                             && trace.evidence().sourceId().equals(arrow.getUUID())
@@ -1979,7 +2002,7 @@ public final class LocalTimeGameTests {
                 }
                 BlockPos water = helper.absolutePos(new BlockPos(arenaX + 10, arenaY, 2));
                 helper.getLevel().setBlockAndUpdate(water, Blocks.WATER.defaultBlockState());
-                probe.zombie = helper.spawn(EntityType.ZOMBIE, new BlockPos(arenaX + 2, arenaY, 2));
+                probe.zombie = helper.spawn(EntityType.DROWNED, new BlockPos(arenaX + 2, arenaY, 2));
             } catch (RuntimeException | Error failure) {
                 probe.release();
                 throw failure;
@@ -2025,7 +2048,7 @@ public final class LocalTimeGameTests {
                 try {
                     if (probe.terminalTick < 0) {
                         if (probe.service.movement().hasMobMoveLease(probe.zombie.getUUID()))
-                            probe.service.movement().underreserveNextExpensiveMobStepForGameTest(probe.zombie.getUUID());
+                            probe.service.movement().underreserveNextMobStepForGameTest(probe.zombie.getUUID());
                         var results = probe.service.lifecycle().results(probe.encounterId, 0, 100).results();
                         var unknown = results.stream()
                             .filter(result -> result.snapshot().kind() == OperationRecord.Kind.MOVE
@@ -2043,7 +2066,7 @@ public final class LocalTimeGameTests {
                             return;
                         }
                         helper.assertTrue(unknown.size() == 1
-                                && unknown.getFirst().reason().contains("reserved=1 observed=2")
+                                && unknown.getFirst().reason().contains("reserved=0 observed=1")
                                 && unknown.getFirst().reason().contains("delta=(")
                                 && unknown.getFirst().reason().contains("remaining="
                                     + probe.service.state(probe.encounterId).members()
@@ -2604,6 +2627,7 @@ public final class LocalTimeGameTests {
         helper.assertTrue(view.members().containsKey(zombie.getUUID()), "Service omitted supported Mob");
         helper.assertTrue(view.region().anchors().stream().anyMatch(anchor -> anchor.entityId().equals(player.getUUID())),
             "field lost its participating player anchor");
+        helper.assertTrue(view.members().get(zombie.getUUID()).movementTicks() == 20, "start ignored bound zombie speed");
         UUID operationId = UUID.randomUUID();
         var result = service.combat().endCurrentTurn(view.id(), operationId, view.version());
         long advancedVersion = service.state(view.id()).version();
@@ -2615,7 +2639,11 @@ public final class LocalTimeGameTests {
             "Repeated operation did not return its original result");
         helper.assertTrue(service.state(view.id()).version() == advancedVersion,
             "Repeated operation advanced the session again");
-        helper.assertTrue(service.lifecycle().stop(view.id()).size() == 2, "Service did not release both members");
+        var reinforcement = helper.spawn(EntityType.ZOMBIE, new BlockPos(1539, 301, 2));
+        service.lifecycle().joinGeneratedMob(player, reinforcement, view.id());
+        helper.assertTrue(service.state(view.id()).members().get(reinforcement.getUUID()).movementTicks() == 20,
+                "reinforcement and starting member have different zombie budgets");
+        helper.assertTrue(service.lifecycle().stop(view.id()).size() == 3, "Service did not release every member");
         helper.assertTrue(service.lifecycle().stop(view.id()).isEmpty(), "Repeated stop was not idempotent");
         helper.assertTrue(service.encounterOf(player.getUUID()) == null, "Service retained player membership");
         helper.succeed();

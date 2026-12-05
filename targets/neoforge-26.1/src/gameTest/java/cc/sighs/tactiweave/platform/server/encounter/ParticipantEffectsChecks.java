@@ -166,7 +166,7 @@ public final class ParticipantEffectsChecks {
             player.addEffect(new MobEffectInstance(MobEffects.HUNGER,31));
             try {
                 cc.sighs.tactiweave.platform.server.effect.vanilla.EffectAdapters.register(new cc.sighs.tactiweave.platform.server.effect.vanilla.EffectAdapters.Adapter(
-                    "effect_extension:late",1,e->false,Set.of(),cc.sighs.tactiweave.platform.server.effect.vanilla.EffectAdapters.Tick.NONE));
+                    "effect_extension:late",e->false,Set.of(),cc.sighs.tactiweave.platform.server.effect.vanilla.EffectAdapters.Tick.NONE));
                 throw new AssertionError("late effect registration accepted");
             } catch (IllegalStateException expected) { }
 
@@ -194,9 +194,9 @@ public final class ParticipantEffectsChecks {
             var mismatched=new HashMap<>(originalOwner.effects());
             var timer=mismatched.get("minecraft:regeneration").getFirst();
             mismatched.put("minecraft:regeneration",List.of(new cc.sighs.tactiweave.platform.server.checkpoint.VanillaEffectSettlementState.Timer(
-                timer.instance(),timer.amplifier(),timer.expectedNativeTicks(),timer.duration(),timer.adapter(),timer.semanticVersion()+1)));
+                timer.instance(),timer.amplifier(),timer.expectedNativeTicks(),timer.duration(),"test:absent_effect_driver")));
             isolated.vanillaEffects().restore(Map.of(player.getUUID(),new cc.sighs.tactiweave.platform.server.checkpoint.VanillaEffectSettlementState.Owner(mismatched,originalOwner.fire())),Map.of());
-            h.assertTrue(!isolated.vanillaEffects().reconcile(player) && player.getHealth()==10,"semantic mismatch restored or replayed native effect");
+            h.assertTrue(!isolated.vanillaEffects().reconcile(player) && player.getHealth()==10,"missing effect driver restored or replayed native effect");
             var id=service.encounterOf(player.getUUID());long version=service.state(id).version();var operation=UUID.randomUUID();
             float exhaustion=exhaustion(player);
             var result=service.combat().endTurn(id,player,operation,version);

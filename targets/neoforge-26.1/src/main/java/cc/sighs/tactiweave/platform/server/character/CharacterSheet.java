@@ -49,20 +49,23 @@ public final class CharacterSheet {
         root.addProperty("subclassLevel", definition.subclassLevel());
         root.addProperty("subclass", progression.subclassId());
         root.addProperty("level", progression.level());
-        root.addProperty("exp", progression.experience());
+        var actor = runtime.actorStates().state(player.getUUID());
+        root.addProperty("exp", NativeExperience.balance(player));
         var policy = CharacterContentLoader.policy(definition);
         var experience = policy.experienceTable(catalog.defaults());
-        root.addProperty("expLevelStart", experience.threshold(progression.level()));
-        root.addProperty("expToNext", experience.threshold(progression.level() + 1));
+        int cost = experience.upgradeCost(progression.level());
+        root.addProperty("upgradeCost", cost);
+        if (encounter == null && cost > 0 && NativeExperience.canPay(player, PlayerCharacterService.levelOperation(player, progression.level() + 1),
+                new NativeExperience.Debit(actor.revision(), cost)))
+            root.addProperty("levelUp", "level/" + actor.revision() + "/" + (progression.level() + 1) + "/" + cost);
         root.addProperty("proficiency", progression.proficiencyBonus());
         root.add("pools", new Gson().toJsonTree(new CharacterResources(player).pools()));
         root.addProperty("created", true);
         root.addProperty("pendingAsi", progression.pendingAsi());
         root.addProperty("subclassAvailable", encounter == null && CharacterSubclass.available(definition, character));
-        var actor = runtime.actorStates().state(player.getUUID());
         var preparation = new com.google.gson.JsonArray();
         if (encounter == null) {
-            var features = CharacterContentLoader.policy(definition).features(character);
+            var features = definition.features(CharacterContentLoader.policy(definition), character);
             var grants = actor.persistent().grants().values().stream()
                 .filter(g -> canPrepare(features, character, g)).sorted(java.util.Comparator.comparing(
                     cc.sighs.tactiweave.domain.actor.ActorPersistentState.Learned::ability)
@@ -72,7 +75,7 @@ public final class CharacterSheet {
             if (offset > 0) root.addProperty("previousPage", "page/" + actor.revision() + "/" + (offset - PAGE_SIZE));
             if (grants.size() > PAGE_SIZE) root.addProperty("nextPage", "page/" + actor.revision() + "/" + (offset + PAGE_SIZE));
             for (var grant : grants.subList(0, Math.min(grants.size(), PAGE_SIZE))) {
-                var entry = cc.sighs.tactiweave.platform.server.ability.AbilityAdapterRegistry.definitions().require(grant.ability(), grant.version());
+                var entry = cc.sighs.tactiweave.platform.server.ability.AbilityAdapterRegistry.definitions().require(grant.ability());
                 var option = new JsonObject();
                 boolean prepared = actor.persistent().prepared().contains(grant.id());
                 option.addProperty("label", entry.label());
@@ -94,8 +97,10 @@ public final class CharacterSheet {
         root.addProperty("weightCapacity", policy.carryingCapacity(character));
         root.addProperty("ac", cc.sighs.tactiweave.domain.resolution.RuleResolver.armorClass(
             ServerRuntime.encounters(player.level().getServer()).actorStates().snapshots().defense(player)));
-        root.addProperty("hp", player.getHealth());
-        root.addProperty("hpMax", player.getMaxHealth());
+        double scale = encounter == null ? 1 : runtime.contentCache().find(encounter)
+            .healthScale(player.getUUID(), player.getMaxHealth());
+        root.addProperty("hp", player.getHealth() * scale);
+        root.addProperty("hpMax", player.getMaxHealth() * scale);
         return root.toString();
     }
 
@@ -105,7 +110,13 @@ public final class CharacterSheet {
         var actors = runtime.actorStates();
         var state = actors.state(player.getUUID());
         var parts = action.split("/");
-        if (state.revision() != Long.parseLong(parts[1])) throw new IllegalStateException("character sheet has changed");
+        long expectedRevision = Long.parseLong(parts[1]);
+        if (parts[0].equals("level")) {
+            PlayerCharacterService.levelUp(player, expectedRevision, Integer.parseInt(parts[2]), Integer.parseInt(parts[3]));
+            send(player);
+            return;
+        }
+        if (state.revision() != expectedRevision) throw new IllegalStateException("character sheet has changed");
         if (parts[0].equals("page")) {
             int offset = Integer.parseInt(parts[2]);
             if (offset < 0 || offset % PAGE_SIZE != 0) throw new IllegalArgumentException("invalid preparation page");
@@ -115,7 +126,7 @@ public final class CharacterSheet {
         var grant = state.persistent().grants().get(java.util.UUID.fromString(parts[2]));
         var character = state.persistent().character();
         var definition = ServerRuntime.content(player.level().getServer()).current().requireClass(character.progression().classId());
-        if (grant == null || !canPrepare(CharacterContentLoader.policy(definition).features(character), character, grant))
+        if (grant == null || !canPrepare(definition.features(CharacterContentLoader.policy(definition), character), character, grant))
             throw new IllegalStateException("character sheet has changed");
         var prepared = new java.util.HashSet<>(state.persistent().prepared());
         if (parts[0].equals("prepare")) prepared.add(grant.id());
@@ -129,7 +140,7 @@ public final class CharacterSheet {
     private static boolean canPrepare(java.util.List<cc.sighs.tactiweave.domain.character.CharacterPolicy.Feature> features,
             CharacterState character, cc.sighs.tactiweave.domain.actor.ActorPersistentState.Learned grant) {
         return grant.requiresPreparation() && features.stream().anyMatch(f -> f.prepared() && f.level() <= character.progression().level()
-            && f.origin().equals(grant.origin()) && f.ability().equals(grant.ability()) && f.version() == grant.version());
+            && f.origin().equals(grant.origin()) && f.ability().equals(grant.ability()));
     }
 
 }

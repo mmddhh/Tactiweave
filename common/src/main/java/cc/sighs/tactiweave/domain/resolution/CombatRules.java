@@ -6,7 +6,6 @@ import java.util.Random;
 /** Version-independent combat rules. Balancing inputs belong to callers. */
 public final class CombatRules {
     /** Captured with damage results; advance when the implemented rule semantics change. */
-    public static final String RULES_REVISION = "0.9";
     public static final int ATTACK_BONUS = 5;
     public static final int SHIELD_AC_BONUS = 2;
     public static final int MELEE_RANGE = 1;

@@ -70,7 +70,7 @@ public final class RangedBehavior extends RangedItemUse {
         validateAmmo(player, execution.snapshot().intent());
         super.tick(actions, player, execution);
     }
-    @Override protected double entityRange() { return 6; }
+    @Override protected double entityRange(net.minecraft.server.level.ServerPlayer player) { return 6; }
     @Override public Set<Integer> observationSlots(LiveActorContext actor, ActionIntent intent) {
         actor.requirePlayer();
         if (intent.behaviorId().equals("dndturn:snowball")) return super.observationSlots(actor, intent);

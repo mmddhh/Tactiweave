@@ -20,7 +20,7 @@ public final class AbilityPageChecks {
     static void register() {
         for (int i = 0; i < 65; i++) {
             String id = PREFIX + i;
-            var definition = new AbilityDefinition(id, 1, id, ActionIntent.Capability.USE_ITEM,
+            var definition = new AbilityDefinition(id, id, ActionIntent.Capability.USE_ITEM,
                 Set.of(ActionIntent.TargetKind.SELF), AbilityDefinition.Activation.MANUAL, ActionCost.FREE,
                 RuleFacts.AVAILABILITY, id, AbilityDefinition.TargetPolicy.NATIVE_INTERACTION, AbilityDefinition.Learning.IMMEDIATE);
             var fixture = new MinecraftAbilityAdapter(definition) {
@@ -40,7 +40,7 @@ public final class AbilityPageChecks {
         long revision = actors.state(player.getUUID()).revision();
         var grants = new ArrayList<ActorStates.Change>();
         for (int i = 0; i < 65; i++) grants.add(new ActorStates.Learn(new ActorPersistentState.Learned(UUID.randomUUID(),
-            PREFIX + i, 1, "test:page_source", false, revision + 1)));
+            PREFIX + i, "test:page_source", false, revision + 1)));
         actors.command(actors.context(player), new ActorStates.Command(UUID.randomUUID(), player.getUUID(), revision, grants));
         ActionProtocol.Page page = null;
         var seen = new HashSet<String>();

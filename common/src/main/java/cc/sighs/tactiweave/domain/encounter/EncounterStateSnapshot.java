@@ -41,7 +41,8 @@ public record EncounterStateSnapshot(int movementTicksPerTurn, int environmentTi
     public record MemberState(UUID id, int initiative, int tieBreak, long eligibleRound,
                               int movementTicks, int movementTicksPerTurn, boolean action, boolean reaction,
                               boolean dodging, boolean disengaged,
-                              boolean preserveSpentActionOnNextTurn, ActionEconomy.Balance balance) {}
+                              boolean preserveSpentActionOnNextTurn, ActionEconomy.Balance balance,
+                              cc.sighs.tactiweave.domain.mob.ModeMovement modes) {}
 
     public record Hostility(UUID source, UUID target) {}
 

@@ -20,8 +20,6 @@ import cc.sighs.tactiweave.platform.spatial.MinecraftCoordinates;
 import cc.sighs.tactiweave.platform.server.entity.MinecraftProjectiles;
 import cc.sighs.tactiweave.platform.server.action.TacticalLaunchContext;
 import cc.sighs.tactiweave.platform.server.actor.ActorStateAuthority;
-import cc.sighs.tactiweave.platform.server.actor.MobAttackProfiles;
-import cc.sighs.tactiweave.platform.server.actor.MobMovementBudgets;
 import cc.sighs.tactiweave.platform.server.character.EncounterContentCache;
 import cc.sighs.tactiweave.platform.server.control.SimulationPolicy;
 import cc.sighs.tactiweave.platform.server.damage.TacticalDamageContext;
@@ -119,7 +117,7 @@ public final class ProjectileExecutionCoordinator {
             capturedProfile = owner instanceof ServerPlayer player
                 ? cc.sighs.tactiweave.platform.server.character.PlayerWeaponRules.profileFor(launchContent.require(player.getUUID()).character(),
                     weaponId, player.getOffhandItem().isEmpty(), launchContent.contentFor(player.getUUID()))
-                : launchContent.require(owner.getUUID()).attackProfile();
+                : launchContent.attackProfile(owner.getUUID());
         }
         projectileOrigins.putIfAbsent(arrow.getUUID(), new ProjectileOrigin(arrow.getUUID(),
             owner == null ? null : owner.getUUID(), TacticalLaunchContext.current() == null ? null : TacticalLaunchContext.current().operation(),
@@ -371,6 +369,9 @@ public final class ProjectileExecutionCoordinator {
             if (targetDomain == null || !(pendingTarget instanceof LivingEntity living)
                 || living.isDeadOrDying()
                 || !living.getBoundingBox().inflate(0.3).contains(arrow.position())) {
+                if (!canonical.equals(environment.domain(level)) || engine.authorizedEnvironmentStep(canonical) == null
+                        || engine.hasPendingOperations(canonical))
+                    return new SimulationPreparation(SimulationPreparation.Status.HELD, "PROJECTILE_CONTACT_PENDING");
                 pendingProjectileAttacks.remove(projectileId);
                 persistence.changed();
                 rejectArrowTransit(arrow, canonical, "pending-target-unavailable",
@@ -514,7 +515,7 @@ public final class ProjectileExecutionCoordinator {
         }
         if (owner instanceof LivingEntity living && !living.isDeadOrDying()
             && shooterDomain == null && owner.level() == level)
-            contentCache.join(engine, encounterId, living, MobMovementBudgets.of(owner), actorStates);
+            contentCache.join(engine, encounterId, living, actorStates);
         UUID operationId = arrowOperationId(arrow.getUUID(), target.getUUID());
         OperationRecord.Result previous = engine.resultFor(encounterId, operationId);
         if (previous != null) {
@@ -560,13 +561,12 @@ public final class ProjectileExecutionCoordinator {
             if (origin.launchTrace() != null) {
                 profile = origin.attackProfile();
             } else if (origin.ownerWasPlayer() && ownerId != null && owner instanceof ServerPlayer player) {
-                profile = cc.sighs.tactiweave.platform.server.character.PlayerWeaponRules.profileFor(
-                    contentCache.find(encounterId).require(player.getUUID()).character(), origin.weaponId(),
-                    true, contentCache.find(encounterId).contentFor(player.getUUID()));
+                var content = contentCache.find(encounterId);
+                var member = content.participants().get(player.getUUID());
+                profile = member == null ? null : cc.sighs.tactiweave.platform.server.character.PlayerWeaponRules.profileFor(
+                    member.character(), origin.weaponId(), true, content.contentFor(player.getUUID()));
             } else {
                 profile = ownerId == null ? null : contentCache.attackProfile(encounterId, ownerId);
-                if (profile == null && !origin.ownerWasPlayer() && owner instanceof LivingEntity livingOwner)
-                    profile = MobAttackProfiles.of(livingOwner, contentCache.find(encounterId).content());
             }
             // A captured launch already fixed the total with its own bonus; recompute from those dice only.
             int attackBonus = launchTrace != null ? launchTrace.rollTotal() - launchTrace.selectedDie()
@@ -743,7 +743,7 @@ public final class ProjectileExecutionCoordinator {
             try { AbilityExecutors.resolve(entry.getValue().invocation()); }
             catch (RuntimeException unavailable) {
                 quarantineProjectile(entry.getKey(), encounter, entry.getValue().invocation().target().entity(),
-                    "launch ability version unavailable; delayed effect cannot be replayed");
+                    "launch ability unavailable; delayed effect cannot be replayed");
             }
         }
     }

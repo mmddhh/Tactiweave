@@ -22,7 +22,7 @@ final class SacredFlame extends MinecraftAbilityAdapter {
     static final String ID = "twclassical:sacred_flame";
     private static final int RANGE = 12;
     SacredFlame() {
-        super(new AbilityDefinition(ID, 1, "Sacred Flame", ActionIntent.Capability.USE_ITEM, Set.of(ActionIntent.TargetKind.ENTITY),
+        super(new AbilityDefinition(ID, "Sacred Flame", ActionIntent.Capability.USE_ITEM, Set.of(ActionIntent.TargetKind.ENTITY),
             AbilityDefinition.Activation.MANUAL, ActionCost.USE, RuleFacts.AVAILABILITY, ID,
             AbilityDefinition.TargetPolicy.NON_PLAYER_LIVING_MEMBER, AbilityDefinition.Learning.IMMEDIATE));
     }
@@ -60,8 +60,7 @@ final class SacredFlame extends MinecraftAbilityAdapter {
         int rolled = 0;
         for (int i = 0; i < count; i++) { int die = 1 + random.nextInt(8); rolled += die; dice.add(die); }
         var catalog = content.contentFor(target.getUUID());
-        var id = content.require(target.getUUID()).definitionId();
-        if (!catalog.mobs().containsKey(id)) id = BuiltInRegistries.ENTITY_TYPE.getKey(target.getType()).toString();
+        var id = content.require(target.getUUID()).entityType();
         var mob = catalog.mobOrFallback(id);
         var defense = new DefenseProfile(mob.resistances(), mob.immunities(), mob.vulnerabilities());
         int afterSave = save.success() ? 0 : rolled;

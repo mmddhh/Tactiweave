@@ -5,7 +5,6 @@ import cc.sighs.tactiweave.domain.encounter.EncounterAuthority;
 import cc.sighs.tactiweave.domain.character.RulesCatalog;
 import cc.sighs.tactiweave.platform.server.actor.ActorDefinitions;
 import cc.sighs.tactiweave.platform.server.actor.ActorStateAuthority;
-import cc.sighs.tactiweave.platform.server.actor.MobAttackProfiles;
 import cc.sighs.tactiweave.platform.server.entity.LiveActorContext;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -39,17 +38,13 @@ public final class EncounterContentCache {
         UUID actor = entity.getUUID();
         var state = actors.state(actor);
         var character = state.persistent().character();
-        var definition = ActorDefinitions.capture(new LiveActorContext(living));
-        var characterClass = character.created() ? content.classes().get(character.progression().classId()) : null;
-        var characterRace = character.created() ? content.races().get(character.progression().raceId()) : null;
-        if (character.created() && (characterClass == null || characterRace == null))
-            throw new IllegalStateException("character content is not present in the encounter snapshot");
-        return new ParticipantContent(actor, definition.id(), definition.version(), character,
-                characterClass, characterRace, MobAttackProfiles.of(entity, content), content.revision());
+        var definition = ActorDefinitions.capture(new LiveActorContext(living, null, content));
+        var entityType = net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType());
+        return new ParticipantContent(actor, definition.id(), character, entityType.toString(), content.revision());
     }
 
     public boolean join(EncounterAuthority engine, UUID encounter,
-                        Entity entity, int budget, ActorStateAuthority actors) {
+                        Entity entity, ActorStateAuthority actors) {
         if (engine.encounterOf(entity.getUUID()) != null) return false;
         var current = Objects.requireNonNull(find(encounter));
         var participants = new LinkedHashMap<>(current.participants());
@@ -57,7 +52,10 @@ public final class EncounterContentCache {
         participants.put(value.actor(), value);
         var next = new EncounterContent(current.encounterId(), current.content(), participants, current.catalogs());
         var armor = entity instanceof net.minecraft.server.level.ServerPlayer player ? PlayerArmorRules.wornArmor(player, current.content()) : null;
-        if (!engine.join(encounter, entity.getUUID(), value.movementTicks(budget, armor), current.content().defaults().allowance(value.character()))) return false;
+        var modes = cc.sighs.tactiweave.platform.server.actor.MobMovementBudgets.bind(next, entity);
+        int budget = modes != null ? modes.speed() : next.movementTicks(value.actor(),
+                entity instanceof net.minecraft.server.level.ServerPlayer ? 30 : engine.movementTicksPerTurn(encounter), armor);
+        if (!engine.join(encounter, entity.getUUID(), budget, current.content().defaults().allowance(value.character()), modes)) return false;
         install(next);
         return true;
     }
@@ -82,6 +80,20 @@ public final class EncounterContentCache {
         }
         return new EncounterContent(primary.toString(), base.content(), participants, catalogs);
     }
+    public boolean matches(UUID encounter, net.minecraft.world.entity.LivingEntity entity) {
+        var binding = Objects.requireNonNull(find(encounter));
+        var participant = binding.require(entity.getUUID());
+        if (entity instanceof net.minecraft.world.entity.Mob) {
+            var catalog = binding.contentFor(entity.getUUID());
+            var mob = catalog.mobs().getOrDefault(participant.entityType(), catalog.defaults().mob());
+            if (mob != null && !mob.requiredPacks().stream().allMatch(net.neoforged.fml.ModList.get()::isLoaded))
+                return false;
+        }
+        var nativeType = net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString();
+        return participant.entityType().equals(nativeType)
+            && participant.definitionId().equals(ActorDefinitions.capture(new LiveActorContext(entity)).id());
+    }
+
     public void install(EncounterContent prepared) {
         byEncounter.put(UUID.fromString(prepared.encounterId()), prepared);
     }
@@ -92,7 +104,7 @@ public final class EncounterContentCache {
         EncounterContent content = byEncounter.get(encounterId);
         if (content == null) return null;
         ParticipantContent participant = content.participants().get(actor);
-        return participant == null ? null : participant.attackProfile();
+        return participant == null ? null : content.attackProfile(actor);
     }
 
     public Map<UUID, EncounterContent> snapshot() { return Map.copyOf(byEncounter); }

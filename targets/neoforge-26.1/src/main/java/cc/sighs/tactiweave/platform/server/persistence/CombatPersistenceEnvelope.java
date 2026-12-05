@@ -122,5 +122,16 @@ public record CombatPersistenceEnvelope(EncounterStateSnapshot rules,
     public record StartReceipt(UUID owner, UUID encounterId) {}
     public record ExitReceipt(UUID owner, UUID encounterId, long expectedVersion) {}
     public record LeaseEvidence(UUID encounterId, UUID operationId, UUID ownerId,
-                                String kind, int nextStep, int spentTicks) {}
+                                String kind, int nextStep, int spentTicks,
+                                cc.sighs.tactiweave.domain.action.ActionIntent.Point confirmedPosition,
+                                cc.sighs.tactiweave.domain.mob.MovementMode authorizedMode) {
+        public LeaseEvidence {
+            java.util.Objects.requireNonNull(encounterId);
+            java.util.Objects.requireNonNull(operationId);
+            java.util.Objects.requireNonNull(ownerId);
+            if (nextStep < 0 || spentTicks < 0 || !java.util.Set.of("MOB_MOVE", "PLAYER_MOVE").contains(kind)
+                    || kind.equals("MOB_MOVE") != (confirmedPosition != null))
+                throw new IllegalArgumentException("invalid saved movement step");
+        }
+    }
 }

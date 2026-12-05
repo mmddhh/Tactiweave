@@ -25,15 +25,15 @@ import static org.junit.jupiter.api.Assertions.*;
 class AiControlModelTest {
     private final UUID actor = UUID.randomUUID(), instance = UUID.randomUUID(), target = UUID.randomUUID();
     private AiDefinition definition(AiDefinition.TargetPreference preference, AiDefinition.Source source) {
-        return new AiDefinition("test:ai", 1, "dndturn:shared_ground", Set.of(), preference,
+        return new AiDefinition("test:ai", "dndturn:shared_ground", Set.of(), preference,
             AiDefinition.Positioning.GROUND_OPPORTUNITY, AiDefinition.ResourcePreference.CONSERVATIVE, AiDefinition.RiskPreference.AUDITED_OPPORTUNITIES_ONLY,
-            ActorFacts.DECISION, new AiDefinition.Provenance(source, "test:provider", 1, "test values"));
+            ActorFacts.DECISION, new AiDefinition.Provenance(source, "test:provider", "test values"));
     }
     private AiDecisionContext context(AiDefinition d, boolean visible, boolean current, boolean hostile, boolean legal, Set<AiAffordance> tags) {
         var binding = new AbilityBinding(ClassicalAbilities.require("dndturn:intrinsic_melee"), AbilityGrant.nativeGrant(actor,
-            GrantEvidence.intrinsic("test:melee", 1, actor, instance)));
-        var snapshot = new ActorSnapshot(actor, instance, new ActorDefinition("test:actor", 1, Set.of(), new FactSlice(Map.of(), Map.of()), List.of(), ActorDefinition.Classification.unspecified(), Map.of()),
-            new ActorSnapshot.Revision(UUID.randomUUID(), 0, CombatRules.RULES_REVISION), new FactSlice(Map.of(), Map.of()), List.of(binding));
+            GrantEvidence.intrinsic("test:melee", actor, instance)));
+        var snapshot = new ActorSnapshot(actor, instance, new ActorDefinition("test:actor", Set.of(), new FactSlice(Map.of(), Map.of()), List.of(), ActorDefinition.Classification.unspecified(), Map.of()),
+            new ActorSnapshot.Revision(UUID.randomUUID(), 0), new FactSlice(Map.of(), Map.of()), List.of(binding));
         return new AiDecisionContext(snapshot, d, EncounterPhase.ACTIVE, true, "minecraft:overworld",
             new PerceptionSnapshot(List.of(new PerceptionSnapshot.ObservedActor(target, visible, current, true, true, 4,
                 new PerceptionSnapshot.Evidence(null, 0, "test:sensor", visible ? 1 : 0, Set.of())))),
@@ -67,7 +67,7 @@ class AiControlModelTest {
     @Test void completedAttackDoesNotDiscardRemainingMovement() {
         var d = definition(AiDefinition.TargetPreference.VISIBLE_PLAYERS, AiDefinition.Source.AUDITED_NATIVE_FAMILY);
         var c = context(d, true, false, false, true, MELEE);
-        var move = new ActionIntent("dndturn:move", 1, ActionIntent.Capability.MOVE,
+        var move = new ActionIntent("dndturn:move", ActionIntent.Capability.MOVE,
                 new ActionIntent.Target(ActionIntent.TargetKind.GROUND, "minecraft:overworld", null,
                         new GridCell(1, 0, 0), -1, 0, 0, 0), GrantEvidence.basic());
         var spent = new AiDecisionContext(c.actor(), c.definition(), c.phase(), false, c.dimension(), c.perception(),
@@ -96,14 +96,15 @@ class AiControlModelTest {
         assertInstanceOf(AiPlanner.EndTurn.class, AiPlanner.decide(context(definition(AiDefinition.TargetPreference.NONE,
             AiDefinition.Source.GENERIC_FALLBACK), true, true, true, true, MELEE)));
     }
-    @Test void semanticRegistryIsVersionedFrozenAndNotAnAbilityGrant() {
+    @Test void semanticRegistryFreezesRegisteredAbilities() {
         var registry = new AiAbilitySemantics();
-        var key = new AiAbilitySemantics.Key("test:ability", 1);
+        var key = new AiAbilitySemantics.Key("test:ability");
         registry.register(key, MELEE);
         assertThrows(IllegalArgumentException.class, () -> registry.register(key, Set.of()));
         registry.freeze();
-        assertThrows(IllegalStateException.class, () -> registry.register(new AiAbilitySemantics.Key("test:ability", 2), MELEE));
-        assertTrue(registry.get("test:ability", 2).isEmpty());
+        assertThrows(IllegalStateException.class, () -> registry.register(new AiAbilitySemantics.Key("test:ability"), MELEE));
+        assertEquals(MELEE, registry.get("test:ability"));
+        assertTrue(registry.get("test:unknown").isEmpty());
     }
     @Test void runtimeMemoryBoundsContinuation() {
         var state = new AiRuntimeState(actor, instance, 1, 0, null);

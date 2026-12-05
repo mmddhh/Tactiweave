@@ -30,7 +30,7 @@ public interface MinecraftAbilityFacts {
     default List<GrantEvidence> checkedSources(LiveActorContext actor) {
         actor.verifyCurrent();
         var values = sources(actor).stream().map(source -> cc.sighs.tactiweave.platform.server.actor.ActorEquipment.bind(actor, source)).toList();
-        if (values.size() > 16 || new HashSet<>(values).size() != values.size())
+        if (values.size() > cc.sighs.tactiweave.domain.mob.MobDefinition.MAX_ACTIONS || new HashSet<>(values).size() != values.size())
             throw new IllegalStateException("grant enumeration exceeds contract");
         return values;
     }
@@ -38,6 +38,7 @@ public interface MinecraftAbilityFacts {
     boolean canExecute(LiveActorContext actor, ActionIntent intent, Vec3 feet);
     /** Planning may choose an interior position to accommodate native arrival tolerance; execution keeps the rule range. */
     default boolean canPlanExecutionFrom(LiveActorContext actor, ActionIntent intent, Vec3 feet) { return canExecute(actor, intent, feet); }
+    default cc.sighs.tactiweave.platform.spatial.AimGeometry.Aim proposedAim(LiveActorContext actor, ActionIntent intent) { return null; }
     default int approachRadius() { return 4; }
     default cc.sighs.tactiweave.platform.network.ActionProtocol.EntityGeometry entityGeometry(LiveActorContext actor) { return null; }
     /** Additional declared native/world reads; uninstalled providers remain explicitly unsupported. */

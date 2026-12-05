@@ -13,6 +13,8 @@ import cc.sighs.tactiweave.domain.encounter.operation.OperationRecord;
 import cc.sighs.tactiweave.domain.encounter.operation.ProjectileOrigin;
 import cc.sighs.tactiweave.domain.encounter.time.RoundTime;
 import cc.sighs.tactiweave.domain.spatial.GridCell;
+import cc.sighs.tactiweave.domain.mob.ModeMovement;
+import cc.sighs.tactiweave.domain.mob.MovementMode;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -348,10 +350,15 @@ public final class EncounterAuthority {
 
     /** Settle work whose world effects cannot be proven after restart, without replaying it. */
     public int failRestoredWork(UUID encounterId, long serverTick, String reason) {
+        return failRestoredWork(encounterId, serverTick, reason, Set.of());
+    }
+
+    public int failRestoredWork(UUID encounterId, long serverTick, String reason, Set<UUID> resumed) {
         Objects.requireNonNull(reason);
         Encounter encounter = require(encounterId);
         int count = 0;
         for (UUID operationId : pendingChildrenFirst(encounter).stream().map(OperationRecord.Snapshot::operationId).toList()) {
+            if (resumed.contains(operationId)) continue;
             int step = encounter.operations.stepResults.getOrDefault(operationId, Map.of()).size();
             var snapshot = encounter.operations.pending.get(operationId);
             boolean admissionUnknown = step == 0 && operationCost(encounter, snapshot).commitPoint() == ActionCost.CommitPoint.ACCEPTED_EFFECT;
@@ -416,7 +423,7 @@ public final class EncounterAuthority {
         Objects.requireNonNull(region);
         Map<UUID, Integer> budgets = new HashMap<>();
         for (UUID member : members) budgets.put(member, movementBudget);
-        return createCandidate(id, region, members, movementBudget, budgets, environmentBudget, Map.of());
+        return createCandidate(id, region, members, movementBudget, budgets, environmentBudget, Map.of(), Map.of());
     }
 
     /** Candidate creation with per-member movement budgets; encounter round time stays the session budget. */
@@ -424,17 +431,23 @@ public final class EncounterAuthority {
                                Map<UUID, Integer> movementBudgets, int environmentBudget) {
         Objects.requireNonNull(region);
         Objects.requireNonNull(movementBudgets);
-        return createCandidate(id, region, members, environmentBudget, movementBudgets, environmentBudget, Map.of());
+        return createCandidate(id, region, members, environmentBudget, movementBudgets, environmentBudget, Map.of(), Map.of());
     }
 
     public UUID beginCandidate(UUID id, EncounterRegion region, Set<UUID> members, Map<UUID, Integer> movementBudgets,
                                int environmentBudget, Map<UUID, TurnAllowance> allowances) {
+        return beginCandidate(id, region, members, movementBudgets, environmentBudget, allowances, Map.of());
+    }
+
+    public UUID beginCandidate(UUID id, EncounterRegion region, Set<UUID> members, Map<UUID, Integer> movementBudgets,
+                               int environmentBudget, Map<UUID, TurnAllowance> allowances, Map<UUID, ModeMovement> modes) {
+        if (!members.containsAll(modes.keySet())) throw new IllegalArgumentException("unknown movement owner");
         if (!members.equals(allowances.keySet())) throw new IllegalArgumentException("missing turn allowance");
-        return createCandidate(id, region, members, environmentBudget, movementBudgets, environmentBudget, allowances);
+        return createCandidate(id, region, members, environmentBudget, movementBudgets, environmentBudget, allowances, modes);
     }
 
     private UUID createCandidate(UUID id, EncounterRegion region, Set<UUID> members,
-                                 int movementBudget, Map<UUID, Integer> movementBudgets, int environmentBudget, Map<UUID, TurnAllowance> allowances) {
+                                 int movementBudget, Map<UUID, Integer> movementBudgets, int environmentBudget, Map<UUID, TurnAllowance> allowances, Map<UUID, ModeMovement> modes) {
         Objects.requireNonNull(id); Objects.requireNonNull(members);
         if (members.isEmpty() || encounters.containsKey(id) || closedEncounters.containsKey(id))
             throw new IllegalArgumentException("candidate id/members");
@@ -443,6 +456,7 @@ public final class EncounterAuthority {
         Encounter encounter = new Encounter(id, region, movementBudget, environmentBudget);
         members.stream().sorted().forEach(member -> encounter.members.put(member,
             new Member(member, movementBudgets.getOrDefault(member, encounter.movementTicksPerTurn), allowances.getOrDefault(member, TurnAllowance.LEGACY))));
+        modes.forEach((actor, value) -> encounter.members.get(actor).economy.bind(value));
         reroll(encounter);
         encounters.put(id, encounter);
         invalidateRevision();
@@ -460,6 +474,9 @@ public final class EncounterAuthority {
         return join(encounterId, member, movementBudget, TurnAllowance.LEGACY);
     }
     public boolean join(UUID encounterId, UUID member, int movementBudget, TurnAllowance allowance) {
+        return join(encounterId, member, movementBudget, allowance, null);
+    }
+    public boolean join(UUID encounterId, UUID member, int movementBudget, TurnAllowance allowance, ModeMovement modes) {
         Objects.requireNonNull(member);
         Encounter encounter = require(encounterId);
         if (member.equals(encounter.environment.id())) throw new IllegalArgumentException("environment is not an entity member");
@@ -468,12 +485,33 @@ public final class EncounterAuthority {
         long nextVersion = Math.addExact(encounter.version, 1);
         long nextStructuralRevision = Math.addExact(encounter.structuralRevision, 1);
         Member joined = new Member(member, movementBudget, allowance);
+        joined.economy.bind(modes);
         joined.eligibleRound = eligibleRound;
         applyRoll(joined, sampleRoll());
         encounter.members.put(member, joined);
         membership.put(member, encounterId);
         setVersion(encounter, nextVersion);
         setStructure(encounter, nextStructuralRevision);
+        return true;
+    }
+
+    public ModeMovement movementModes(UUID encounterId, UUID actor) {
+        return require(encounterId).members.get(actor).economy.modes();
+    }
+
+    public int movementSpeed(UUID encounterId, UUID actor) {
+        Member member = require(encounterId).members.get(actor);
+        return member.economy.speed(member.movementBudget);
+    }
+
+    public boolean selectMovementMode(UUID encounterId, UUID actor, MovementMode mode) {
+        var encounter = require(encounterId);
+        var economy = encounter.members.get(actor).economy;
+        if (economy.modes() == null) return false;
+        if (economy.modes().mode() != mode) {
+            economy.bind(economy.modes().select(mode));
+            setVersion(encounter, Math.addExact(encounter.version, 1));
+        }
         return true;
     }
 

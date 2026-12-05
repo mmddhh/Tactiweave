@@ -1,58 +1,40 @@
 package cc.sighs.tactiweave.platform.server.actor;
 
+import cc.sighs.tactiweave.domain.mob.ModeMovement;
+import cc.sighs.tactiweave.domain.mob.MovementMode;
+import cc.sighs.tactiweave.platform.server.character.EncounterContent;
 import java.util.Map;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.control.FlyingMoveControl;
+import net.minecraft.world.entity.ai.navigation.FlyingPathNavigation;
+import net.minecraft.world.entity.ai.navigation.WallClimberNavigation;
+import net.minecraft.world.entity.animal.FlyingAnimal;
 
-/** Per-entity movement budget in ticks, keyed by native entity id. */
 public final class MobMovementBudgets {
-    private static final int DEFAULT = 30;
-    private static final Map<String, Integer> BUDGETS = Map.ofEntries(
-        Map.entry("minecraft:creeper", 25),
-        Map.entry("minecraft:drowned", 20),
-        Map.entry("minecraft:husk", 20),
-        Map.entry("minecraft:phantom", 60),
-        Map.entry("minecraft:silverfish", 30),
-        Map.entry("minecraft:enderman", 30),
-        Map.entry("minecraft:spider", 40),
-        Map.entry("minecraft:cave_spider", 40),
-        Map.entry("minecraft:stray", 30),
-        Map.entry("minecraft:skeleton", 30),
-        Map.entry("minecraft:vex", 50),
-        Map.entry("minecraft:vindicator", 35),
-        Map.entry("minecraft:witch", 30),
-        Map.entry("minecraft:zombie", 20),
-        Map.entry("minecraft:zombie_villager", 20),
-        Map.entry("minecraft:bogged", 30),
-        Map.entry("minecraft:parched", 30),
-        Map.entry("minecraft:creaking", 35),
-        Map.entry("minecraft:pillager", 30),
-        Map.entry("minecraft:ravager", 35),
-        Map.entry("minecraft:warden", 30),
-        Map.entry("minecraft:blaze", 30),
-        Map.entry("minecraft:ghast", 25),
-        Map.entry("minecraft:piglin_brute", 35),
-        Map.entry("minecraft:wither_skeleton", 30),
-        Map.entry("minecraft:piglin", 30),
-        Map.entry("minecraft:hoglin", 30),
-        Map.entry("minecraft:zoglin", 30),
-        Map.entry("minecraft:endermite", 25),
-        Map.entry("minecraft:ender_dragon", 60),
-        Map.entry("minecraft:wither", 60),
-        Map.entry("minecraft:elder_guardian", 35),
-        Map.entry("minecraft:guardian", 35),
-        Map.entry("minecraft:evoker", 30)
-    );
-
     private MobMovementBudgets() {}
 
-    public static int of(Entity entity) {
-        if (entity == null) return DEFAULT;
-        return of(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString());
+    public static MovementMode mode(Mob mob) {
+        return mode(mob, mob.isInWater());
     }
 
-    public static int of(String entityId) {
-        int value = BUDGETS.getOrDefault(entityId, DEFAULT);
-        return Math.clamp(value <= 0 ? DEFAULT : value, 1, 120);
+    public static MovementMode mode(Mob mob, boolean water) {
+        if (water) return MovementMode.SWIMMING;
+        var port = cc.sighs.tactiweave.platform.server.ai.MovementPorts.find(mob);
+        if (port != null && port.port().climbs(mob)) return MovementMode.CLIMBING;
+        if (port != null && port.port().flies(mob)) return MovementMode.FLYING;
+        if (mob.onClimbable() && mob.getNavigation() instanceof WallClimberNavigation) return MovementMode.CLIMBING;
+        if (mob.getNavigation() instanceof FlyingPathNavigation || mob.getMoveControl() instanceof FlyingMoveControl
+                || mob instanceof FlyingAnimal flying && flying.isFlying())
+            return MovementMode.FLYING;
+        return MovementMode.GROUND;
+    }
+
+    public static ModeMovement bind(EncounterContent content, Entity entity) {
+        if (!(entity instanceof Mob mob)) return null;
+        var actor = entity.getUUID();
+        var catalog = content.contentFor(actor);
+        var definition = catalog.mobs().getOrDefault(content.require(actor).entityType(), catalog.defaults().mob());
+        return definition == null ? null : new ModeMovement(definition.speedTicks(), Map.of(), mode(mob), 1);
     }
 }

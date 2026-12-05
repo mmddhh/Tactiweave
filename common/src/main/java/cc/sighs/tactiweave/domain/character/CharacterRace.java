@@ -7,23 +7,28 @@ import java.util.Map;
 import java.util.Objects;
 
 /** Content definition of a player race or subrace. Boosts are applied once at creation. */
-public record CharacterRace(String id, int version, String name, int speed, String size,
-                            Map<Ability, Integer> abilityBoosts, Map<String, List<Integer>> subraces) {
+public record CharacterRace(String id, String name, int speed, String size,
+                            Map<Ability, Integer> abilityBoosts, Map<String, Subrace> subraces) {
+    public record Subrace(String id, String parent, List<Integer> slots, int healthPerLevel) {
+        public Subrace {
+            requireId(id);
+            requireId(parent);
+            slots = List.copyOf(slots);
+            if (slots.size() > 6 || slots.stream().anyMatch(n -> n < 1 || n > 3)
+                    || healthPerLevel < 0 || healthPerLevel > 100) throw new IllegalArgumentException("subrace values");
+        }
+    }
     public CharacterRace {
         requireId(id);
         Objects.requireNonNull(name);
         Objects.requireNonNull(size);
         if (subraces.size() > 64) throw new IllegalArgumentException("subrace options");
-        var slots = new HashMap<String, List<Integer>>();
-        subraces.forEach((key, values) -> {
-            requireId(key);
-            if (values.size() > 6 || values.stream().anyMatch(v -> v < 1 || v > 3))
-                throw new IllegalArgumentException("subrace allocation");
-            slots.put(key, List.copyOf(values));
+        subraces = Map.copyOf(subraces);
+        subraces.forEach((key, child) -> {
+            if (!key.equals(child.id()) || !id.equals(child.parent())) throw new IllegalArgumentException("subrace parent");
         });
-        subraces = Map.copyOf(slots);
         abilityBoosts = Map.copyOf(abilityBoosts);
-        if (version < 1 || name.isBlank() || name.length() > 128 || speed < 0 || speed > 1_000
+        if (name.isBlank() || name.length() > 128 || speed < 0 || speed > 1_000
                 || size.isBlank() || size.length() > 32 || abilityBoosts.size() > Ability.values().length)
             throw new IllegalArgumentException("character race");
         abilityBoosts.forEach((ability, amount) -> {

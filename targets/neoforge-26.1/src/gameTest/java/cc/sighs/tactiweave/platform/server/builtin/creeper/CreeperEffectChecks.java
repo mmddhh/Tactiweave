@@ -174,7 +174,7 @@ public final class CreeperEffectChecks {
             var saved = level.getServer().getDataStorage().computeIfAbsent(ActorSavedData.TYPE);
             cc.sighs.tactiweave.platform.server.persistence.PersistencePolicyChecks.verifyObservation(h, saved,
                     states.invocation(invocation.getFirst().operation()));
-            var restored = saved.restore();
+            var restored = saved.restore(cc.sighs.tactiweave.platform.server.persistence.PersistenceTestAccess.live(level.getServer()));
             h.assertTrue(restored.invocation(invocation.getFirst().operation()).status() == TriggeredExecutionRecord.Status.COMPLETED,
                     "trigger checkpoint lost completion evidence");
             h.assertTrue(CreeperAbilities.fuse(states.state(actor.id())) == null,"fuse not consumed");

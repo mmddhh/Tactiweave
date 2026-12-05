@@ -37,7 +37,7 @@ public final class GhastAbilities {
     private GhastAbilities() {}
 
     private static AbilityDefinition definition() {
-        return new AbilityDefinition(FIREBALL, 1, "Ghast fireball", ActionIntent.Capability.USE_ITEM,
+        return new AbilityDefinition(FIREBALL, "Ghast fireball", ActionIntent.Capability.USE_ITEM,
             Set.of(ActionIntent.TargetKind.ENTITY), AbilityDefinition.Activation.MANUAL, ActionCost.USE,
             RuleFacts.AVAILABILITY, FIREBALL,
             AbilityDefinition.TargetPolicy.NATIVE_INTERACTION,
@@ -55,8 +55,8 @@ public final class GhastAbilities {
             public int priority() { return 0; }
             public boolean matches(LiveActorContext actor) { return actor.body() instanceof Ghast; }
             public ActorDefinition definition(LiveActorContext actor) {
-                return new ActorDefinition(id(), 1, Set.of(), new FactSlice(java.util.Map.of(), java.util.Map.of()),
-                    List.of(new EffectDefinition.Grant(FIREBALL, 1)), ActorDefinition.Classification.unspecified(), java.util.Map.of());
+                return new ActorDefinition(id(), Set.of(), new FactSlice(java.util.Map.of(), java.util.Map.of()),
+                    List.of(new EffectDefinition.Grant(FIREBALL)), ActorDefinition.Classification.unspecified(), java.util.Map.of());
             }
         });
         AiPlanner.register(FIREBALL, context -> {
@@ -75,11 +75,11 @@ public final class GhastAbilities {
             return new AiPlanner.Propose(option.binding().invocation(new ActionIntent.Target(
                 ActionIntent.TargetKind.ENTITY, context.dimension(), target.get().id(), null, -1, 0, 0, 0)));
         });
-        AiDefinitions.register("dndturn:ghast", 1, new AiDefinition("dndturn:ghast", 1, FIREBALL, Set.of(),
+        AiDefinitions.register("dndturn:ghast", new AiDefinition("dndturn:ghast", FIREBALL, Set.of(),
             AiDefinition.TargetPreference.VISIBLE_PLAYERS_OR_HOSTILE_ACTORS, AiDefinition.Positioning.MOVEMENT_OPPORTUNITY,
             AiDefinition.ResourcePreference.CONSERVATIVE, AiDefinition.RiskPreference.AUDITED_OPPORTUNITIES_ONLY,
             ActorFacts.DECISION, new AiDefinition.Provenance(AiDefinition.Source.EXPLICIT_PROVIDER,
-            "dndturn:ghast", 1, "Minecraft 26.1 / NeoForge 26.1.2.84 audited Ghast fireball")));
+            "dndturn:ghast", "Minecraft 26.1 / NeoForge 26.1.2.84 audited Ghast fireball")));
     }
 
     private static final class Fireball extends MinecraftAbilityAdapter {
@@ -154,9 +154,8 @@ public final class GhastAbilities {
                 cc.sighs.tactiweave.domain.mob.DamageType type, int amount) {
             var participant = content.participants().get(target.getUUID());
             String id = participant == null ? net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(target.getType()).toString()
-                : participant.definitionId();
-            var catalog = content.contentFor(target.getUUID());
-            if (!catalog.mobs().containsKey(id)) id = net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(target.getType()).toString();
+                : participant.entityType();
+            var catalog = participant == null ? content.content() : content.contentFor(target.getUUID());
             var mob = catalog.mobOrFallback(id);
             return new cc.sighs.tactiweave.domain.mob.DefenseProfile(mob.resistances(), mob.immunities(), mob.vulnerabilities()).apply(type, amount);
         }

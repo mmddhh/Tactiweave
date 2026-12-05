@@ -8,7 +8,7 @@ import net.minecraft.world.entity.LivingEntity;
 public final class DamageReceivers {
     public interface Receiver {
         String id();
-        int version();
+
         boolean matches(LivingEntity entity);
         /** Audited perception fact used by the existing opening-advantage rule. */
         boolean unawareOf(LivingEntity receiver, LivingEntity attacker);
@@ -25,7 +25,7 @@ public final class DamageReceivers {
     public synchronized void register(Receiver receiver) {
         Objects.requireNonNull(receiver);
         FactKey.requireId(receiver.id());
-        if (receiver.version() < 1 || receiver.overrides().size() > 64 || receiver.overrides().contains(receiver.id()))
+        if (receiver.overrides().size() > 64 || receiver.overrides().contains(receiver.id()))
             throw new IllegalArgumentException("receiver metadata");
         if (frozen || receivers.size() >= 64 || receivers.containsKey(receiver.id()))
             throw new IllegalStateException("receiver registration closed, full or duplicate");

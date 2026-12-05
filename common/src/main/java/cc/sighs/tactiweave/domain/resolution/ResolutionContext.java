@@ -33,7 +33,6 @@ public record ResolutionContext(CombatantSnapshot actor, EncounterInput encounte
         if (trigger != null && (trigger.status() != TriggeredExecutionRecord.Status.PENDING
                 || !trigger.event().actor().equals(invocation.actor())
                 || !trigger.invocation().ability().equals(invocation.binding().id())
-                || trigger.invocation().version() != invocation.binding().version()
                 || !trigger.invocation().target().equals(invocation.intent().target())
                 || !trigger.source().source().equals(invocation.binding().source())))
             throw new IllegalArgumentException("trigger resolution evidence mismatch");

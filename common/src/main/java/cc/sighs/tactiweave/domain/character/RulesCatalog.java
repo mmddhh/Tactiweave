@@ -8,16 +8,34 @@ import java.util.Objects;
 public record RulesCatalog(String revision, Map<String, CharacterClass> classes,
                               Map<String, CharacterRace> races, Map<String, MobDefinition> mobs,
                            Map<String, EquipmentRules.Weapon> weapons, Map<String, EquipmentRules.Armor> armor,
-                           CatalogDefaults defaults) {
+                           CatalogDefaults defaults, Map<String, String> characterPacks) {
+    public RulesCatalog(String revision, Map<String, CharacterClass> classes, Map<String, CharacterRace> races,
+            Map<String, MobDefinition> mobs, Map<String, EquipmentRules.Weapon> weapons,
+            Map<String, EquipmentRules.Armor> armor, CatalogDefaults defaults) {
+        this(revision, classes, races, mobs, weapons, armor, defaults, Map.of());
+    }
+
+    public java.util.Set<String> requiredPacks(Progression character) {
+        var packs = new java.util.HashSet<String>();
+        for (String option : java.util.List.of("classes/" + character.classId(), "races/" + character.raceId(),
+                "subclasses/" + character.subclassId(), "subraces/" + character.subraceId())) {
+            var pack = characterPacks.get(option);
+            if (pack != null) packs.add(pack);
+        }
+        return java.util.Set.copyOf(packs);
+    }
+
     public static final int MAX_ENTRIES = 512;
 
     public RulesCatalog {
+        characterPacks = Map.copyOf(characterPacks);
+        if (characterPacks.size() > 4 * MAX_ENTRIES) throw new IllegalArgumentException("character pack references");
         Objects.requireNonNull(revision);
         Objects.requireNonNull(defaults);
         classes = Map.copyOf(classes);
         weapons = Map.copyOf(weapons); armor = Map.copyOf(armor);
         races = Map.copyOf(races);
-        mobs = mobs == null ? Map.of() : Map.copyOf(mobs);
+        mobs = Map.copyOf(mobs);
         if (revision.isBlank() || revision.length() > 128
                 || weapons.size() > MAX_ENTRIES || armor.size() > MAX_ENTRIES
                 || classes.size() > MAX_ENTRIES || races.size() > MAX_ENTRIES || mobs.size() > MAX_ENTRIES)

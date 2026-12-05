@@ -47,24 +47,15 @@ public final class SaveService {
         java.util.Objects.requireNonNull(content, "saving throw content");
         var participant = content.participants().get(actor.getUUID());
         if (participant != null && participant.character().created()) {
-            return characterBonus(participant.characterClass(), participant.character(), ability);
+            return characterBonus(content.characterClass(actor.getUUID()), participant.character(), ability);
         }
-        if (actor instanceof ServerPlayer player) {
-            var service = cc.sighs.tactiweave.platform.server.runtime.ServerRuntime.existingEncounter(
-                player.level().getServer());
-            if (service == null) throw new IllegalStateException("saving throw actor owner unavailable");
-            var character = service.actorStates().state(player.getUUID()).persistent().character();
-            return character.created() ? characterBonus(
-                content.content().requireClass(character.progression().classId()), character, ability) : 0;
-        }
-        String id = participant == null ? BuiltInRegistries.ENTITY_TYPE.getKey(actor.getType()).toString() : participant.definitionId();
-        var catalog = content.contentFor(actor.getUUID());
-        // An actor provider identity need not be the species key in the captured rules catalog.
-        if (!catalog.mobs().containsKey(id)) id = BuiltInRegistries.ENTITY_TYPE.getKey(actor.getType()).toString();
+        if (actor instanceof ServerPlayer) return 0;
+        String id = participant == null ? BuiltInRegistries.ENTITY_TYPE.getKey(actor.getType()).toString() : participant.entityType();
+        var catalog = participant == null ? content.content() : content.contentFor(actor.getUUID());
         if (!catalog.mobs().containsKey(id) && catalog.defaults().mob() == null) return 0;
         MobDefinition definition = catalog.mobOrFallback(id);
         Integer explicit = definition.saveBonuses().get(ability);
-        return explicit != null ? explicit : definition.abilities().modifier(ability);
+        return explicit != null ? explicit : definition.modifier(ability);
     }
     private static int characterBonus(cc.sighs.tactiweave.domain.character.CharacterClass definition,
             cc.sighs.tactiweave.domain.character.CharacterState character, Ability ability) {

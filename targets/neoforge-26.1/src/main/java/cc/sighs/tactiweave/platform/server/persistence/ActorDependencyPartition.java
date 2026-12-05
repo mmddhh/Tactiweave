@@ -15,12 +15,10 @@ final class ActorDependencyPartition {
             }
         }
     }
-    private final List<Entry> retained = new ArrayList<>();
     private final Map<UUID, String> reasons = new HashMap<>();
     String reason(UUID id) { return reasons.get(id); }
-    boolean empty() { return retained.isEmpty(); }
 
-    JsonObject available(JsonObject document, java.util.function.Function<Entry, String> missing) {
+    JsonObject available(JsonObject document, java.util.function.Function<Entry, String> missing, Map<UUID, String> unreadable) {
         var entries = new ArrayList<Entry>();
         var result = new JsonObject();
         document.entrySet().forEach(section -> {
@@ -43,13 +41,17 @@ final class ActorDependencyPartition {
             var ids = new HashSet<UUID>();
             if (row.key() != null) ids.add(UUID.fromString(row.key()));
             switch (row.section()) {
-                case "actors", "receipts", "deliveries", "creations", "invocations" -> collect(row.value(), ids);
+                case "actors", "receipts", "upgrades", "deliveries", "creations", "invocations" -> collect(row.value(), ids);
                 case "faults", "simulationArchive" -> { /* Only the owning map key is a reference. */ }
                 default -> throw new IllegalArgumentException("unknown checkpoint section " + row.section());
             }
             identities.add(ids);
             for (var id : ids) index.computeIfAbsent(id, ignored -> new ArrayList<>()).add(i);
             String reason = missing.apply(row);
+            if (reason == null) for (var id : ids) {
+                reason = unreadable.get(id);
+                if (reason != null) break;
+            }
             if (reason != null) { blocked.put(i, reason); queue.add(i); }
         }
         while (!queue.isEmpty()) {
@@ -61,8 +63,7 @@ final class ActorDependencyPartition {
             }
         }
         for (int i = 0; i < entries.size(); i++) {
-            if (blocked.containsKey(i)) retained.add(entries.get(i));
-            else entries.get(i).append(result);
+            if (!blocked.containsKey(i)) entries.get(i).append(result);
         }
         return result;
     }
@@ -107,5 +108,4 @@ final class ActorDependencyPartition {
         if (text.length() != 36) return;
         try { ids.add(UUID.fromString(text)); } catch (IllegalArgumentException ignored) { }
     }
-    void preserve(JsonObject document) { retained.forEach(entry -> entry.append(document)); }
 }

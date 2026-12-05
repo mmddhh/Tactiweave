@@ -6,7 +6,7 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 public final class PayloadRegistration {
  private PayloadRegistration() {}
     public static void register(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("3");
+        var registrar = event.registrar(cc.sighs.tactiweave.platform.ModIdentity.MOD_ID);
         CombatIntentHandler.register(registrar);
         registrar.playToClient(InspectionProtocol.Reply.TYPE, InspectionProtocol.Reply.CODEC);
         registrar.playToClient(CharacterProtocol.Detail.TYPE, CharacterProtocol.Detail.CODEC);

@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class EffectWaveTest {
     private final UUID actor = UUID.randomUUID(), instance = UUID.randomUUID();
     private ActorStates.State state(int stacks, long duration) {
-        var definition = new EffectDefinition("test:fuse", 1, EffectDefinition.Clock.TURN_END,
+        var definition = new EffectDefinition("test:fuse", EffectDefinition.Clock.TURN_END,
                 EffectDefinition.Stacking.STACK, 3, false, true, List.of(), List.of());
         return ActorStates.reduce(ActorStates.State.empty(), List.of(new ActorStates.Apply(
                 new EffectInstance(instance, UUID.randomUUID(), definition, stacks, duration, 1))));

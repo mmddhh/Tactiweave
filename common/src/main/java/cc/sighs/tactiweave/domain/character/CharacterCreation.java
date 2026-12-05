@@ -18,12 +18,12 @@ public final class CharacterCreation {
 
     public static CharacterState createFromScreen(CharacterClass characterClass, CharacterRace race,
             AbilityScores boughtScores, List<Ability> targets, String subraceId, String subclassId) {
-        var slots = race.subraces().get(subraceId);
-        if (slots == null || targets.size() != slots.size())
+        var subrace = race.subraces().get(subraceId);
+        if (subrace == null || targets.size() != subrace.slots().size())
             throw new IllegalArgumentException("invalid subrace allocation");
         var boosts = new EnumMap<Ability,Integer>(Ability.class);
         for (int i = 0; i < targets.size(); i++)
-            if (boosts.put(targets.get(i), slots.get(i)) != null)
+            if (boosts.put(targets.get(i), subrace.slots().get(i)) != null)
                 throw new IllegalArgumentException("duplicate allocation target");
         return resolve(characterClass, race, boughtScores, boosts, subraceId, subclassId);
     }
@@ -39,7 +39,7 @@ public final class CharacterCreation {
             if (scores.score(boost.getKey()) > 20) throw new IllegalArgumentException("ability cap");
         }
         return new CharacterState(new Progression(race.id(), subrace, definition.id(), subclass,
-            1, 0, 0, Set.of()), scores);
+            1, 0, Set.of()), scores);
     }
 
     public static int maxHp(CharacterClass characterClass, CharacterState character) {

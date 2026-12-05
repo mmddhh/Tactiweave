@@ -41,7 +41,7 @@ public final class AbilityAdapterRegistry {
     public static synchronized void registerActorEffect(AbilityDefinition definition, ActivationSpec activation,
             cc.sighs.tactiweave.domain.fact.ReadContract reads, ActorActivations.Rule rule) {
         var registration = new ActorActivations.Registration(definition, activation, reads, rule);
-        var existing = DEFINITIONS.find(definition.id(), definition.version());
+        var existing = DEFINITIONS.find(definition.id());
         if (frozen || existing != null && !existing.equals(definition)) throw new IllegalStateException("activation registration closed or definition conflict");
         if (existing == null) DEFINITIONS.register(definition);
         ACTIVATIONS.register(registration);

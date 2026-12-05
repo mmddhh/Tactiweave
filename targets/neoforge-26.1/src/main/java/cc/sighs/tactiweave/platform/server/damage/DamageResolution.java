@@ -30,16 +30,16 @@ public final class DamageResolution {
         return resolveAttack(encounter, ac, reduction, damage, mode, captured, CombatRules.ATTACK_BONUS, null);
     }
 
-    /** {@code profile} replaces the supplied base damage with its own dice roll on the captured attack random. */
+    /** {@code profile} adds its rolled contribution to the native damage. */
     public AttackResolution.Plan resolveAttack(UUID encounter, int ac, int reduction,
             double damage, CombatRules.RollMode mode, DamageTrace captured, int attackBonus,
             AttackProfile profile) {
         var random = gameTestAttackRandom.getOrDefault(encounter, attackRandom);
-        if (profile != null) damage = captured == null ? profile.roll(random) : captured.weaponDamage();
+        if (profile != null) damage += captured == null ? profile.roll(random) : captured.weaponDamage();
         int first = captured == null ? 1 + random.nextInt(20) : captured.firstDie();
         int second = captured == null ? mode == CombatRules.RollMode.NORMAL ? first : 1 + random.nextInt(20) : captured.secondDie();
         return AttackResolution.resolve(new AttackResolution.Input(
-                CombatRules.RULES_REVISION, new AttackResolution.Defense(ac, reduction), damage, mode,
+                new AttackResolution.Defense(ac, reduction), damage, mode,
                 new AttackResolution.Dice(first, second), attackBonus));
     }
 
@@ -65,8 +65,7 @@ public final class DamageResolution {
                                                      DamageTrace.Stage stage,
                                                      TacticalDamageContext.HurtObservation observed,
                                                      List<DamageTrace.EquipmentChange> equipmentChanges, ProjectileOrigin origin, boolean knockback) {
-        return new DamageTrace.DamageEvidence(actor.getUUID(), CombatRules.RULES_REVISION,
-            state.region().version(), observed == null ? knockback : observed.knockbackEnabled(), stage,
+        return new DamageTrace.DamageEvidence(actor.getUUID(), state.region().version(), observed == null ? knockback : observed.knockbackEnabled(), stage,
             observed == null ? 0 : observed.shieldBlockedContribution(),
             observed != null && observed.shieldWearCalled(),
             observed != null && observed.knockbackEventObserved(),

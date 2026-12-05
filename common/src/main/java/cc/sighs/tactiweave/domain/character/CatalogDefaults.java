@@ -22,12 +22,4 @@ public record CatalogDefaults(MobDefinition mob, List<Integer> experience, TurnA
         var rules = classes.get(progression.classId());
         return rules == null ? turns : turns.withSteps(rules.attacks().get(progression.level() - 1));
     }
-
-    public int levelForExperience(int xp) {
-        return new CharacterPolicy.ExperienceTable(experience).level(xp);
-    }
-
-    public int experienceForLevel(int level) {
-        return new CharacterPolicy.ExperienceTable(experience).threshold(level);
-    }
 }

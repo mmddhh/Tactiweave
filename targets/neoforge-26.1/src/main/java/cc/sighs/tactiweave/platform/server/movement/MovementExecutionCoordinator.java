@@ -58,6 +58,7 @@ public final class MovementExecutionCoordinator {
         if (!engine.beginPlanStep(snapshot)) throw new IllegalStateException("Mob plan movement rejected");
         var lease = new MobMoveLease(root.encounterId(), operation, mob);
         mobMoves.put(mob.getUUID(), lease);
+        markConfirmedPosition(mob, lease);
         try {
             lease.driver = Objects.requireNonNull(host.startMovement(mob, goal), "movement driver");
             lease.pathStarted = true;
@@ -156,7 +157,8 @@ public final class MovementExecutionCoordinator {
         boolean ticked;
         boolean budgetBlocked;
         int authorizedCost;
-        boolean underreserveNextExpensiveStepForGameTest;
+        cc.sighs.tactiweave.domain.mob.MovementMode authorizedMode;
+        boolean underreserveNextStepForGameTest;
         Driver driver;
 
         MobMoveLease(UUID encounterId, UUID operationId, Mob mob) {
@@ -178,14 +180,14 @@ public final class MovementExecutionCoordinator {
     }
 
     /** Fault injection after path inspection; the body still runs through vanilla's real tick. */
-    public void underreserveNextExpensiveMobStepForGameTest(UUID mobId) {
+    public void underreserveNextMobStepForGameTest(UUID mobId) {
         requireThread();
         if (!(server instanceof net.minecraft.gametest.framework.GameTestServer))
             throw new IllegalStateException("Mob reservation fault injection requires GameTestServer");
         MobMoveLease lease = mobMoves.get(mobId);
         if (lease == null || !activeMobLease(lease))
             throw new IllegalStateException("no active Mob movement lease");
-        lease.underreserveNextExpensiveStepForGameTest = true;
+        lease.underreserveNextStepForGameTest = true;
     }
 
     private boolean activeMobLease(MobMoveLease lease) {
@@ -432,14 +434,18 @@ public final class MovementExecutionCoordinator {
         boolean jumped = groundedBefore && !mob.onGround() && mob.getY() > before.y + 0.05;
         ForcedMovementEvidence force = availableForce(mob.getUUID(), host.clock());
         boolean active = navigationOwned && force == null
-            && (horizontal || jumped || ((waterBefore || mob.isInWater()) && mob.isJumping()));
+            && (horizontal || jumped || lease.authorizedMode == cc.sighs.tactiweave.domain.mob.MovementMode.FLYING
+                || lease.authorizedMode == cc.sighs.tactiweave.domain.mob.MovementMode.CLIMBING || ((waterBefore || mob.isInWater()) && mob.isJumping()));
         if (force != null) force.classifiedTick = host.clock();
-        int cost = active ? observedMoveCost(waterBefore || mob.isInWater(), jumped) : 0;
-        if (cost >= 2 && lease.underreserveNextExpensiveStepForGameTest
-            && lease.authorizedCost < cost)
-            lease.underreserveNextExpensiveStepForGameTest = false;
-        int remaining = state.members().get(mob.getUUID()).movementTicks();
-        if (cost > remaining || navigationOwned && cost > lease.authorizedCost) {
+        var mode = cc.sighs.tactiweave.platform.server.actor.MobMovementBudgets.mode(mob);
+        var modes = engine.movementModes(lease.encounterId, mob.getUUID());
+        boolean modal = modes != null;
+        if (modal && active && lease.authorizedMode != null)
+            engine.selectMovementMode(lease.encounterId, mob.getUUID(), lease.authorizedMode);
+        int cost = active && modal ? 1 : active ? observedMoveCost(waterBefore || mob.isInWater(), jumped) : 0;
+        int remaining = engine.stateView(lease.encounterId).members().get(mob.getUUID()).movementTicks();
+        if (cost > remaining || navigationOwned && cost > lease.authorizedCost
+                || active && modal && (lease.authorizedMode == null || modes.select(mode).speed() == 0)) {
             try {
                 engine.publish(lease.encounterId, lease.operationId, lease.step,
                     OperationRecord.Outcome.UNKNOWN,
@@ -461,12 +467,14 @@ public final class MovementExecutionCoordinator {
             active ? "vanilla Mob navigation displacement, preauthorized=" + lease.authorizedCost
                 : "passive Mob displacement" + (force == null ? "" : " " + force.description()),
             cost, 0, terminal);
+        engine.selectMovementMode(lease.encounterId, mob.getUUID(), mode);
         host.movement(mob, new PresentationState.Movement(lease.operationId, lease.step,
             ++presentationMovementSequence, active ? PresentationState.Motion.ACTIVE
                 : force != null ? PresentationState.Motion.FORCED : PresentationState.Motion.PASSIVE,
             mob.position().subtract(before).horizontalDistance()));
         lease.step++;
         lease.spent += cost;
+        markConfirmedPosition(mob, lease);
         if (terminal) revokeMobLease(lease);
         host.sync(engine.stateView(lease.encounterId));
         return terminal ? MobObservation.TERMINAL_COMPLETED : MobObservation.DISPLACED;
@@ -568,20 +576,40 @@ public final class MovementExecutionCoordinator {
         }
         if (lease == null) return;
         if (lease.pathStarted && entity instanceof Mob mob) {
+            var mode = cc.sighs.tactiweave.platform.server.actor.MobMovementBudgets.mode(mob);
+            boolean modal = engine.selectMovementMode(lease.encounterId, mob.getUUID(), mode);
             int remaining = engine.stateView(lease.encounterId).members().get(entity.getUUID()).movementTicks();
             // Inspect the next vanilla navigation/control proposal and its loaded collision
             // corridor. Flat dry steps cost one; water and possible jumps need their own budget.
             int possibleCost = nextMobStepCost(mob, lease);
+            if (modal && possibleCost > 0) {
+                var modes = engine.movementModes(lease.encounterId, mob.getUUID());
+                possibleCost = nextModeAvailable(mob, modes) ? 1 : -1;
+            }
+            lease.authorizedMode = mode;
             if (possibleCost < 0 || remaining < possibleCost) {
                 lease.budgetBlocked = true;
                 closeMobMove(lease, "navigation budget or corridor invalidated");
                 return;
             }
             lease.authorizedCost = possibleCost;
-            if (lease.underreserveNextExpensiveStepForGameTest && possibleCost >= 2) {
-                lease.authorizedCost = 1;
+            if (lease.underreserveNextStepForGameTest && possibleCost >= 1) {
+                lease.authorizedCost = possibleCost - 1;
             }
         }
+    }
+
+    private static boolean nextModeAvailable(Mob mob, cc.sighs.tactiweave.domain.mob.ModeMovement modes) {
+        var path = mob.getNavigation().getPath();
+        var control = mob.getMoveControl();
+        Vec3 next;
+        if (path != null && !path.isDone()) next = path.getNextEntityPos(mob);
+        else if (control.hasWanted()) next = new Vec3(control.getWantedX(), control.getWantedY(), control.getWantedZ());
+        else return modes.remaining() > 0;
+        var displacement = next.subtract(mob.position());
+        if (displacement.lengthSqr() > 1) displacement = displacement.normalize();
+        int water = waterInLoadedBody((ServerLevel) mob.level(), mob.getBoundingBox().move(displacement));
+        return water >= 0 && modes.select(cc.sighs.tactiweave.platform.server.actor.MobMovementBudgets.mode(mob, water > 0)).remaining() > 0;
     }
 
     /** A provider's conservative budget estimate never replaces observed rule charges. */
@@ -662,15 +690,73 @@ public final class MovementExecutionCoordinator {
         } finally { playerMoves.clear(); forcedMovements.clear(); }
     }
     private final List<cc.sighs.tactiweave.platform.server.persistence.CombatPersistenceEnvelope.LeaseEvidence> restoredLeaseEvidence = new ArrayList<>();
+    private static cc.sighs.tactiweave.platform.server.persistence.CombatPersistenceEnvelope.LeaseEvidence checkpoint(MobMoveLease lease) {
+        var position = new cc.sighs.tactiweave.domain.action.ActionIntent.Point(lease.previous.x, lease.previous.y, lease.previous.z);
+        return new cc.sighs.tactiweave.platform.server.persistence.CombatPersistenceEnvelope.LeaseEvidence(
+            lease.encounterId, lease.operationId, lease.mobId, "MOB_MOVE", lease.step, lease.spent, position, lease.authorizedMode);
+    }
+
+    public void suspendMobMovement(UUID owner, UUID operation) {
+        var lease = mobMoves.get(owner);
+        if (lease == null || !lease.operationId.equals(operation)) return;
+        var entity = resolve(owner);
+        if (lease.ticked && entity instanceof Mob mob) {
+            lease.ticked = false;
+            settleMobDisplacement(mob, lease, engine.stateView(lease.encounterId), lease.driver != null && lease.driver.owns(mob));
+        }
+        if (!activeMobLease(lease)) return;
+        restoredLeaseEvidence.add(checkpoint(lease));
+        revokeMobLease(lease);
+    }
+
+    private static void markConfirmedPosition(Mob mob, MobMoveLease lease) {
+        mob.getPersistentData().putString("tactiweave_movement", lease.operationId + "/" + lease.step);
+    }
+
+    public boolean unconfirmedMobDisplacement(UUID operation) {
+        if (operation == null) return false;
+        for (var saved : restoredLeaseEvidence) {
+            if (!saved.operationId().equals(operation) || saved.confirmedPosition() == null) continue;
+            if (!(resolve(saved.ownerId()) instanceof Mob mob)) return true;
+            var at = saved.confirmedPosition();
+            return !(operation + "/" + saved.nextStep()).equals(mob.getPersistentData().getString("tactiweave_movement").orElse(""))
+                    || mob.position().distanceToSqr(at.x(), at.y(), at.z()) > 1.0E-10;
+        }
+        return false;
+    }
+
+    public boolean resumeMobMovement(Mob mob, UUID operation, GridCell goal) {
+        var saved = restoredLeaseEvidence.stream().filter(e -> e.operationId().equals(operation)
+                && e.ownerId().equals(mob.getUUID()) && e.kind().equals("MOB_MOVE")).findFirst().orElse(null);
+        if (saved == null || !saved.encounterId().equals(engine.encounterOf(mob.getUUID()))
+                || !(operation + "/" + saved.nextStep()).equals(mob.getPersistentData().getString("tactiweave_movement").orElse(""))
+                || saved.nextStep() != engine.nextResultStep(saved.encounterId(), operation)
+                || mob.isNoAi() || mob.isPassenger() || mob.hasControllingPassenger() || !host.supportsMovement(mob)) return false;
+        var at = saved.confirmedPosition();
+        if (mob.position().distanceToSqr(at.x(), at.y(), at.z()) > 1.0E-10) return false;
+        var lease = new MobMoveLease(saved.encounterId(), operation, mob);
+        lease.step = saved.nextStep();
+        lease.spent = saved.spentTicks();
+        // A frozen entity may load before vanilla has refreshed its ground contact.
+        var body = mob.getBoundingBox();
+        if (!mob.onGround() && mob.getNavigation() instanceof net.minecraft.world.entity.ai.navigation.GroundPathNavigation
+                && mob.level().noCollision(mob, body) && !mob.level().noCollision(mob, body.move(0, -1.0E-5, 0)))
+            mob.setOnGround(true);
+        lease.driver = Objects.requireNonNull(host.startMovement(mob, goal));
+        lease.pathStarted = true;
+        mobMoves.put(mob.getUUID(), lease);
+        restoredLeaseEvidence.remove(saved);
+        return true;
+    }
+
     public void restoreLeaseEvidence(List<cc.sighs.tactiweave.platform.server.persistence.CombatPersistenceEnvelope.LeaseEvidence> leases) {
         restoredLeaseEvidence.addAll(leases);
     }
     public List<cc.sighs.tactiweave.platform.server.persistence.CombatPersistenceEnvelope.LeaseEvidence> leaseEvidence() {
         var result = new ArrayList<cc.sighs.tactiweave.platform.server.persistence.CombatPersistenceEnvelope.LeaseEvidence>(restoredLeaseEvidence);
         for (var lease : playerMoves.values()) result.add(new cc.sighs.tactiweave.platform.server.persistence.CombatPersistenceEnvelope.LeaseEvidence(
-                lease.encounterId, lease.operationId, lease.playerId, "PLAYER_MOVE", lease.nextStep, lease.spentTicks));
-        for (var lease : mobMoves.values()) result.add(new cc.sighs.tactiweave.platform.server.persistence.CombatPersistenceEnvelope.LeaseEvidence(
-                lease.encounterId, lease.operationId, lease.mobId, "MOB_MOVE", lease.step, lease.spent));
+                lease.encounterId, lease.operationId, lease.playerId, "PLAYER_MOVE", lease.nextStep, lease.spentTicks, null, null));
+        for (var lease : mobMoves.values()) result.add(checkpoint(lease));
         return List.copyOf(result);
     }
 

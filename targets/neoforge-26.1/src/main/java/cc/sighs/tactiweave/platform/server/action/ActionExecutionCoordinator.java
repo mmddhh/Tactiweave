@@ -166,7 +166,10 @@ public final class ActionExecutionCoordinator {
             validateSelection(player, query);
             var previous = selections.get(player.getUUID());
             if (previous != null && previous.request().equals(query)) return previous.response();
-            if (query.hand() == ActionIntent.Hand.MAIN_HAND) player.getInventory().setSelectedSlot(query.slot());
+            if (query.hand() == ActionIntent.Hand.MAIN_HAND) {
+                player.getInventory().setSelectedSlot(query.slot());
+                ((cc.sighs.tactiweave.platform.mixin.server.lifecycle.ActorEquipmentAccess) player).tactiweave$updateEquipment();
+            }
             VanillaInputPolicy.correctInventory(player);
             var response = discoverInternal(player, query, false);
             DebugDiagnostics.log("QUERY_RESPONSE", () -> "actor=" + player.getUUID() + " query=" + query.query()
@@ -244,7 +247,7 @@ public final class ActionExecutionCoordinator {
             var bindings = actorSnapshot.abilities().stream()
                 .filter(b -> b.definition().activation() == AbilityDefinition.Activation.MANUAL)
                 .filter(b -> b.source().hand() == null || b.source().hand() == query.hand())
-                .filter(b -> query.selectedAbility() == null || query.selectedAbility().matches(b.id(), b.definition().version(), b.source()))
+                .filter(b -> query.selectedAbility() == null || query.selectedAbility().matches(b.id(), b.source()))
                 .sorted(java.util.Comparator.comparing(cc.sighs.tactiweave.domain.ability.AbilityBinding::id)
                     .thenComparing(b -> b.source().toString())).toList();
             int offset = cursor == null ? 0 : cursor.offset();
@@ -255,7 +258,7 @@ public final class ActionExecutionCoordinator {
                     var adapter = binding.definition();
                     var source = binding.source();
                     if (source.hand() != null && source.hand() != query.hand()) continue;
-                    abilities.add(new ActionProtocol.Ability(adapter.id(), adapter.label(), adapter.kind(), adapter.targets(), adapter.version(), source,
+                    abilities.add(new ActionProtocol.Ability(adapter.id(), adapter.label(), adapter.kind(), adapter.targets(), source,
                         AbilityAdapterRegistry.facts(adapter.id()).entityGeometry(actor),
                         cc.sighs.tactiweave.platform.spatial.ProjectileProfiles.get(adapter.id())));
                     ActionIntent.Target target = selected;
@@ -266,7 +269,7 @@ public final class ActionExecutionCoordinator {
                         target = new ActionIntent.Target(ActionIntent.TargetKind.GROUND, selected.dimension(), null, cell(adjacent), -1, 0, 0, 0);
                     }
                     if (!adapter.targets().contains(target.kind())) continue;
-                    var intent = new ActionIntent(adapter.id(), adapter.version(), adapter.kind(), target, source);
+                    var intent = new ActionIntent(adapter.id(), adapter.kind(), target, source);
                     String reason = "";
                     ActionFailure.Details failure = ActionFailure.Details.NONE;
                     boolean approach = false;
@@ -468,6 +471,15 @@ public final class ActionExecutionCoordinator {
                     () -> admission.requireAbilityWork(player.getUUID(), state.id(), AbilityWorkBudget.Work.PROBE)));
             if (route.isEmpty() || route.size() > 4096)
                 throw new IllegalStateException("invalid movement proposal bounds");
+            var modes = engine.movementModes(state.id(), mob.getUUID());
+            if (modes != null) for (var cell : route) {
+                var pos = new net.minecraft.core.BlockPos(cell.x(), cell.y(), cell.z());
+                if (!cc.sighs.tactiweave.platform.spatial.LoadedChunks.contains((ServerLevel) mob.level(), pos))
+                    throw new IllegalStateException("movement corridor unavailable");
+                var mode = cc.sighs.tactiweave.platform.server.actor.MobMovementBudgets.mode(mob,
+                    mob.level().getFluidState(pos).is(net.minecraft.tags.FluidTags.WATER));
+                if (modes.select(mode).remaining() == 0) throw new IllegalStateException("movement mode unavailable");
+            }
             return route;
         }
         GridCell start = cell(player.blockPosition());
@@ -641,10 +653,10 @@ public final class ActionExecutionCoordinator {
         var actor = actorStates.context(player);
         // Only the audited pose update precedes sampling. Arbitrary prepare hooks still
         // run after before/checkpoint, so their world effects cannot escape observation.
-        if (behavior instanceof PlayerBehavior && player instanceof ServerPlayer inventory) {
-            execution.aimBefore = new AimGeometry.Aim(inventory.getYRot(), inventory.getXRot());
-            execution.plannedAim = PlayerBehavior.plannedAim(inventory, intent);
-            PlayerBehavior.applyAim(execution.plannedAim, inventory);
+        execution.plannedAim = AbilityAdapterRegistry.facts(intent).proposedAim(actor, intent);
+        if (execution.plannedAim != null) {
+            execution.aimBefore = new AimGeometry.Aim(player.getYRot(), player.getXRot());
+            PlayerBehavior.applyAim(execution.plannedAim, player);
         }
         execution.footprint = List.copyOf(behavior.prepareObservation(actor, execution));
         execution.observedSlots = Set.copyOf(behavior.observationSlots(actor, intent));
@@ -828,7 +840,7 @@ public final class ActionExecutionCoordinator {
         var actor = actorStates.context(body);
         var definition = AbilityAdapterRegistry.definitions().require(intent);
         return actorStates.snapshots().capture(actor, definition).abilities().stream().anyMatch(binding ->
-            binding.id().equals(intent.behaviorId()) && binding.definition().version() == intent.behaviorVersion()
+            binding.id().equals(intent.behaviorId())
                 && binding.source().equals(intent.source()));
     }
 
@@ -1128,6 +1140,36 @@ public final class ActionExecutionCoordinator {
     private void requireOpen() {
         if (closing) throw new ActionFailure(ActionFailure.Code.EXPIRED_SESSION, ActionFailure.Retry.REFRESH_AND_REPROPOSE, "server is closing");
     }
+    public boolean resumeGroundMove(Mob mob, AbilityCheckpoint checkpoint) {
+        var intent = checkpoint.invocation();
+        if (!intent.behaviorId().equals("dndturn:move") || checkpoint.phase() != AbilityCheckpoint.Phase.APPROACH || checkpoint.movement() == null
+                || checkpoint.action() != null || checkpoint.resourceCost() != null
+                || intent.capability() != ActionIntent.Capability.MOVE || intent.source().kind() != GrantEvidence.Kind.BASIC
+                || intent.target().kind() != ActionIntent.TargetKind.GROUND || intent.approach() != null
+                || checkpoint.release() == AbilityCheckpoint.Release.FAILED || running(mob.getUUID())) return false;
+        var root = engine.pendingOperation(checkpoint.encounter(), checkpoint.operation());
+        var child = engine.pendingOperation(checkpoint.encounter(), checkpoint.movement());
+        var state = engine.stateView(checkpoint.encounter());
+        var process = processes.find(checkpoint.operation());
+        if (process == null || process.cancellationRequested() || process.release() != ProcessState.Release.HELD
+                || process.terminal() != null) return false;
+        if (root == null || child == null || !root.operationId().equals(child.parentId())
+                || !mob.getUUID().equals(root.owner()) || !mob.getUUID().equals(state.current())
+                || !intent.equals(root.intent()) || !mob.isAlive()) return false;
+        validate(mob, intent, state);
+        var target = targetCell(mob, intent);
+        var route = path(mob, intent, state, target);
+        if (route.isEmpty() || !route.getLast().equals(child.targetCell())) return false;
+        var execution = new Execution(root, route, target, "", mob.position(), instance(mob));
+        execution.executionSteps = checkpoint.executionSteps();
+        execution.startedAt = evidence.planClock();
+        execution.endpoint = new java.lang.ref.WeakReference<>(mob);
+        execution.movement = child.operationId();
+        if (!movement.resumeMobMovement(mob, child.operationId(), route.getLast())) return false;
+        executions.put(mob.getUUID(), execution);
+        return true;
+    }
+
     public void prepareShutdown() {
         if (!server.isSameThread()) throw new IllegalStateException("shutdown requires server thread");
         closing = true;
@@ -1151,7 +1193,16 @@ public final class ActionExecutionCoordinator {
         try {
             for (var execution : pending) {
                 try {
-                    release(resolve(execution.root.owner()), execution);
+                    var owner = resolve(execution.root.owner());
+                    if (owner instanceof Mob && execution.phase == AbilityCheckpoint.Phase.APPROACH
+                            && execution.movement != null && execution.root.intent().behaviorId().equals("dndturn:move")
+                            && execution.root.intent().source().kind() == GrantEvidence.Kind.BASIC
+                            && movement.hasMobMoveLease(owner.getUUID()) && !processes.require(execution.root.operationId()).cancellationRequested()) {
+                        movement.suspendMobMovement(owner.getUUID(), execution.movement);
+                        checkpoint(execution);
+                        continue;
+                    }
+                    release(owner, execution);
                     checkpoint(execution);
                     if (!execution.released) {
                         evidence.recordReleaseFailure(execution.root.operationId(), execution.releaseFailure);

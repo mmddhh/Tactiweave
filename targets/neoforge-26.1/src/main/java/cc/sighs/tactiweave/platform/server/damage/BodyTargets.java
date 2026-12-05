@@ -15,9 +15,9 @@ public final class BodyTargets {
         String part(Entity hit);
         Entity resolve(LivingEntity root, String part);
     }
-    public record Registration(String id, int version, Adapter adapter) {
+    public record Registration(String id, Adapter adapter) {
         public Registration { FactKey.requireId(id); Objects.requireNonNull(adapter);
-            if (version < 1) throw new IllegalArgumentException("body adapter version"); }
+             }
     }
     public record Hit(LivingEntity actor, Entity body, ActionIntent.BodyFacet facet) {}
     private static final Map<String, Registration> adapters = new LinkedHashMap<>();
@@ -43,7 +43,7 @@ public final class BodyTargets {
             return new ActionIntent.Target(ActionIntent.TargetKind.ENTITY, level.dimension().identifier().toString(),
                     living.getUUID(), null, -1, 0, 0, 0);
         }
-        var facet = new ActionIntent.BodyFacet(selected.id(), selected.version(), selected.adapter().part(hit),
+        var facet = new ActionIntent.BodyFacet(selected.id(), selected.adapter().part(hit),
                 ((PresentationIdentity)root).tactiweave$presentationInstance(),
                 ((PresentationIdentity)hit).tactiweave$presentationInstance());
         var target = new ActionIntent.Target(ActionIntent.TargetKind.ENTITY, level.dimension().identifier().toString(),
@@ -65,7 +65,7 @@ public final class BodyTargets {
             throw new IllegalStateException("body root instance unavailable");
         if (facet == null) return new Hit(root, root, null);
         var registered = adapters.get(facet.adapter());
-        if (registered == null || registered.version() != facet.version()
+        if (registered == null
                 || !facet.instance().equals(((PresentationIdentity)root).tactiweave$presentationInstance()))
             throw new IllegalStateException("BODY_FACET_UNAVAILABLE");
         var body = registered.adapter().resolve(root, facet.part());

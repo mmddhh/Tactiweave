@@ -49,45 +49,55 @@ public final class PersistencePolicyChecks {
     }
     public static void verifyObservation(GameTestHelper helper, ActorSavedData current,
                                          cc.sighs.tactiweave.domain.encounter.operation.TriggeredExecutionRecord expected) {
-        var actual = current.restore().invocation(expected.operation()).observation();
-        helper.assertTrue(!actual.details().isEmpty() && actual.equals(expected.observation()),
-                "native observation changed on recovery");
-        var root = JsonParser.parseString(current.json()).getAsJsonObject();
-        for (var entry : root.getAsJsonArray("invocations")) {
-            var invocation = entry.getAsJsonObject();
-            if (!invocation.get("operation").getAsString().equals(expected.operation().toString())) continue;
-            var detail = invocation.getAsJsonObject("observation").getAsJsonArray("details").get(0).getAsJsonObject();
-            helper.assertFalse(detail.has("version"), "observation format version still written");
-            detail.addProperty("version", 1);
-            var raw = root.toString();
-            var incompatible = new ActorSavedData(raw);
-            boolean rejected = false;
-            try { incompatible.restore(); } catch (IllegalArgumentException ex) { rejected = true; }
-            helper.assertTrue(rejected && incompatible.json().equals(raw), "obsolete observation accepted or rewritten");
-            return;
-        }
-        helper.assertTrue(false, "checkpoint lacks expected invocation");
+        var live = PersistenceTestAccess.live(helper.getLevel().getServer());
+        var directory = PersistenceTestAccess.directory(helper);
+        var copy = new ActorRecordStore(directory);
+        try {
+            var source = new ActorRecordStore(live);
+            for (var actor : source.discover()) copy.commit(actor, source.read(actor));
+            var actual = new ActorSavedData(current.json()).restore(directory).invocation(expected.operation()).observation();
+            helper.assertTrue(!actual.details().isEmpty() && actual.equals(expected.observation()), "native observation changed on recovery");
+            for (var actor : copy.discover()) {
+                var sections = copy.read(actor);
+                for (var section : sections.entrySet()) {
+                    if (!section.getValue().has("invocations")) continue;
+                    for (var item : section.getValue().getAsJsonArray("invocations")) {
+                        var invocation = item.getAsJsonObject();
+                        if (!invocation.get("operation").getAsString().equals(expected.operation().toString())) continue;
+                        var detail = invocation.getAsJsonObject("observation").getAsJsonArray("details").get(0).getAsJsonObject();
+                        detail.addProperty("version", 1);
+                        copy.commit(actor, java.util.Map.of(section.getKey(), section.getValue()));
+                        var saved = new ActorSavedData(current.json());
+                        saved.restore(directory);
+                        helper.assertTrue(saved.unavailable(actor) != null && copy.read(actor).equals(sections),
+                                "invalid observation accepted or rewritten");
+                        return;
+                    }
+                }
+            }
+            helper.fail("checkpoint lacks expected invocation");
+        } catch (java.io.IOException failure) { throw new java.io.UncheckedIOException(failure); }
     }
 
     private static void verifyActor(GameTestHelper helper) {
-        var current = new ActorSavedData();
-        current.update(new cc.sighs.tactiweave.domain.actor.ActorStates());
-        helper.assertTrue(new ActorSavedData(current.json()).restore().snapshot().isEmpty(),
+        var directory = PersistenceTestAccess.directory(helper);
+        var current = new ActorSavedData("{\"actors\":[]}");
+        helper.assertTrue(new ActorSavedData(current.json()).restore(directory).snapshot().isEmpty(),
             "current actor checkpoint failed roundtrip");
-        for (String field : new String[] {"actors", "receipts", "faults", "deliveries", "invocations", "simulationArchive"}) {
+        for (String field : new String[] {"actors"}) {
             var root = JsonParser.parseString(current.json()).getAsJsonObject();
             root.remove(field);
             String raw = root.toString();
             var missing = new ActorSavedData(raw);
             boolean rejected = false;
-            try { missing.restore(); } catch (IllegalArgumentException expected) { rejected = true; }
+            try { missing.restore(directory); } catch (IllegalArgumentException expected) { rejected = true; }
             helper.assertTrue(rejected && missing.json().equals(raw), "actor field defaulted or original rewritten: " + field);
         }
         var root = JsonParser.parseString(current.json()).getAsJsonObject();
         root.add("capacityRecoveries", new com.google.gson.JsonObject());
         var obsolete = new ActorSavedData(root.toString());
         boolean rejected = false;
-        try { obsolete.restore(); } catch (IllegalArgumentException expected) { rejected = true; }
+        try { obsolete.restore(directory); } catch (IllegalArgumentException expected) { rejected = true; }
         helper.assertTrue(rejected && obsolete.json().equals(root.toString()), "obsolete actor repair metadata accepted");
     }
 

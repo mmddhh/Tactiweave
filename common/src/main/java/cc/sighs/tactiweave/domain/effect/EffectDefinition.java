@@ -5,7 +5,7 @@ import cc.sighs.tactiweave.domain.fact.StatKey;
 import java.util.*;
 
 /** Tactical effect definition. Native effects remain native-owned observations. */
-public record EffectDefinition(String id, int version, Clock clock, Stacking stacking,
+public record EffectDefinition(String id, Clock clock, Stacking stacking,
                                   int maxStacks, boolean surviveDeath, boolean persist,
                                   List<Modifier> modifiers, List<Grant> grants, Set<String> tags,
                                   InstancePolicy instancePolicy, Overflow overflow, Refresh refresh) {
@@ -13,9 +13,9 @@ public record EffectDefinition(String id, int version, Clock clock, Stacking sta
     public enum Overflow { REJECT, CLAMP }
     public enum Refresh { KEEP, REPLACE, MAXIMUM }
     public enum Scaling { CONSTANT, PER_STACK }
-    public EffectDefinition(String id, int version, Clock clock, Stacking stacking, int maxStacks,
+    public EffectDefinition(String id, Clock clock, Stacking stacking, int maxStacks,
                                boolean surviveDeath, boolean persist, List<Modifier> modifiers, List<Grant> grants) {
-        this(id, version, clock, stacking, maxStacks, surviveDeath, persist, modifiers, grants,
+        this(id, clock, stacking, maxStacks, surviveDeath, persist, modifiers, grants,
                 Set.of(), InstancePolicy.UNIQUE_APPLICATION, Overflow.REJECT,
                 stacking == Stacking.REFRESH ? Refresh.MAXIMUM : Refresh.REPLACE);
     }
@@ -30,11 +30,11 @@ public record EffectDefinition(String id, int version, Clock clock, Stacking sta
             if (!Double.isFinite(amount)) throw new IllegalArgumentException("modifier amount");
         }
     }
-    public record Grant(String ability, int version, int minimumStacks, int minimumRank) {
-        public Grant(String ability, int version) { this(ability, version, 1, 1); }
+    public record Grant(String ability, int minimumStacks, int minimumRank) {
+        public Grant(String ability) { this(ability, 1, 1); }
         public Grant {
             FactKey.requireId(ability);
-            if (version < 1 || minimumStacks < 1 || minimumStacks > 64 || minimumRank < 1)
+            if (minimumStacks < 1 || minimumStacks > 64 || minimumRank < 1)
                 throw new IllegalArgumentException("effect grant requirement");
         }
     }
@@ -43,9 +43,9 @@ public record EffectDefinition(String id, int version, Clock clock, Stacking sta
         modifiers = List.copyOf(modifiers); grants = List.copyOf(grants);
         tags = Set.copyOf(tags); tags.forEach(FactKey::requireId);
         Objects.requireNonNull(instancePolicy); Objects.requireNonNull(overflow); Objects.requireNonNull(refresh);
-        if (version < 1 || maxStacks < 1 || maxStacks > 64 || modifiers.size() > 64 || grants.size() > 64
+        if (maxStacks < 1 || maxStacks > 64 || modifiers.size() > 64 || grants.size() > 64
                 || tags.size() > 64 || stacking != Stacking.STACK && maxStacks != 1
-                || grants.stream().map(grant -> grant.ability() + "@" + grant.version()).distinct().count() != grants.size())
+                || grants.stream().map(grant -> grant.ability()).distinct().count() != grants.size())
             throw new IllegalArgumentException("effect contract");
         if (grants.stream().anyMatch(grant -> grant.minimumStacks() > maxStacks))
             throw new IllegalArgumentException("unreachable effect grant");

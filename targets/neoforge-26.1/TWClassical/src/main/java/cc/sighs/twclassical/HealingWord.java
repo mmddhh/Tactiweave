@@ -32,7 +32,7 @@ final class HealingWord extends MinecraftAbilityAdapter {
     private final String pool;
     private static String id(int rank) { return "twclassical:healing_word_" + rank; }
     private HealingWord(int rank) {
-        super(new AbilityDefinition(id(rank), 1, "Healing Word (" + rank + ")", ActionIntent.Capability.USE_ITEM,
+        super(new AbilityDefinition(id(rank), "Healing Word (" + rank + ")", ActionIntent.Capability.USE_ITEM,
                 Set.of(ActionIntent.TargetKind.SELF, ActionIntent.TargetKind.ENTITY), AbilityDefinition.Activation.MANUAL,
                 ActionCost.BONUS, RuleFacts.AVAILABILITY, id(rank), AbilityDefinition.TargetPolicy.NATIVE_INTERACTION,
                 AbilityDefinition.Learning.PREPARED));
@@ -40,7 +40,7 @@ final class HealingWord extends MinecraftAbilityAdapter {
         this.pool = "twclassical:spell_slot_" + rank;
     }
     static void register() {
-        var disciple = new AbilityDefinition(DISCIPLE, 1, "Disciple of Life", ActionIntent.Capability.USE_ITEM,
+        var disciple = new AbilityDefinition(DISCIPLE, "Disciple of Life", ActionIntent.Capability.USE_ITEM,
             Set.of(ActionIntent.TargetKind.SELF), AbilityDefinition.Activation.CONTINUOUS, ActionCost.FREE,
             new cc.sighs.tactiweave.domain.fact.ReadContract(Set.of(RuleFacts.SOURCE_VALID)), DISCIPLE,
             AbilityDefinition.TargetPolicy.NATIVE_INTERACTION, AbilityDefinition.Learning.IMMEDIATE);

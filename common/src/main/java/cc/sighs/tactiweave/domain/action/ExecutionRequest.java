@@ -8,8 +8,7 @@ import java.util.*;
 
 /** Pure request from an accepted resolution. It is NOT a world-effect permit. */
 public record ExecutionRequest(UUID operation, UUID actor, UUID instance, UUID encounter, long encounterVersion,
-                               String executor, int definitionVersion, String ruleset,
-                               ActorSnapshot.Revision actorRevision, GrantEvidence evidence,
+                               String executor, ActorSnapshot.Revision actorRevision, GrantEvidence evidence,
                                ActionIntent intent, ActionCost cost) {
     public ExecutionRequest {
         Objects.requireNonNull(operation); Objects.requireNonNull(actor); Objects.requireNonNull(instance);
@@ -18,8 +17,7 @@ public record ExecutionRequest(UUID operation, UUID actor, UUID instance, UUID e
         if (!evidence.equals(intent.source()) || evidence.actor() != null
                 && (!actor.equals(evidence.actor()) || !instance.equals(evidence.instance())))
             throw new IllegalArgumentException("execution request source mismatch");
-        if (encounterVersion < 0 || definitionVersion != intent.behaviorVersion()
-                || !intent.ruleset().equals(ruleset) || !actorRevision.ruleset().equals(ruleset))
+        if (encounterVersion < 0)
             throw new IllegalArgumentException("execution request revision mismatch");
     }
 

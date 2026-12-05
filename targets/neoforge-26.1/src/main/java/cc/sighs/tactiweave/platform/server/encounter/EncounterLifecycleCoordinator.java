@@ -62,6 +62,7 @@ public final class EncounterLifecycleCoordinator {
         boolean closing();
         void cancelAction(UUID actor, String reason);
         boolean actionRunning(UUID actor);
+        boolean resumeGroundMove(net.minecraft.world.entity.Mob mob, AbilityCheckpoint checkpoint);
         boolean actionControlFault(UUID actor);
         void drainImmediateTriggers(LiveActorContext actor, UUID encounter, UUID parent);
         void syncBodyStateTransitions();
@@ -190,15 +191,15 @@ public final class EncounterLifecycleCoordinator {
     }
 
     /** Appends evidence without rewriting old results, acquiring leases or invoking behavior hooks. */
-    private void auditAbilityRecovery(ServerLevel level, UUID encounter) {
+    private void auditAbilityRecovery(ServerLevel level, UUID encounter, Set<UUID> resumed) {
         for (var process : processes.snapshot().values()) {
-            if (process.terminal() != null || !engine.canonicalEncounterId(process.encounter()).equals(encounter)) continue;
+            if (resumed.contains(process.id()) || process.terminal() != null || !engine.canonicalEncounterId(process.encounter()).equals(encounter)) continue;
             processes.observe(process.id(), "TERMINAL", process.steps(), process.nativePending(),
                     ProcessState.Release.RELEASED, OperationRecord.Outcome.UNKNOWN,
                     "restart revoked old controls; semantic state retained; native callback not replayed");
         }
         for (var evidence : persistence.checkpoints().values()) {
-            if (!engine.canonicalEncounterId(evidence.encounter()).equals(encounter)
+            if (resumed.contains(evidence.operation()) || !engine.canonicalEncounterId(evidence.encounter()).equals(encounter)
                 || evidence.phase() == AbilityCheckpoint.Phase.TERMINAL) continue;
             ActionFailure.Code code = ActionFailure.Code.UNKNOWN_EFFECT;
             String reason = "captured effects retained; old execution control revoked; action not replayed";
@@ -212,13 +213,12 @@ public final class EncounterLifecycleCoordinator {
                     var intent = evidence.invocation();
                     var definition = AbilityAdapterRegistry.definitions().require(intent);
                     var snapshot = actorStates.snapshots().capture(actorStates.context(body), definition);
-                    if (snapshot.abilities().stream().noneMatch(binding -> binding.id().equals(intent.behaviorId())
-                            && binding.definition().version() == intent.behaviorVersion() && binding.source().equals(intent.source()))) {
+                    if (snapshot.abilities().stream().noneMatch(binding -> binding.id().equals(intent.behaviorId()) && binding.source().equals(intent.source()))) {
                         code = ActionFailure.Code.SOURCE_INVALID; reason = "source changed; confirmed effects retained; action not replayed";
                     }
                 }
             } catch (RuntimeException unavailable) {
-                code = ActionFailure.Code.ABILITY_UNAVAILABLE; reason = "ability version or source adapter unavailable; action not replayed";
+                code = ActionFailure.Code.ABILITY_UNAVAILABLE; reason = "ability or source adapter unavailable; action not replayed";
             }
             // RECONCILE_NATIVE: compare the recorded pre-state with the live world. This only
             // narrows the evidence; it never replays the callback or grants a new effect.
@@ -250,6 +250,7 @@ public final class EncounterLifecycleCoordinator {
                 recoveryPending.remove(encounterId);
                 continue;
             }
+            if (persistence.contentUnavailable(encounterId)) continue;
             StateView state = engine.stateView(encounterId);
             if (!dimension.equals(state.region().dimension())) continue;
             if (state.members().keySet().stream().anyMatch(id -> actorStates.unavailable(id) != null)) continue;
@@ -259,6 +260,7 @@ public final class EncounterLifecycleCoordinator {
             // Availability is not evidence of a failed effect. Wait for natural loading/login;
             // recoveryPending keeps every execution path closed without advancing simulation.
             if (!regionLoaded || !allMembersPresent) continue;
+            if (state.members().keySet().stream().anyMatch(id -> !contentCache.matches(encounterId, (LivingEntity) level.getEntity(id)))) continue;
             // CombatNexus restores a newly joined entity during its first level tick.
             if (host.active() && state.members().keySet().stream().anyMatch(id -> level.getEntity(id).tickCount == 0))
                 continue;
@@ -271,10 +273,23 @@ public final class EncounterLifecycleCoordinator {
             String behaviorRecovery = engine.exportSnapshot().encounters().stream().filter(e -> e.id().equals(encounterId))
                 .flatMap(e -> e.pending().values().stream()).filter(e -> e.intent() != null)
                 .map(e -> AbilityExecutors.recoveryReason(e.intent())).distinct().collect(java.util.stream.Collectors.joining("; "));
-            auditAbilityRecovery(level, encounterId);
-            resolveRestoredWork(encounterId);
+            var resumed = new HashSet<UUID>();
+            for (var checkpoint : persistence.checkpoints().values()) {
+                if (!checkpoint.encounter().equals(encounterId) || checkpoint.phase() != AbilityCheckpoint.Phase.APPROACH
+                        || !(level.getEntity(checkpoint.owner()) instanceof net.minecraft.world.entity.Mob mob)) continue;
+                try {
+                    if (host.resumeGroundMove(mob, checkpoint)) {
+                        resumed.add(checkpoint.operation());
+                        resumed.add(checkpoint.movement());
+                    }
+                } catch (RuntimeException invalid) {
+                    LOGGER.warn("Movement recovery for {} could not reacquire its route", checkpoint.operation(), invalid);
+                }
+            }
+            auditAbilityRecovery(level, encounterId, resumed);
+            resolveRestoredWork(encounterId, resumed);
             int unknown = engine.failRestoredWork(encounterId, host.clock(),
-                behaviorRecovery.isEmpty() ? "restart evidence could not prove previous world effect" : behaviorRecovery);
+                behaviorRecovery.isEmpty() ? "restart evidence could not prove previous world effect" : behaviorRecovery, resumed);
             for(UUID owner:state.members().keySet()) if(level.getEntity(owner) instanceof LivingEntity living
                 && !vanillaEffects.reconcile(living)) {
                 engine.recordRestoredUnknown(encounterId,UUID.randomUUID(),owner,owner,owner,host.clock(),
@@ -477,7 +492,7 @@ public final class EncounterLifecycleCoordinator {
             throw new IllegalStateException("spawn outside encounter");
         UUID existing = engine.encounterOf(mob.getUUID());
         if (existing != null && !existing.equals(encounter)) throw new IllegalStateException("spawn already belongs to another encounter");
-        if (contentCache.join(engine, encounter, mob, MobMovementBudgets.of(mob), actorStates)) {
+        if (contentCache.join(engine, encounter, mob, actorStates)) {
             vanillaEffects.capture(mob);
             persistence.changed();
             sync(engine.stateView(encounter));
@@ -615,21 +630,25 @@ public final class EncounterLifecycleCoordinator {
         Map<UUID, Integer> budgets = new HashMap<>();
         var entities = new ArrayList<Entity>(members.size());
         for (UUID id : members) {
-            budgets.put(id, movementBudget(id));
             entities.add(resolve(id));
         }
         var capturedContent = contentCache.prepareStart(encounterId, entities, actorStates);
         var turns = new java.util.HashMap<UUID, cc.sighs.tactiweave.domain.encounter.TurnAllowance>();
+        var modes = new HashMap<UUID, cc.sighs.tactiweave.domain.mob.ModeMovement>();
         capturedContent.participants().forEach((id, participant) -> {
             var armor = resolve(id) instanceof ServerPlayer player
                     ? cc.sighs.tactiweave.platform.server.character.PlayerArmorRules.wornArmor(player, capturedContent.content()) : null;
-            budgets.put(id, participant.movementTicks(budgets.get(id), armor));
+            var entity = resolve(id);
+            var movement = MobMovementBudgets.bind(capturedContent, entity);
+            if (movement != null) modes.put(id, movement);
+            budgets.put(id, movement != null ? movement.speed() : capturedContent.movementTicks(id,
+                    entity instanceof ServerPlayer ? 30 : config.time().ticks(), armor));
             turns.put(id, capturedContent.content().defaults().allowance(participant.character()));
         });
         contentCache.install(capturedContent);
         capturedSettings.put(encounterId, captured);
         try {
-            engine.beginCandidate(encounterId, region, members, budgets, config.time().ticks(), turns);
+            engine.beginCandidate(encounterId, region, members, budgets, config.time().ticks(), turns, modes);
         } catch (RuntimeException failure) {
             if (!engine.encounterIds().contains(encounterId)) {
                 contentCache.remove(encounterId);
@@ -846,7 +865,7 @@ public final class EncounterLifecycleCoordinator {
     public void exitOutcome() { if (worldOutcomeDepth <= 0) throw new IllegalStateException("unbalanced outcome boundary"); worldOutcomeDepth--; }
     public int outcomeDepth() { return worldOutcomeDepth; }
     public boolean recovering(UUID encounter) {
-        return recoveryPending.contains(encounter) || pendingStops.contains(encounter) || stopping.contains(encounter);
+        return encounter != null && persistence.contentUnavailable(encounter) || recoveryPending.contains(encounter) || pendingStops.contains(encounter) || stopping.contains(encounter);
     }
     public boolean waitingForRecovery(UUID member) {
         return recoveryPending.contains(engine.encounterOf(member));
@@ -962,10 +981,10 @@ public final class EncounterLifecycleCoordinator {
         // A player's participation still requires the consent / attack-intrusion paths.
         if (targetDomain == null && target instanceof ServerPlayer) return;
         boolean changed = false;
-        if (sourceDomain == null && contentCache.join(engine, domain, mob, MobMovementBudgets.of(mob), actorStates)) {
+        if (sourceDomain == null && contentCache.join(engine, domain, mob, actorStates)) {
             vanillaEffects.capture(mob); changed = true;
         }
-        if (targetDomain == null && contentCache.join(engine, domain, target, MobMovementBudgets.of(target), actorStates)) {
+        if (targetDomain == null && contentCache.join(engine, domain, target, actorStates)) {
             vanillaEffects.capture(target); changed = true;
         }
         if (!engine.isHostile(domain, mob.getUUID(), target.getUUID())
@@ -986,7 +1005,7 @@ public final class EncounterLifecycleCoordinator {
         UUID encounterId = engine.encounterOf(targetId);
         if (encounterId == null || recovering(encounterId) || engine.encounterOf(attackerId) != null) return false;
         if (!(resolve(attackerId) instanceof LivingEntity attacker)
-            || !contentCache.join(engine, encounterId, attacker, movementBudget(attackerId), actorStates)) return false;
+            || !contentCache.join(engine, encounterId, attacker, actorStates)) return false;
         engine.setHostile(encounterId, attackerId, targetId, true);
         engine.setHostile(encounterId, targetId, attackerId, true);
         persistence.changed();
@@ -1136,7 +1155,7 @@ public final class EncounterLifecycleCoordinator {
             DebugDiagnostics.log("ACTOR_HISTORY_EXPIRED", () -> "records=" + actorRemoved);
         projectiles.expireOrigins(retention);
     }
-    private void resolveRestoredWork(UUID encounterId) {
+    private void resolveRestoredWork(UUID encounterId, Set<UUID> resumed) {
         var checkpoints = persistence.checkpoints();
         for (UUID owner : engine.stateView(encounterId).members().keySet()) {
             for (UUID operation : actorStates.state(owner).persistent().resourceHolds().keySet()) {
@@ -1150,7 +1169,7 @@ public final class EncounterLifecycleCoordinator {
             }
         }
         for (var evidence : checkpoints.values()) {
-            if (!engine.canonicalEncounterId(evidence.encounter()).equals(encounterId)) continue;
+            if (resumed.contains(evidence.operation()) || !engine.canonicalEncounterId(evidence.encounter()).equals(encounterId)) continue;
             try {
                 reconcileResourceCost(evidence);
             } catch (RuntimeException conflict) {
@@ -1164,8 +1183,13 @@ public final class EncounterLifecycleCoordinator {
             if (engine.pendingOperation(encounterId, evidence.operation()) == null) continue;
             if (evidence.phase() == AbilityCheckpoint.Phase.APPROACH
                 || evidence.phase() == AbilityCheckpoint.Phase.PREPARE) {
-                terminalizeRestored(encounterId, evidence, OperationRecord.Outcome.INTERRUPTED,
-                    "movement/approach terminated by restart; not replayed");
+                if (movement.unconfirmedMobDisplacement(evidence.movement())) {
+                    terminalizeRestored(encounterId, evidence, OperationRecord.Outcome.UNKNOWN,
+                        "movement checkpoint and loaded entity disagree on the last confirmed step");
+                } else {
+                    terminalizeRestored(encounterId, evidence, OperationRecord.Outcome.INTERRUPTED,
+                        "approach lost its authorization during restart");
+                }
             } else if (evidence.healing() != null) {
                 var outcome = switch (evidence.healing().result()) {
                     case "APPLIED", "FULL_HEALTH", "ZERO_EFFECT", "ZERO_INPUT" -> OperationRecord.Outcome.COMPLETED;
@@ -1267,14 +1291,6 @@ public final class EncounterLifecycleCoordinator {
     public void close() {
         stopping.clear(); pendingStops.clear(); recoveryPending.clear();
         turnStartedAt.clear(); pendingDeaths.clear(); completedPlayerDeaths.clear(); departuresDuringWorldOutcome.clear();
-    }
-
-    private int movementBudget(UUID id) {
-        for (ServerLevel level : server.getAllLevels()) {
-            Entity entity = level.getEntity(id);
-            if (entity != null) return MobMovementBudgets.of(entity);
-        }
-        return MobMovementBudgets.of((Entity) null);
     }
 
     private void endIfNoPlayersRemain(UUID encounterId) {

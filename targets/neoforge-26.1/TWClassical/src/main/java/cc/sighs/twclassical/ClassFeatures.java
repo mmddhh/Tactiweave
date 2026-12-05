@@ -20,7 +20,7 @@ final class ClassFeatures extends MinecraftAbilityAdapter {
     private final TurnBenefit benefit;
     private final boolean healing;
     private ClassFeatures(String name, String label, String pool, ActionCost actionCost, TurnBenefit benefit, boolean healing) {
-        super(new AbilityDefinition("twclassical:" + name, 1, label, ActionIntent.Capability.USE_ITEM,
+        super(new AbilityDefinition("twclassical:" + name, label, ActionIntent.Capability.USE_ITEM,
                 Set.of(ActionIntent.TargetKind.SELF), AbilityDefinition.Activation.MANUAL, actionCost,
                 RuleFacts.AVAILABILITY, "twclassical:" + name, AbilityDefinition.TargetPolicy.NATIVE_INTERACTION,
                 AbilityDefinition.Learning.IMMEDIATE));
@@ -32,7 +32,7 @@ final class ClassFeatures extends MinecraftAbilityAdapter {
         var health = cc.sighs.tactiweave.domain.fact.ActorFacts.HEALTH;
         var maxHealth = cc.sighs.tactiweave.domain.fact.ActorFacts.MAX_HEALTH;
         var reads = new cc.sighs.tactiweave.domain.fact.ReadContract(Set.of(RuleFacts.SOURCE_VALID, health, maxHealth));
-        var rally = new AbilityDefinition(CHAMPION_RALLY, 1, "Champion's Rally", ActionIntent.Capability.USE_ITEM,
+        var rally = new AbilityDefinition(CHAMPION_RALLY, "Champion's Rally", ActionIntent.Capability.USE_ITEM,
             Set.of(ActionIntent.TargetKind.SELF), AbilityDefinition.Activation.TRIGGERED, ActionCost.FREE, reads,
             CHAMPION_RALLY, AbilityDefinition.TargetPolicy.NATIVE_INTERACTION, AbilityDefinition.Learning.IMMEDIATE);
         cc.sighs.tactiweave.platform.server.ability.AbilityAdapterRegistry.registerActorEffect(rally,

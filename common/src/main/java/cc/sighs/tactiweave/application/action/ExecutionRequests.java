@@ -10,7 +10,6 @@ public final class ExecutionRequests {
             throw new IllegalArgumentException("accepted resolution required");
         var snapshot = context.actor().actor(); var binding = context.invocation().binding();
         return new ExecutionRequest(operation, snapshot.actor(), snapshot.instance(), context.encounter().id(),
-                context.encounter().version(), binding.definition().executor(), binding.version(),
-                snapshot.revision().ruleset(), snapshot.revision(), binding.source(), context.invocation().intent(), resolution.cost());
+                context.encounter().version(), binding.definition().executor(), snapshot.revision(), binding.source(), context.invocation().intent(), resolution.cost());
     }
 }

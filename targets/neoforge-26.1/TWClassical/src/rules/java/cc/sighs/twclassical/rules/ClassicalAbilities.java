@@ -39,7 +39,7 @@ public final class ClassicalAbilities {
         add(r, "experience_bottle", "瞄准投掷经验瓶", USE_ITEM, ActionCost.USE, BLOCK, ENTITY);
         add(r, "splash_potion", "瞄准投掷药水", USE_ITEM, ActionCost.USE, BLOCK, ENTITY);
         String bow = "dndturn:equipment_bow";
-        r.register(new AbilityDefinition(bow, 1, "Bow", ATTACK, Set.of(ENTITY),
+        r.register(new AbilityDefinition(bow, "Bow", ATTACK, Set.of(ENTITY),
                 AbilityDefinition.Activation.MANUAL, ActionCost.ATTACK, RuleFacts.AVAILABILITY,
                 bow, AbilityDefinition.TargetPolicy.PVE_LIVING_MEMBER, AbilityDefinition.Learning.UNAVAILABLE));
         return r;
@@ -52,9 +52,9 @@ public final class ClassicalAbilities {
             case "intrinsic_melee" -> AbilityDefinition.TargetPolicy.PVE_LIVING_MEMBER;
             default -> AbilityDefinition.TargetPolicy.NATIVE_INTERACTION;
         };
-        r.register(new AbilityDefinition(id, 1, label, kind, Set.of(targets),
+        r.register(new AbilityDefinition(id, label, kind, Set.of(targets),
                 AbilityDefinition.Activation.MANUAL, cost, RuleFacts.AVAILABILITY, id, policy, cc.sighs.tactiweave.domain.ability.AbilityDefinition.Learning.UNAVAILABLE));
     }
     static { DEFINITIONS.freeze(); }
-    public static AbilityDefinition require(String id) { return DEFINITIONS.require(id, 1); }
+    public static AbilityDefinition require(String id) { return DEFINITIONS.require(id); }
 }

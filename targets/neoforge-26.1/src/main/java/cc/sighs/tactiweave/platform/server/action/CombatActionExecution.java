@@ -27,7 +27,6 @@ import cc.sighs.tactiweave.platform.server.action.AbilityExecutor;
 import cc.sighs.tactiweave.platform.server.action.ActionExecutionCoordinator;
 import cc.sighs.tactiweave.platform.server.entity.LiveActorContext;
 import cc.sighs.tactiweave.platform.server.actor.ActorStateAuthority;
-import cc.sighs.tactiweave.platform.server.actor.MobAttackProfiles;
 import cc.sighs.tactiweave.platform.server.character.EncounterContentCache;
 import cc.sighs.tactiweave.platform.server.damage.DamageReceivers;
 import cc.sighs.tactiweave.platform.server.damage.MeleeAdapters;
@@ -154,11 +153,11 @@ public final class CombatActionExecution implements cc.sighs.tactiweave.platform
     public static boolean inMeleeReach(LivingEntity actor, LivingEntity target) {
         BlockPos from = actor.blockPosition();
         BlockPos to = target.blockPosition();
-        int reach = cc.sighs.tactiweave.platform.server.character.PlayerWeaponRules.meleeReach(actor);
-        return (!(actor instanceof ServerPlayer) || actor.distanceToSqr(target) <= 9)
-            && new GridCell(from.getX(), from.getY(), from.getZ()).chebyshev(
-                new GridCell(to.getX(), to.getY(), to.getZ())) <= reach
-            && actor.hasLineOfSight(target);
+        if (actor instanceof ServerPlayer player)
+            return actor.distanceToSqr(target) <= Math.pow(cc.sighs.tactiweave.platform.server.character.PlayerWeaponRules.meleeReach(player), 2)
+                && actor.hasLineOfSight(target);
+        return new GridCell(from.getX(), from.getY(), from.getZ()).chebyshev(
+                new GridCell(to.getX(), to.getY(), to.getZ())) <= 1 && actor.hasLineOfSight(target);
     }
 
     public OperationRecord.Result endTurn(UUID encounterId, ServerPlayer actor,
@@ -360,7 +359,7 @@ public final class CombatActionExecution implements cc.sighs.tactiweave.platform
 
     public OperationRecord.Result attack(LivingEntity actor, UUID targetId,
                                                                   UUID operationId, long expectedVersion) {
-        return attack(actor, targetId, operationId, expectedVersion, null, false);
+        return attack(actor, targetId, operationId, expectedVersion, null, null);
     }
     public OperationRecord.Result attackPlan(LiveActorContext context, UUID target, UUID operation, UUID parent,
                                      java.util.function.Consumer<OperationRecord.Result> complete) {
@@ -368,7 +367,7 @@ public final class CombatActionExecution implements cc.sighs.tactiweave.platform
         LivingEntity actor = context.body();
         outcomes.enterOutcome();
         try {
-            var result = attack(actor, target, operation, engine.stateView(engine.encounterOf(actor.getUUID())).version(), parent, false);
+            var result = attack(actor, target, operation, engine.stateView(engine.encounterOf(actor.getUUID())).version(), parent, null);
             // The confirmed synchronous attack is the final step of this melee plan.
             complete.accept(result);
             return result;
@@ -380,7 +379,7 @@ public final class CombatActionExecution implements cc.sighs.tactiweave.platform
         }
     }
     private OperationRecord.Result attack(LivingEntity actor, UUID targetId,
-                                          UUID operationId, long expectedVersion, UUID planParent, boolean intrusion) {
+                                          UUID operationId, long expectedVersion, UUID planParent, Float incomingDamage) {
         requireThread();
         Objects.requireNonNull(targetId);
         Objects.requireNonNull(operationId);
@@ -398,7 +397,7 @@ public final class CombatActionExecution implements cc.sighs.tactiweave.platform
         if (state.version() != expectedVersion) throw ActionFailure.staleEncounter();
         if (state.phase() != EncounterPhase.CANDIDATE && state.phase() != EncounterPhase.ACTIVE)
             throw new IllegalStateException("not a member attack phase");
-        if (!state.members().containsKey(targetId) || !intrusion && !actor.getUUID().equals(state.current()))
+        if (!state.members().containsKey(targetId) || incomingDamage == null && !actor.getUUID().equals(state.current()))
             throw new IllegalStateException("attacker or target not authorized");
         if (!(actor.level() instanceof ServerLevel level) || actor.isDeadOrDying())
             throw new IllegalStateException("attacker is not a loaded living member");
@@ -423,19 +422,15 @@ public final class CombatActionExecution implements cc.sighs.tactiweave.platform
             && !engine.hasAttemptedAttack(encounterId, actor.getUUID())
             && receiver.unawareOf(target, actor);
         var plan = planParent == null ? null : engine.pendingOperation(encounterId, planParent);
-        // Native mob profiles replace both the global bonus and the native attack attribute input.
-        // Created players use the migrated classes weapon dice/properties instead of vanilla attack damage.
         AttackProfile profile;
         if (actor instanceof ServerPlayer player) {
             profile = cc.sighs.tactiweave.platform.server.character.PlayerWeaponRules.profile(player,
                 contentCache.find(encounterId));
         } else {
             profile = contentCache.attackProfile(encounterId, actor.getUUID());
-            if (profile == null) profile = MobAttackProfiles.of(actor, contentCache.find(encounterId).content());
         }
-        double directMeleeDamage = plan != null || profile != null ? 0 : actor instanceof ServerPlayer
-            ? actor.getMainHandItem().getOrDefault(DataComponents.ATTRIBUTE_MODIFIERS, ItemAttributeModifiers.EMPTY)
-                .compute(Attributes.ATTACK_DAMAGE, 0.0, EquipmentSlot.MAINHAND)
+        double directMeleeDamage = 0;
+        if (plan == null) directMeleeDamage = incomingDamage != null ? incomingDamage
             : MeleeAdapters.server().attacker(actor).intrinsicDamage().applyAsDouble(actor);
         var effects = plan == null ? new AbilityExecutor.MeleeEffects(Math.max(0, directMeleeDamage),
             host.knockback(encounterId), false, actor instanceof ServerPlayer)
@@ -457,7 +452,7 @@ public final class CombatActionExecution implements cc.sighs.tactiweave.platform
             encounterId, actor.getUUID(), actor.getUUID(), targetId, host.clock(), expectedVersion,
             new GridCell(origin.getX(), origin.getY(), origin.getZ()),
             new GridCell(destination.getX(), destination.getY(), destination.getZ()), OperationRecord.Kind.ATTACK);
-        if (!(intrusion ? engine.beginIntrusionAttack(root) : planParent == null ? engine.beginOperation(root) : engine.beginPlanStep(root))) throw new IllegalStateException("attack already executing or unauthorized");
+        if (!(incomingDamage != null ? engine.beginIntrusionAttack(root) : planParent == null ? engine.beginOperation(root) : engine.beginPlanStep(root))) throw new IllegalStateException("attack already executing or unauthorized");
         UUID permitId = null;
         UUID damageId = null;
         boolean effectStarted = false;
@@ -601,7 +596,6 @@ public final class CombatActionExecution implements cc.sighs.tactiweave.platform
                 contentCache.find(state.id()));
         } else {
             profile = contentCache.attackProfile(state.id(), player.getUUID());
-            if (profile == null) profile = MobAttackProfiles.of(player, contentCache.find(state.id()).content());
         }
         var plan = damageResolution.resolveAttack(state.id(), ac, reduction, 0, mode, null,
             profile == null ? CombatRules.ATTACK_BONUS : profile.attackBonus(), profile);
@@ -612,24 +606,21 @@ public final class CombatActionExecution implements cc.sighs.tactiweave.platform
     private void requireThread() { if (!server.isSameThread()) throw new IllegalStateException("combat action requires server thread"); }
     private static EncounterRegion.Point pointOf(Entity entity) { Vec3 c = entity.getBoundingBox().getCenter(); return new EncounterRegion.Point(c.x, c.y, c.z); }
 
-    public OperationRecord.Result intrusionAttack(LiveActorContext context, UUID target, UUID operation,
-                                           java.util.function.Consumer<OperationRecord.Result> complete) {
+    private void intrusionAttack(LiveActorContext context, UUID target, UUID operation, float amount) {
         context.verifyCurrent();
         LivingEntity actor = context.body();
         outcomes.enterOutcome();
         try {
-            var result = attack(actor, target, operation,
-                engine.stateView(engine.encounterOf(actor.getUUID())).version(), null, true);
-            complete.accept(result);
-            return result;
+            attack(actor, target, operation, engine.stateView(engine.encounterOf(actor.getUUID())).version(), null, amount);
         } finally {
             outcomes.exitOutcome();
             if (outcomes.outcomeDepth() == 0) outcomes.flushWorldOutcome();
         }
     }
     /** The caller has canceled native damage; resolve before leaving that damage boundary. */
-    public boolean interceptMeleeIntrusion(LivingEntity target, DamageSource source) {
+    public boolean interceptMeleeIntrusion(LivingEntity target, DamageSource source, float amount) {
         requireThread();
+        if (!Float.isFinite(amount) || amount <= 0 || amount > Integer.MAX_VALUE / 2.0) return false;
         if (!(source.getEntity() instanceof LivingEntity attacker) || source.getDirectEntity() != attacker
             || attacker == target || attacker.isDeadOrDying() || target.isDeadOrDying()
             || attacker.level() != target.level() || host.resolve(attacker.getUUID()) != attacker
@@ -644,7 +635,7 @@ public final class CombatActionExecution implements cc.sighs.tactiweave.platform
             || DamageReceivers.server().find(target) == null) return false;
         if (!host.admitIntruder(attacker.getUUID(), target.getUUID())) return false;
         UUID operation = UUID.randomUUID();
-        intrusionAttack(actorStates.context(attacker), target.getUUID(), operation, result -> {});
+        intrusionAttack(actorStates.context(attacker), target.getUUID(), operation, amount);
         return true;
     }
 }

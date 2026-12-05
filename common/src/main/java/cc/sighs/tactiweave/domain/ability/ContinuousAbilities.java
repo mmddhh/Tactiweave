@@ -34,7 +34,7 @@ public final class ContinuousAbilities {
             if (definition.activation() == AbilityDefinition.Activation.CONTINUOUS
                     && !contributions.containsKey(definition.id()))
                 throw new IllegalStateException("continuous contribution missing: " + definition.id());
-        for (var contribution : contributions.values()) for (var grant : contribution.grants()) registry.require(grant.ability(), grant.version());
+        for (var contribution : contributions.values()) for (var grant : contribution.grants()) registry.require(grant.ability());
         for (var id : contributions.keySet()) checkCycle(id, new HashSet<>(), new HashSet<>());
         frozen = true;
     }
@@ -56,11 +56,11 @@ public final class ContinuousAbilities {
             var binding = pending.removeFirst();
             var contribution = contributions.get(binding.id());
             if (contribution == null) continue;
-            registry.require(binding.id(), binding.version());
+            registry.require(binding.id());
             contribution.modifiers().forEach(modifier -> modifiers.add(new SourcedModifier(binding, modifier)));
             if (modifiers.size() > 256) throw new IllegalStateException("continuous modifier budget exceeded");
             for (var grant : contribution.grants()) {
-                var child = new AbilityBinding(registry.require(grant.ability(), grant.version()), binding.grant());
+                var child = new AbilityBinding(registry.require(grant.ability()), binding.grant());
                 if (bindings.add(child)) {
                     if (bindings.size() > 1024) throw new IllegalStateException("continuous grant budget exceeded");
                     pending.addLast(child);

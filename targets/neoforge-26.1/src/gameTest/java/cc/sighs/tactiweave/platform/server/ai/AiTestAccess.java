@@ -11,4 +11,8 @@ public final class AiTestAccess {
     public static AiDecisionContext capture(LiveActorContext actor, StateView state, OperationRecord.Result previous, EncounterAuthority authority, MobTurnStrategies.Facts facts) {
         return MobTurnStrategies.capture(actor, state, previous, authority, facts);
     }
+    public static java.util.function.Supplier<AiDecisionContext> scan(LiveActorContext actor, StateView state,
+            EncounterAuthority authority, MobTurnStrategies.Facts facts) {
+        return MobTurnStrategies.scan(actor, state, null, authority, facts);
+    }
 }

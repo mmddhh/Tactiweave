@@ -15,11 +15,11 @@ public final class EffectAdapters {
         Tick NEEDS_ADAPTER = (level, actor, effect, ticks) -> true;
         boolean apply(ServerLevel level, LivingEntity actor, MobEffectInstance effect, int ticks);
     }
-    public record Adapter(String id, int version, Predicate<MobEffect> matches, Set<String> overrides, Tick tick) {
+    public record Adapter(String id, Predicate<MobEffect> matches, Set<String> overrides, Tick tick) {
         public Adapter {
             FactKey.requireId(id); Objects.requireNonNull(matches); Objects.requireNonNull(tick);
             overrides = Set.copyOf(overrides); overrides.forEach(FactKey::requireId);
-            if (version < 1 || overrides.contains(id)) throw new IllegalArgumentException("effect adapter identity");
+            if (overrides.contains(id)) throw new IllegalArgumentException("effect adapter identity");
         }
     }
     private static final Map<String, Adapter> entries = new LinkedHashMap<>();
@@ -35,8 +35,8 @@ public final class EffectAdapters {
     static int roundPeriod(String effect) { return roundPeriods.getOrDefault(effect, 0); }
 
     private static boolean frozen;
-    private static final Adapter BASIC = new Adapter("dndturn:basic_effect", 1, e -> true, Set.of(), Tick.NONE);
-    private static final Adapter UNKNOWN = new Adapter("dndturn:unadapted_effect", 1, e -> true, Set.of(), Tick.NEEDS_ADAPTER);
+    private static final Adapter BASIC = new Adapter("dndturn:basic_effect", e -> true, Set.of(), Tick.NONE);
+    private static final Adapter UNKNOWN = new Adapter("dndturn:unadapted_effect", e -> true, Set.of(), Tick.NEEDS_ADAPTER);
     private EffectAdapters() {}
     public static synchronized void register(Adapter adapter) {
         Objects.requireNonNull(adapter);

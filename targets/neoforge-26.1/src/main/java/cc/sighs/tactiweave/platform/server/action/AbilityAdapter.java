@@ -2,16 +2,17 @@ package cc.sighs.tactiweave.platform.server.action;
 import cc.sighs.tactiweave.platform.server.entity.LiveActorContext;
 
 import cc.sighs.tactiweave.domain.ability.AbilityDefinition;
-import cc.sighs.tactiweave.platform.server.action.MinecraftAbilityAdapter;
 
 /** External behaviors use scoped ports instead of acquiring the service or rule engine.
  * Callbacks are synchronous on the server thread; retained contexts fail after the callback.
  * Preparation and release grant no world-effect authority. Release can be retried after failure.
  */
-public abstract class AbilityAdapter extends MinecraftAbilityAdapter {
+public abstract class AbilityAdapter implements AbilityExecutor {
+    private final AbilityDefinition definition;
     protected AbilityAdapter(AbilityDefinition definition) {
-        super(definition);
+        this.definition = java.util.Objects.requireNonNull(definition);
     }
+    @Override public final AbilityDefinition definition() { return definition; }
     public void prepare(LiveActorContext actor, AbilityExecutionContext execution) {}
     public abstract void start(LiveActorContext actor, AbilityExecutionContext execution);
     public abstract void tick(LiveActorContext actor, AbilityExecutionContext execution);

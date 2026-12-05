@@ -42,12 +42,12 @@ import net.minecraft.world.phys.Vec3;
 public final class CreeperAbilities {
     public static final String FUSE = "dndturn:creeper_fuse", CHARGE = "dndturn:creeper_charge",
             EXPLODE = "dndturn:creeper_explode", THRESHOLD = "dndturn:creeper_fuse_threshold";
-    public static final EffectDefinition DEFINITION = new EffectDefinition(FUSE, 1, EffectDefinition.Clock.EXPLICIT,
-            EffectDefinition.Stacking.STACK, 3, false, true, List.of(), List.of(new EffectDefinition.Grant(THRESHOLD, 1, 3, 1)),
+    public static final EffectDefinition DEFINITION = new EffectDefinition(FUSE, EffectDefinition.Clock.EXPLICIT,
+            EffectDefinition.Stacking.STACK, 3, false, true, List.of(), List.of(new EffectDefinition.Grant(THRESHOLD, 3, 1)),
             Set.of(), EffectDefinition.InstancePolicy.SINGLE_PER_TARGET, EffectDefinition.Overflow.REJECT, EffectDefinition.Refresh.KEEP);
     private CreeperAbilities() {}
     private static AbilityDefinition definition(String id, AbilityDefinition.Activation activation, ActionCost cost, ActionIntent.TargetKind target) {
-        return new AbilityDefinition(id, 1, id, ActionIntent.Capability.USE_ITEM, Set.of(target), activation,
+        return new AbilityDefinition(id, id, ActionIntent.Capability.USE_ITEM, Set.of(target), activation,
                 cost, RuleFacts.AVAILABILITY, id, AbilityDefinition.TargetPolicy.NATIVE_INTERACTION, cc.sighs.tactiweave.domain.ability.AbilityDefinition.Learning.UNAVAILABLE);
     }
     public static void register() {
@@ -95,7 +95,7 @@ public final class CreeperAbilities {
             }
         });
         AbilityAdapterRegistry.effects().register(DEFINITION);
-        var threshold = new AbilityDefinition(THRESHOLD, 1, "Fuse threshold", ActionIntent.Capability.USE_ITEM,
+        var threshold = new AbilityDefinition(THRESHOLD, "Fuse threshold", ActionIntent.Capability.USE_ITEM,
                 Set.of(ActionIntent.TargetKind.SELF), AbilityDefinition.Activation.TRIGGERED, ActionCost.FREE,
                 new ReadContract(Set.of(RuleFacts.SOURCE_VALID)), THRESHOLD, AbilityDefinition.TargetPolicy.NATIVE_INTERACTION, cc.sighs.tactiweave.domain.ability.AbilityDefinition.Learning.UNAVAILABLE);
         AbilityAdapterRegistry.registerActorEffect(threshold,
@@ -103,8 +103,7 @@ public final class CreeperAbilities {
                     var transition = input.event().transition();
                     if (transition == null || !transition.crosses(EffectTransition.Edge.CROSS_UP, 3)
                             || !transition.instance().equals(input.binding().source().grant())) return List.of();
-                    return List.of(new TriggeredAbilityInvocation(EXPLODE, 1,
-                            new ActionIntent.Target(ActionIntent.TargetKind.SELF, input.dimension(), null, null, -1, 0, 0, 0),
+                    return List.of(new TriggeredAbilityInvocation(EXPLODE, new ActionIntent.Target(ActionIntent.TargetKind.SELF, input.dimension(), null, null, -1, 0, 0, 0),
                             TriggeredAbilityInvocation.Timing.OWNER_TURN_END));
                 });
         var charge = new Charge(); var explode = new Explode();
@@ -115,8 +114,8 @@ public final class CreeperAbilities {
             public int priority() { return 0; }
             public boolean matches(LiveActorContext actor) { return actor.body() instanceof Creeper; }
             public ActorDefinition definition(LiveActorContext actor) {
-                return new ActorDefinition(id(), 1, Set.of(), new FactSlice(Map.of(), Map.of()),
-                        List.of(new EffectDefinition.Grant(CHARGE, 1)), ActorDefinition.Classification.unspecified(), Map.of());
+                return new ActorDefinition(id(), Set.of(), new FactSlice(Map.of(), Map.of()),
+                        List.of(new EffectDefinition.Grant(CHARGE)), ActorDefinition.Classification.unspecified(), Map.of());
             }
         });
         AiPlanner.register(CHARGE, c -> {
@@ -133,10 +132,10 @@ public final class CreeperAbilities {
             }
             return c.movementOpportunity() == null ? new AiPlanner.EndTurn("NO_PERCEIVED_TARGET") : new AiPlanner.Propose(c.movementOpportunity());
         });
-        AiDefinitions.register("dndturn:creeper", 1, new AiDefinition("dndturn:creeper", 1, CHARGE, Set.of(),
+        AiDefinitions.register("dndturn:creeper", new AiDefinition("dndturn:creeper", CHARGE, Set.of(),
                 AiDefinition.TargetPreference.VISIBLE_PLAYERS_OR_HOSTILE_ACTORS, AiDefinition.Positioning.GROUND_OPPORTUNITY,
                 AiDefinition.ResourcePreference.CONSERVATIVE, AiDefinition.RiskPreference.AUDITED_OPPORTUNITIES_ONLY,
-                ActorFacts.DECISION, new AiDefinition.Provenance(AiDefinition.Source.EXPLICIT_PROVIDER, "dndturn:creeper", 1, "NeoForge 26.1.2.84 exact Creeper")));
+                ActorFacts.DECISION, new AiDefinition.Provenance(AiDefinition.Source.EXPLICIT_PROVIDER, "dndturn:creeper", "NeoForge 26.1.2.84 exact Creeper")));
     }
     public static EffectInstance fuse(ActorStates.State state) {
         return state.runtime().effects().values().stream().filter(e -> e.definition().id().equals(FUSE)).findFirst().orElse(null);

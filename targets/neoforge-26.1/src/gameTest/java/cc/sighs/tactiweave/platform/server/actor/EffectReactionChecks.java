@@ -23,18 +23,16 @@ import net.minecraft.world.entity.EntityType;
 /** Test registrations exercise the same state owner and iterative dispatcher as production. */
 public final class EffectReactionChecks {
     private static final String PREFIX = "dndturn:test_reaction_";
-    private static final EffectDefinition COUNTER = new EffectDefinition(PREFIX + "counter", 1,
-            EffectDefinition.Clock.EXPLICIT, EffectDefinition.Stacking.STACK, 3, false, true, List.of(), List.of());
-    private static final EffectDefinition OBSERVER = new EffectDefinition(PREFIX + "observer", 1,
-            EffectDefinition.Clock.EXPLICIT, EffectDefinition.Stacking.REJECT, 1, false, true, List.of(),
-            List.of(new EffectDefinition.Grant(PREFIX + "a", 1), new EffectDefinition.Grant(PREFIX + "b", 1),
-                    new EffectDefinition.Grant(PREFIX + "edge", 1)));
+    private static final EffectDefinition COUNTER = new EffectDefinition(PREFIX + "counter", EffectDefinition.Clock.EXPLICIT, EffectDefinition.Stacking.STACK, 3, false, true, List.of(), List.of());
+    private static final EffectDefinition OBSERVER = new EffectDefinition(PREFIX + "observer", EffectDefinition.Clock.EXPLICIT, EffectDefinition.Stacking.REJECT, 1, false, true, List.of(),
+            List.of(new EffectDefinition.Grant(PREFIX + "a"), new EffectDefinition.Grant(PREFIX + "b"),
+                    new EffectDefinition.Grant(PREFIX + "edge")));
     private static final EffectDefinition CYCLE = observer("cycle_observer", "cycle");
     private static final EffectDefinition CONFLICT = observer("conflict_observer", "a", "remove");
     private static EffectDefinition observer(String id, String... abilities) {
-        return new EffectDefinition(PREFIX + id, 1, EffectDefinition.Clock.EXPLICIT,
+        return new EffectDefinition(PREFIX + id, EffectDefinition.Clock.EXPLICIT,
                 EffectDefinition.Stacking.REJECT, 1, false, true, List.of(),
-                Arrays.stream(abilities).map(value -> new EffectDefinition.Grant(PREFIX + value, 1)).toList());
+                Arrays.stream(abilities).map(value -> new EffectDefinition.Grant(PREFIX + value)).toList());
     }
     private static UUID counter(UUID actor) { return UUID.nameUUIDFromBytes((actor + ":reaction-counter").getBytes(StandardCharsets.UTF_8)); }
     public static void register() {
@@ -77,9 +75,9 @@ public final class EffectReactionChecks {
     }
     private static EffectDefinition self(ActivationSpec.Event kind) {
         String suffix = "self_" + kind.name().toLowerCase(java.util.Locale.ROOT);
-        return new EffectDefinition(PREFIX + suffix, 1, EffectDefinition.Clock.TURN_END,
+        return new EffectDefinition(PREFIX + suffix, EffectDefinition.Clock.TURN_END,
                 EffectDefinition.Stacking.STACK, 3, false, true, List.of(),
-                List.of(new EffectDefinition.Grant(PREFIX + suffix, 1, 3, 1)));
+                List.of(new EffectDefinition.Grant(PREFIX + suffix, 3, 1)));
     }
     private static void selfLifecycle(GameTestHelper helper) {
         for (var kind : List.of(ActivationSpec.Event.REMOVED, ActivationSpec.Event.EXPIRED, ActivationSpec.Event.STACK_CHANGED)) {
@@ -98,7 +96,7 @@ public final class EffectReactionChecks {
         }
     }
     private static AbilityDefinition ability(String suffix) {
-        return new AbilityDefinition(PREFIX + suffix, 1, "test reaction " + suffix, ActionIntent.Capability.USE_ITEM,
+        return new AbilityDefinition(PREFIX + suffix, "test reaction " + suffix, ActionIntent.Capability.USE_ITEM,
                 Set.of(ActionIntent.TargetKind.SELF), AbilityDefinition.Activation.TRIGGERED, ActionCost.FREE,
                 new ReadContract(Set.of(RuleFacts.SOURCE_VALID)), PREFIX + suffix, AbilityDefinition.TargetPolicy.NATIVE_INTERACTION, cc.sighs.tactiweave.domain.ability.AbilityDefinition.Learning.UNAVAILABLE);
     }

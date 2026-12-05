@@ -24,17 +24,57 @@ import cc.sighs.tactiweave.domain.fact.RuleFacts;
 import cc.sighs.tactiweave.domain.resolution.CombatRules;
 import cc.sighs.tactiweave.domain.spatial.GridCell;
 import java.util.*;
+import cc.sighs.tactiweave.domain.mob.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MobStandardizationTest {
+    @Test void familyInheritanceReplacesListsAndOverlaysIndividualKeys() {
+        var base = new MobTemplate<Object>("test:base", null, "base.json", "testpack",
+                Map.of("actions", List.of("bite")), Map.of("speeds", Map.of("ground", 20, "swimming", 40)));
+        var variant = new MobTemplate<Object>("test:variant", base.id(), "variant.json", null,
+                Map.of("actions", List.of()), Map.of("speeds", Map.of("ground", 0)));
+        var result = variant.resolve(Map.of(base.id(), base));
+        assertEquals(Map.of("ground", 0, "swimming", 40), result.keyed().get("speeds"));
+        assertEquals(List.of(), result.fields().get("actions"));
+        assertEquals(Set.of("testpack"), result.packs());
+        assertThrows(IllegalArgumentException.class, () -> variant.resolve(Map.of()));
+        var cyclic = new MobTemplate<Object>(base.id(), variant.id(), "base.json", null, Map.of(), Map.of());
+        assertThrows(IllegalArgumentException.class, () -> variant.resolve(Map.of(base.id(), cyclic, variant.id(), variant)));
+    }
+
+    @Test void mixedModesShareOneExactAllowance() {
+        var speeds = Map.of(MovementMode.GROUND, 20, MovementMode.SWIMMING, 40);
+        var walked = new ModeMovement(speeds, Map.of(), MovementMode.GROUND, 1).spend(10);
+        var swimming = walked.select(MovementMode.SWIMMING);
+        assertEquals(20, swimming.remaining());
+        var restored = new ModeMovement(swimming.speeds(), swimming.spent(), swimming.mode(), swimming.turns());
+        var exhausted = restored.spend(20).select(MovementMode.GROUND);
+        assertEquals(0, exhausted.remaining());
+        assertThrows(IllegalArgumentException.class, () -> exhausted.spend(1));
+        assertEquals(20, exhausted.reset().remaining());
+        assertEquals(0, exhausted.dash().select(MovementMode.FLYING).remaining());
+    }
+
+    @Test void sharedAbilityKeepsEachBehaviorSource() {
+        var first = new MobDefinition.Behavior("test:archer", Set.of("test:skeleton"), Set.of("test:bow"));
+        var second = new MobDefinition.Behavior("test:variant", Set.of(), Set.of("test:bow"));
+        var base = new FactSlice(Map.of(), Map.of());
+        for (var sources : List.of(List.of(first, second), List.of(second))) {
+            var actor = new ActorDefinition("test:entity", Set.of(), base, List.of(),
+                ActorDefinition.Classification.unspecified(), Map.of(), sources);
+            assertEquals(sources.stream().map(b -> new ActorDefinition.SourcedGrant(b.id(), "test:bow")).toList(), actor.grants());
+            assertEquals(sources.contains(first), actor.groups().contains("test:skeleton"));
+        }
+    }
+
     @Test void sharedMeleeRequiresHostilityForMobsAndNeverPermitsPvp() {
         UUID actor = UUID.randomUUID(), target = UUID.randomUUID(), instance = UUID.randomUUID();
         var binding = new AbilityBinding(ClassicalAbilities.require("dndturn:intrinsic_melee"),
-            AbilityGrant.nativeGrant(actor, GrantEvidence.intrinsic("test:melee", 1, actor, instance)));
+            AbilityGrant.nativeGrant(actor, GrantEvidence.intrinsic("test:melee", actor, instance)));
         var empty = new FactSlice(Map.of(), Map.of());
-        var snapshot = new ActorSnapshot(actor, instance, new ActorDefinition("test:actor", 1, Set.of(), empty, List.of(), ActorDefinition.Classification.unspecified(), Map.of()),
-            new ActorSnapshot.Revision(UUID.randomUUID(), 0, CombatRules.RULES_REVISION), empty, List.of(binding));
+        var snapshot = new ActorSnapshot(actor, instance, new ActorDefinition("test:actor", Set.of(), empty, List.of(), ActorDefinition.Classification.unspecified(), Map.of()),
+            new ActorSnapshot.Revision(UUID.randomUUID(), 0), empty, List.of(binding));
         var member = new MemberView(actor, 10, 0, 30, true, true, false, false, 0);
         var other = new MemberView(target, 9, 0, 30, true, true, false, false, 0);
         var encounter = new EncounterInput(UUID.randomUUID(), 0, EncounterPhase.ACTIVE, 1, actor, Map.of(actor, member, target, other));
@@ -53,12 +93,12 @@ class MobStandardizationTest {
     }
 
     private static EffectDefinition effect(String id) {
-        return new EffectDefinition(id, 1, EffectDefinition.Clock.EXPLICIT, EffectDefinition.Stacking.REJECT,
+        return new EffectDefinition(id, EffectDefinition.Clock.EXPLICIT, EffectDefinition.Stacking.REJECT,
                 1, false, true, List.of(), List.of());
     }
     @Test void typedContributionRequiresLiveEffectAndRejectsAmbiguity() {
         var registry = new EquipmentEffects(); var definition = effect("test:archery");
-        var policy = new EquipmentEffects.Policy("test:arrows", 1, EquipmentEffects.Ammunition.HELD_OR_NATIVE_ORDINARY_ARROW,
+        var policy = new EquipmentEffects.Policy("test:arrows", EquipmentEffects.Ammunition.HELD_OR_NATIVE_ORDINARY_ARROW,
                 EquipmentEffects.Consumption.NATIVE_NO_ITEM_COST);
         registry.register(definition, policy);
         assertThrows(IllegalStateException.class, () -> registry.register(definition, policy));
@@ -74,7 +114,7 @@ class MobStandardizationTest {
     @Test void equipmentEvidenceBindsEffectInstanceAndNativeDependencies() {
         UUID actor = UUID.randomUUID(), instance = UUID.randomUUID(), effect = UUID.randomUUID();
         var source = GrantEvidence.equipment(ActionIntent.Hand.MAIN_HAND, new ActionIntent.ItemReference(0, "bow"),
-                "test:policy", 2, actor, instance, effect, 3).withDependencies(Map.of("ammunition", "native", "driver", "test:driver@1"));
+                "test:policy", actor, instance, effect, 3).withDependencies(Map.of("ammunition", "native", "driver", "test:driver"));
         var changed = source.withItemRevision("damaged");
         assertEquals(source.dependencies(), changed.dependencies());
         assertEquals(source.grant(), changed.grant()); assertEquals(source.instance(), changed.instance());
@@ -83,22 +123,22 @@ class MobStandardizationTest {
         assertThrows(UnsupportedOperationException.class, () -> source.dependencies().put("injected", "value"));
     }
     @Test void definitionOwnsTargetCostExecutionAndBoundedParameters() {
-        var definition = new AbilityDefinition("test:area", 1, "Area", ActionIntent.Capability.ATTACK,
+        var definition = new AbilityDefinition("test:area", "Area", ActionIntent.Capability.ATTACK,
                 Set.of(ActionIntent.TargetKind.GROUND), AbilityDefinition.Activation.MANUAL, ActionCost.ATTACK,
                 RuleFacts.AVAILABILITY, "test:area", AbilityDefinition.TargetPolicy.NATIVE_INTERACTION,
                 OperationRecord.Kind.USE_ITEM, Map.of("shape", Set.of("small", "wide")), cc.sighs.tactiweave.domain.ability.AbilityDefinition.Learning.UNAVAILABLE);
         var registry = new AbilityRegistry(); registry.register(definition); registry.freeze();
-        var source = GrantEvidence.intrinsic("test:source", 1, UUID.randomUUID(), UUID.randomUUID());
+        var source = GrantEvidence.intrinsic("test:source", UUID.randomUUID(), UUID.randomUUID());
         var target = new ActionIntent.Target(ActionIntent.TargetKind.GROUND, "minecraft:overworld", null,
                 new GridCell(0, 0, 0), -1, 0, 0, 0);
-        var intent = new ActionIntent("test:area", 1, null, ActionIntent.Capability.ATTACK, target, null, source,
-                null, CombatRules.RULES_REVISION, Map.of("shape", "small"));
+        var intent = new ActionIntent("test:area", null, ActionIntent.Capability.ATTACK, target, null, source,
+                null, Map.of("shape", "small"));
         assertEquals(definition, registry.require(intent));
         assertEquals(OperationRecord.Kind.USE_ITEM, registry.require(intent).executionKind());
         assertEquals(ActionCost.ATTACK, registry.require(intent).cost());
         assertThrows(IllegalArgumentException.class, () -> definition.validateParameters(Map.of("shape", "unbounded")));
         assertThrows(IllegalArgumentException.class, () -> definition.validateParameters(Map.of("damage", "9999")));
-        assertNotEquals(intent, new ActionIntent("test:area", 1, null, ActionIntent.Capability.ATTACK, target, null, source,
-                null, CombatRules.RULES_REVISION, Map.of("shape", "wide")));
+        assertNotEquals(intent, new ActionIntent("test:area", null, ActionIntent.Capability.ATTACK, target, null, source,
+                null, Map.of("shape", "wide")));
     }
 }

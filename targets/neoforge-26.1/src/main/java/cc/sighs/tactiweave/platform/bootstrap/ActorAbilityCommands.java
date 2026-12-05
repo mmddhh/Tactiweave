@@ -5,7 +5,6 @@ import cc.sighs.tactiweave.domain.actor.ActorPersistentState;
 import cc.sighs.tactiweave.domain.actor.ActorStates;
 import cc.sighs.tactiweave.platform.server.ability.AbilityAdapterRegistry;
 import cc.sighs.tactiweave.platform.server.runtime.ServerRuntime;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
 import net.minecraft.commands.arguments.IdentifierArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
@@ -34,8 +33,7 @@ public final class ActorAbilityCommands {
                         .filter(d -> d.learning() != AbilityDefinition.Learning.UNAVAILABLE)
                         .map(AbilityDefinition::id).filter(id -> id.startsWith(b.getRemaining())).forEach(b::suggest);
                         return b.buildFuture(); })
-                    .then(Commands.argument("semanticVersion", IntegerArgumentType.integer(1))
-                        .executes(c -> execute(c, "grant"))))));
+                    .executes(c -> execute(c, "grant")))));
         for (String operation : List.of("revoke", "prepare", "unprepare"))
             abilities.then(Commands.literal(operation).then(Commands.argument("target", EntityArgument.entity())
                     .then(Commands.argument("grantId", UuidArgument.uuid()).executes(c -> execute(c, operation)))));
@@ -57,10 +55,10 @@ public final class ActorAbilityCommands {
             if (operation.equals("list")) {
                 output.sendSuccess(() -> Component.literal("Actor " + actor.id() + ": " + grants.size() + " learned grants"), false);
                 grants.values().stream().sorted(Comparator.comparing(ActorPersistentState.Learned::id)).forEach(g -> {
-                    var definition = AbilityAdapterRegistry.definitions().find(g.ability(), g.version());
+                    var definition = AbilityAdapterRegistry.definitions().find(g.ability());
                     String status = definition == null ? "DEFINITION_UNAVAILABLE" : g.requiresPreparation()
                             && !state.persistent().prepared().contains(g.id()) ? "UNPREPARED" : "BOUND";
-                    output.sendSuccess(() -> Component.literal(g.id() + " " + g.ability() + "@" + g.version()
+                    output.sendSuccess(() -> Component.literal(g.id() + " " + g.ability()
                             + " requiresPreparation=" + g.requiresPreparation() + " " + status), false);
                 });
                 return 1;
@@ -69,17 +67,16 @@ public final class ActorAbilityCommands {
             UUID grantId;
             if (operation.equals("grant")) {
                 String id = IdentifierArgument.getId(context, "ability").toString();
-                int version = IntegerArgumentType.getInteger(context, "semanticVersion");
-                var definition = AbilityAdapterRegistry.definitions().find(id, version);
+                var definition = AbilityAdapterRegistry.definitions().find(id);
                 if (definition == null) throw new IllegalArgumentException("DEFINITION_UNAVAILABLE");
                 if (definition.learning() == AbilityDefinition.Learning.UNAVAILABLE) throw new IllegalArgumentException("NOT_LEARNABLE");
                 var existing = grants.values().stream().filter(g -> g.origin().equals(ORIGIN)
-                        && g.ability().equals(id) && g.version() == version).findFirst();
+                        && g.ability().equals(id)).findFirst();
                 if (existing.isPresent()) {
                     output.sendSuccess(() -> Component.literal("EXISTING_GRANT " + existing.get().id()), false); return 1;
                 }
                 grantId = UUID.randomUUID();
-                change = new ActorStates.Learn(new ActorPersistentState.Learned(grantId, id, version, ORIGIN,
+                change = new ActorStates.Learn(new ActorPersistentState.Learned(grantId, id, ORIGIN,
                         definition.learning() == AbilityDefinition.Learning.PREPARED, Math.addExact(state.revision(), 1)));
             } else {
                 grantId = UuidArgument.getUuid(context, "grantId");

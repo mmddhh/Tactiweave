@@ -15,27 +15,26 @@ public record DamageTrace(UUID operationId, UUID targetId, CombatRules.RollMode 
     public enum Stage { MISS, ZERO_DAMAGE, VANILLA_ACCEPTED, VANILLA_REJECTED, UNKNOWN }
 
     /** Value-only observations made after the authorized vanilla call. */
-    public record DamageEvidence(UUID sourceId, String rulesRevision, long regionVersion,
+    public record DamageEvidence(UUID sourceId, long regionVersion,
                                  boolean knockbackEnabled, Stage stage,
                                  float shieldBlockedContribution, boolean shieldWearCalled,
                                  boolean knockbackEventObserved, boolean knockbackMoved,
                                  List<EquipmentChange> equipmentChanges,
                                  UUID historicalOwnerId, UUID sourceEncounterId, UUID rootOperationId, Displacement displacement, Application application) {
-        public DamageEvidence(UUID sourceId, String rulesRevision, long regionVersion,
+        public DamageEvidence(UUID sourceId, long regionVersion,
                               boolean knockbackEnabled, Stage stage,
                               float shieldBlockedContribution, boolean shieldWearCalled,
                               boolean knockbackEventObserved, boolean knockbackMoved,
                               List<EquipmentChange> equipmentChanges) {
-            this(sourceId, rulesRevision, regionVersion, knockbackEnabled, stage,
+            this(sourceId, regionVersion, knockbackEnabled, stage,
                 shieldBlockedContribution, shieldWearCalled, knockbackEventObserved,
                 knockbackMoved, equipmentChanges, null, null, null, null, null);
         }
         public DamageEvidence {
             Objects.requireNonNull(sourceId);
-            Objects.requireNonNull(rulesRevision);
             Objects.requireNonNull(stage);
             equipmentChanges = List.copyOf(equipmentChanges);
-            if (rulesRevision.isBlank() || regionVersion < 0
+            if (regionVersion < 0
                 || !Float.isFinite(shieldBlockedContribution) || shieldBlockedContribution < 0)
                 throw new IllegalArgumentException("invalid damage evidence");
         }

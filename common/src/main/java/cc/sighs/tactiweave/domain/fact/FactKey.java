@@ -9,7 +9,7 @@ public record FactKey<T>(String id, Class<T> type) {
         Objects.requireNonNull(type);
         requireId(id);
         if (type != Double.class && type != Long.class && type != Boolean.class
-                && type != String.class && type != UUID.class)
+                && type != String.class && type != UUID.class && type != cc.sighs.tactiweave.domain.mob.MobAction.class)
             throw new IllegalArgumentException("unsupported fact value type");
     }
     public static String requireId(String id) {

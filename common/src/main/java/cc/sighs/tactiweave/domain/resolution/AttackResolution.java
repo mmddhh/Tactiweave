@@ -14,10 +14,9 @@ public final class AttackResolution {
     public record Defense(int armorClass, int reduction) {
         public Defense { if (armorClass < 0 || reduction < 0) throw new IllegalArgumentException("defense values"); }
     }
-    public record Input(String ruleset, Defense defense, double baseDamage, CombatRules.RollMode mode,
+    public record Input(Defense defense, double baseDamage, CombatRules.RollMode mode,
                         Dice dice, int attackBonus) {
         public Input {
-            if (!CombatRules.RULES_REVISION.equals(ruleset)) throw new IllegalArgumentException("attack ruleset unavailable");
             Objects.requireNonNull(defense); Objects.requireNonNull(mode); Objects.requireNonNull(dice);
             validateDamage(baseDamage, defense);
             if (mode == CombatRules.RollMode.NORMAL && dice.first() != dice.second()) throw new IllegalArgumentException("normal roll evidence");

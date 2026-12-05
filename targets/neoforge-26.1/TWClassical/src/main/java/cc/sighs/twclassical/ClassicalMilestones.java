@@ -43,9 +43,7 @@ final class ClassicalMilestones {
             if (advancement == null || !player.getAdvancements().getOrStartProgress(advancement).isDone()) continue;
             var key = player.getUUID() + "/twclassical:milestone/" + milestone.advancement();
             var operation = UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8));
-            boolean alreadyClaimed = actors.receipt(operation) != null;
-            PlayerCharacterService.awardExperience(player, operation, milestone.experience());
-            if (!alreadyClaimed) total += milestone.experience();
+            if (cc.sighs.tactiweave.platform.server.character.NativeExperience.reward(player, operation, milestone.experience())) total += milestone.experience();
         }
         player.sendSystemMessage(Component.translatable("milestones.twclassical.claimed", total));
         return total;

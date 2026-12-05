@@ -10,10 +10,10 @@ public record ActorPersistentState(Map<UUID, Learned> grants, Set<UUID> prepared
     public ActorPersistentState(Map<UUID, Learned> grants, Set<UUID> prepared, Map<String, Double> resources, CharacterState character) {
         this(grants, prepared, resources, character, Map.of());
     }
-    public record Learned(UUID id, String ability, int version, String origin, boolean requiresPreparation, long revision) {
+    public record Learned(UUID id, String ability, String origin, boolean requiresPreparation, long revision) {
         public Learned {
             Objects.requireNonNull(id); FactKey.requireId(ability); FactKey.requireId(origin);
-            if (version < 1 || revision < 1) throw new IllegalArgumentException("ability version");
+            if (revision < 1) throw new IllegalArgumentException("grant acquisition revision");
         }
     }
     public ActorPersistentState(Map<UUID, Learned> grants, Set<UUID> prepared, Map<String, Double> resources) {
@@ -21,11 +21,11 @@ public record ActorPersistentState(Map<UUID, Learned> grants, Set<UUID> prepared
     }
     public ActorPersistentState {
         grants = Map.copyOf(grants); prepared = Set.copyOf(prepared); resources = Map.copyOf(resources);
-        if (resourceHolds == null) resourceHolds = Map.of();
+        Objects.requireNonNull(resourceHolds);
         if (resourceHolds.size() > 64) throw new IllegalArgumentException("resource reservation capacity");
         resourceHolds = resourceHolds.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(
                 Map.Entry::getKey, e -> PoolCosts.amounts(e.getValue())));
-        if (character == null) character = CharacterState.empty();
+        Objects.requireNonNull(character);
         if (grants.size() > 256 || resources.size() > 128 || !grants.keySet().containsAll(prepared))
             throw new IllegalArgumentException("actor state bounds or unknown prepared grant");
         grants.forEach((id, grant) -> { if (!id.equals(grant.id())) throw new IllegalArgumentException("grant identity"); });

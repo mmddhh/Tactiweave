@@ -10,8 +10,7 @@ public record AbilityInvocation(UUID actor, AbilityBinding binding, ActionIntent
     public AbilityInvocation {
         Objects.requireNonNull(actor); Objects.requireNonNull(binding); Objects.requireNonNull(intent);
         Objects.requireNonNull(revision);
-        if (!actor.equals(binding.grant().actor()) || !binding.id().equals(intent.behaviorId())
-                || binding.version() != intent.behaviorVersion() || binding.kind() != intent.capability())
+        if (!actor.equals(binding.grant().actor()) || !binding.id().equals(intent.behaviorId()) || binding.kind() != intent.capability())
             throw new IllegalArgumentException("binding invocation mismatch");
     }
 }

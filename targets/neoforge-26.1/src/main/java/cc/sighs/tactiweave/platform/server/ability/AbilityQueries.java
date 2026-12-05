@@ -41,28 +41,32 @@ public final class AbilityQueries {
         var found = new ArrayList<Discovered>();
         try (var query = new cc.sighs.tactiweave.platform.server.query.AbilityQueryService(snapshots)) {
             for (var binding : snapshot.abilities()) {
-                if (binding.definition().activation() != AbilityDefinition.Activation.MANUAL) continue;
-                if (target == null || !binding.targets().contains(target.kind())) {
-                    found.add(new Discovered(binding, Availability.TARGET_REQUIRED, ActionFailure.Details.NONE)); continue;
-                }
-                try {
-                    var intent = binding.invocation(target);
-                    var result = query.evaluate(actor, snapshot, state, intent);
-                    Availability availability = switch (result.status()) {
-                        case ALLOWED -> Availability.EXECUTABLE;
-                        case REQUIRES_APPROACH -> Availability.APPROACH_REQUIRED;
-                        case REJECTED -> Availability.RULE_BLOCKED;
-                        case UNSUPPORTED -> Availability.ADAPTER_MISSING;
-                        case DEFERRED -> Availability.EVALUATION_DEFERRED;
-                    };
-                    found.add(new Discovered(binding, availability, result.accepted() ? ActionFailure.Details.NONE : ActionFailure.Details.REJECTED));
-                } catch (RuntimeException rejected) {
-                    var failure = ActionFailure.classify(rejected);
-                    found.add(new Discovered(binding, failure.code() == ActionFailure.Code.EVALUATION_DEFERRED
-                            ? Availability.EVALUATION_DEFERRED : Availability.RULE_BLOCKED, failure));
-                }
+                if (binding.definition().activation() == AbilityDefinition.Activation.MANUAL)
+                    found.add(discoverBinding(actor, snapshot, state, target, binding, query));
             }
         }
         return List.copyOf(found);
+    }
+    public static Discovered discoverBinding(LiveActorContext actor, ActorSnapshot snapshot, StateView state,
+            ActionIntent.Target target, AbilityBinding binding, cc.sighs.tactiweave.platform.server.query.AbilityQueryService query) {
+        if (target == null || !binding.targets().contains(target.kind())) {
+            return new Discovered(binding, Availability.TARGET_REQUIRED, ActionFailure.Details.NONE);
+        }
+        try {
+            var intent = binding.invocation(target);
+            var result = query.evaluate(actor, snapshot, state, intent);
+            Availability availability = switch (result.status()) {
+                case ALLOWED -> Availability.EXECUTABLE;
+                case REQUIRES_APPROACH -> Availability.APPROACH_REQUIRED;
+                case REJECTED -> Availability.RULE_BLOCKED;
+                case UNSUPPORTED -> Availability.ADAPTER_MISSING;
+                case DEFERRED -> Availability.EVALUATION_DEFERRED;
+            };
+            return new Discovered(binding, availability, result.accepted() ? ActionFailure.Details.NONE : ActionFailure.Details.REJECTED);
+        } catch (RuntimeException rejected) {
+            var failure = ActionFailure.classify(rejected);
+            return new Discovered(binding, failure.code() == ActionFailure.Code.EVALUATION_DEFERRED
+                    ? Availability.EVALUATION_DEFERRED : Availability.RULE_BLOCKED, failure);
+        }
     }
 }

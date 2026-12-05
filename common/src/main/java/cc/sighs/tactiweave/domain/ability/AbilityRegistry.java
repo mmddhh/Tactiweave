@@ -26,25 +26,22 @@ public final class AbilityRegistry {
         rules.put(definition.id(), rule);
     }
     public synchronized void freeze() { frozen = true; }
-    public synchronized AbilityDefinition require(String id, int version) {
+    public synchronized AbilityDefinition require(String id) {
         var definition = definitions.get(id);
-        if (definition == null || definition.version() != version)
-            throw new IllegalStateException("ability definition missing or version changed: " + id);
+        if (definition == null) throw new IllegalStateException("missing ability " + id);
         return definition;
     }
     public AbilityDefinition require(ActionIntent intent) {
-        if (!CombatRules.RULES_REVISION.equals(intent.ruleset()))
-            throw new IllegalStateException("captured ruleset unavailable; no semantic substitution");
-        var definition = require(intent.behaviorId(), intent.behaviorVersion());
+        var definition = require(intent.behaviorId());
         definition.validateParameters(intent.parameters());
         if (definition.kind() != intent.capability() || !definition.targets().contains(intent.target().kind()))
             throw new IllegalArgumentException("invocation contradicts definition");
         return definition;
     }
     public synchronized List<AbilityDefinition> all() { return List.copyOf(definitions.values()); }
-    public synchronized AbilityDefinition find(String id, int version) {
+    public synchronized AbilityDefinition find(String id) {
         var value = definitions.get(id);
-        return value != null && value.version() == version ? value : null;
+        return value;
     }
     public RuleResolver.Resolution resolve(ResolutionContext context) {
         var definition = require(context.invocation().intent());

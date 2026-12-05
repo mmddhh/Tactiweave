@@ -47,8 +47,8 @@ final class LocalActionPreview {
         geometry = ability == null ? null : ability.geometry();
         projectile = ability == null ? null : ability.projectile();
         entityPosition=entity==null?null:entity.position();
-        baseIntent=ability == null && behavior.equals("dndturn:move") ? new ActionIntent(behavior,1,ActionIntent.Capability.MOVE,target,GrantEvidence.basic())
-            : ability==null || ability.source()==null ? null : new ActionIntent(behavior,ability.version(),ability.kind(),target,ability.source());
+        baseIntent=ability == null && behavior.equals("dndturn:move") ? new ActionIntent(behavior,ActionIntent.Capability.MOVE,target,GrantEvidence.basic())
+            : ability==null || ability.source()==null ? null : new ActionIntent(behavior,ability.kind(),target,ability.source());
         finder=new PreviewPathfinder(p,null,() -> { if (++work>8000) throw new Budget(); });
         try {
             if (desired!=null) {
@@ -132,7 +132,7 @@ final class LocalActionPreview {
             endpoint=limit.stop();
             // Submit the visible affordable endpoint, not the red destination. The server
             // independently checks support, collision, membership and the live budget.
-            proposal=new ActionIntent(behavior,1,ActionIntent.Capability.MOVE,
+            proposal=new ActionIntent(behavior,ActionIntent.Capability.MOVE,
                 new ActionIntent.Target(ActionIntent.TargetKind.GROUND,target.dimension(),null,
                     PreviewPathfinder.key(endpoint),-1,0,0,0),GrantEvidence.basic());
         }

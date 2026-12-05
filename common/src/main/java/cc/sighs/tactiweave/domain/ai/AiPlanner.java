@@ -71,8 +71,7 @@ public final class AiPlanner {
         if (!(decision instanceof Propose proposal)) return decision;
         var intent = proposal.intent();
         if (intent.equals(context.movementOpportunity())) return decision;
-        var binding = context.actor().abilities().stream().filter(b -> b.id().equals(intent.behaviorId())
-                && b.version() == intent.behaviorVersion() && b.source().equals(intent.source())
+        var binding = context.actor().abilities().stream().filter(b -> b.id().equals(intent.behaviorId()) && b.source().equals(intent.source())
                 && b.kind() == intent.capability() && b.targets().contains(intent.target().kind())).findFirst().orElse(null);
         if (binding == null) return new EndTurn("AI_UNBOUND_ABILITY");
         binding.definition().validateParameters(intent.parameters());

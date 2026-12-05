@@ -53,9 +53,15 @@ public final class MobTurnStrategies {
                                 List<AiDecisionContext.Option> options) {}
     static AiDecisionContext capture(LiveActorContext actor, StateView state,
                                         OperationRecord.Result previous, EncounterAuthority engine, Facts facts) {
-        actor = facts.snapshots().context(actor.body());
-        return capture(actor, state, previous, engine, new Capture(actor, state, facts),
-            new AiRuntimeState(actor.id(), actor.instance(), state.round(), 0, null), facts);
+        return scan(actor, state, previous, engine, facts).get();
+    }
+
+    static java.util.function.Supplier<AiDecisionContext> scan(LiveActorContext input, StateView state,
+            OperationRecord.Result previous, EncounterAuthority engine, Facts facts) {
+        var actor = facts.snapshots().context(input.body());
+        var cursor = new Capture(actor, state, facts);
+        var runtime = new AiRuntimeState(actor.id(), actor.instance(), state.round(), 0, null);
+        return () -> capture(actor, state, previous, engine, cursor, runtime, facts);
     }
     private record Dependencies(UUID instance, long version, FactSlice facts,
                                 net.minecraft.world.phys.Vec3 position, UUID target,
@@ -72,6 +78,8 @@ public final class MobTurnStrategies {
         final Dependencies dependencies;
         final ActorSnapshot snapshot;
         final BudgetedScan<UUID, TargetSample> scan;
+        BudgetedScan<cc.sighs.tactiweave.domain.ability.AbilityBinding, AiDecisionContext.Option> choices;
+        UUID choiceTarget;
         Capture(LiveActorContext actor, StateView state, Facts facts) {
             this.actor = actor.id(); this.dependencies = dependencies(actor, state, facts);
             this.snapshot = facts.snapshots().capture(actor, state);
@@ -106,12 +114,24 @@ public final class MobTurnStrategies {
                 if (mob.distanceToSqr(living) > follow * follow) return null;
             }
             var aim = new ActionIntent.Target(ActionIntent.TargetKind.ENTITY, state.region().dimension(), id, null, -1, 0, 0, 0);
-            var options = cc.sighs.tactiweave.platform.server.ability.AbilityQueries.forActor(actor).discover(actor, capture.snapshot, state, aim).stream()
-                .map(o -> new AiDecisionContext.Option(id, o.binding(),
-                    o.availability() == cc.sighs.tactiweave.platform.server.ability.AbilityQueries.Availability.EXECUTABLE
-                        || o.availability() == cc.sighs.tactiweave.platform.server.ability.AbilityQueries.Availability.APPROACH_REQUIRED,
-                    AiDefinitions.SEMANTICS.get(o.binding().id(), o.binding().version())))
-                // An equipped/specialized ranged action keeps priority over the universal melee fallback.
+            if (!id.equals(capture.choiceTarget)) {
+                capture.choiceTarget = id;
+                capture.choices = new BudgetedScan<>(capture.snapshot.abilities().stream()
+                    .filter(b -> b.definition().activation() == cc.sighs.tactiweave.domain.ability.AbilityDefinition.Activation.MANUAL)
+                    .toList(), 1024);
+            }
+            try (var query = new cc.sighs.tactiweave.platform.server.query.AbilityQueryService(facts.snapshots())) {
+                if (!capture.choices.advance(() -> facts.takeAbilityWork(actor.id(), state.id(), AbilityWorkBudget.Work.OPTION), binding -> {
+                    var option = cc.sighs.tactiweave.platform.server.ability.AbilityQueries.discoverBinding(actor, capture.snapshot, state, aim, binding, query);
+                    if (option.availability() == cc.sighs.tactiweave.platform.server.ability.AbilityQueries.Availability.EVALUATION_DEFERRED)
+                        throw new ActionFailure(ActionFailure.Code.EVALUATION_DEFERRED, ActionFailure.Retry.REFRESH_AND_REPROPOSE, "AI query budget");
+                    return new AiDecisionContext.Option(id, binding,
+                        option.availability() == cc.sighs.tactiweave.platform.server.ability.AbilityQueries.Availability.EXECUTABLE
+                            || option.availability() == cc.sighs.tactiweave.platform.server.ability.AbilityQueries.Availability.APPROACH_REQUIRED,
+                        AiDefinitions.SEMANTICS.get(binding.id()));
+                })) throw new ActionFailure(ActionFailure.Code.EVALUATION_DEFERRED, ActionFailure.Retry.REFRESH_AND_REPROPOSE, "AI option budget");
+            }
+            var options = capture.choices.results().stream()
                 .sorted(Comparator.comparingInt(o -> o.semantics().contains(AiAffordance.RANGED) ? 0 : 1)).toList();
             var relations = new HashSet<PerceptionSnapshot.Relation>();
             if (mob.isAlliedTo(living)) relations.add(PerceptionSnapshot.Relation.ALLY);
@@ -188,7 +208,7 @@ public final class MobTurnStrategies {
             var decision = AiPlanner.decide(input);
             DebugDiagnostics.log("MOB_DECISION", () -> "actor=" + actor.id() + " instance=" + actor.instance()
                 + " encounter=" + state.id() + " version=" + state.version() + " round=" + state.round()
-                + " strategy=" + definition.id() + "@" + definition.version()
+                + " strategy=" + definition.id()
                 + " decision=" + decision.getClass().getSimpleName()
                 + (decision instanceof AiPlanner.Propose proposal ? " " + DebugDiagnostics.intent(proposal.intent()) : ""));
             captures.remove(state.id());
@@ -217,11 +237,11 @@ public final class MobTurnStrategies {
             var leased = commands.mobOperation(mob.getUUID());
             if (leased != null) { commands.observeMobMovement(mob, leased); continue; }
             if (engine.hasPendingOperations(encounterId)) continue;
+            engine.selectMovementMode(encounterId, mob.getUUID(), cc.sighs.tactiweave.platform.server.actor.MobMovementBudgets.mode(mob));
+            state = engine.stateView(encounterId);
             if (!facts.takeAbilityWork(mob.getUUID(), encounterId, AbilityWorkBudget.Work.AI)) continue;
             ActionIntent decision;
             try {
-                for (UUID ignored : state.members().keySet())
-                    if (!facts.takeAbilityWork(mob.getUUID(), encounterId, AbilityWorkBudget.Work.CANDIDATE)) throw new ActionFailure(ActionFailure.Code.EVALUATION_DEFERRED, ActionFailure.Retry.REFRESH_AND_REPROPOSE, "AI work budget exhausted");
                 decision = next(facts.snapshots().context(mob), state, engine);
             }
             catch (RuntimeException failure) {

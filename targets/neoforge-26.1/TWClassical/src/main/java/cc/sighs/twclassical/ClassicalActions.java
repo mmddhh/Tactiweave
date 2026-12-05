@@ -19,7 +19,7 @@ import cc.sighs.twclassical.action.ItemActions.*;
 final class ClassicalActions {
     private ClassicalActions() {}
 
-    private static void register(MinecraftAbilityAdapter adapter) {
+    private static <T extends AbilityExecutor & cc.sighs.tactiweave.platform.server.ability.MinecraftAbilityFacts> void register(T adapter) {
         AbilityExecutors.register(adapter.definition(), adapter, adapter);
     }
     static void register() {
@@ -37,7 +37,8 @@ final class ClassicalActions {
         ProjectileProfiles.register("dndturn:splash_potion", new Profile(.5, .05, -20, Model.THROWABLE));
         register(new Move(ClassicalAbilities.require("dndturn:move")));
         register(new Melee(ClassicalAbilities.require("dndturn:melee")));
-        register(new IntrinsicMelee(ClassicalAbilities.require("dndturn:intrinsic_melee")));
+        var melee = ClassicalAbilities.require("dndturn:intrinsic_melee");
+        AbilityExecutors.register(melee, new IntrinsicMelee.Facts(), new IntrinsicMelee(melee));
         register(new BlockUse(ClassicalAbilities.require("dndturn:block")));
         register(new ItemOnBlock(ClassicalAbilities.require("dndturn:place"), s -> s.getItem() instanceof BlockItem, s -> false));
         register(new ItemOnBlock(ClassicalAbilities.require("dndturn:tool"), s -> !s.isEmpty() && !(s.getItem() instanceof BlockItem),
@@ -60,10 +61,11 @@ final class ClassicalActions {
         register(new ThrownItemBehavior(ClassicalAbilities.require("dndturn:experience_bottle"), Items.EXPERIENCE_BOTTLE));
         register(new ThrownItemBehavior(ClassicalAbilities.require("dndturn:splash_potion"), Items.SPLASH_POTION));
 
-        register(new EquippedRanged(ClassicalAbilities.require("dndturn:equipment_bow"), Items.BOW, Items.ARROW, net.minecraft.world.item.ArrowItem.class));
-        AiDefinitions.SEMANTICS.register(new AiAbilitySemantics.Key("dndturn:intrinsic_melee", 1),
+        var bow = ClassicalAbilities.require("dndturn:equipment_bow");
+        AbilityExecutors.register(bow, new EquippedRanged.Facts(Items.BOW, Items.ARROW, net.minecraft.world.item.ArrowItem.class), new EquippedRanged(bow));
+        AiDefinitions.SEMANTICS.register(new AiAbilitySemantics.Key("dndturn:intrinsic_melee"),
             Set.of(AiAffordance.DAMAGE, AiAffordance.MELEE, AiAffordance.SINGLE_TARGET, AiAffordance.RESOURCE_CHEAP));
-        AiDefinitions.SEMANTICS.register(new AiAbilitySemantics.Key("dndturn:equipment_bow", 1),
+        AiDefinitions.SEMANTICS.register(new AiAbilitySemantics.Key("dndturn:equipment_bow"),
             Set.of(AiAffordance.DAMAGE, AiAffordance.RANGED, AiAffordance.SINGLE_TARGET));
     }
 }

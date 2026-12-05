@@ -125,10 +125,9 @@ public final class TacticalCommands {
         ServerPlayer player = context.getSource().getPlayerOrException();
         int amount = IntegerArgumentType.getInteger(context, "amount");
         try {
-            var state = PlayerCharacterService.addExperience(player, amount);
+            player.giveExperiencePoints(amount);
             context.getSource().sendSuccess(() -> Component.literal("Experience added: "
-                + state.progression().experience() + " XP, level " + state.progression().level()
-                + " (pending ASI " + state.progression().pendingAsi() + ")"), false);
+                + amount + " Minecraft XP"), false);
             return 1;
         } catch (RuntimeException failure) {
             context.getSource().sendFailure(Component.literal("Experience rejected: " + failure.getMessage()));
@@ -152,7 +151,7 @@ public final class TacticalCommands {
         context.getSource().sendSuccess(() -> Component.literal(
             p.classId() + (p.subclassId() == null ? "" : " (" + p.subclassId() + ")") + " / " + p.raceId()
                 + (p.subraceId() == null ? "" : " (" + p.subraceId() + ")")
-                + " | level " + p.level() + " | XP " + p.experience()
+                + " | level " + p.level() + " | XP " + cc.sighs.tactiweave.platform.server.character.NativeExperience.balance(player)
                 + " | prof +" + p.proficiencyBonus() + " | HP " + player.getHealth() + "/" + player.getMaxHealth()
                 + " | AC " + ac
                 + " | STR " + a.strength() + " (" + a.modifier(Ability.STR) + ") DEX " + a.dexterity()

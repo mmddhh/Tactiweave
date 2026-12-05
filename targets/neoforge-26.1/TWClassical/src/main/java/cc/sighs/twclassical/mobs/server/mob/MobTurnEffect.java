@@ -14,7 +14,7 @@ import java.util.UUID;
 /** A content-owned timer advanced by the existing actor turn clock. */
 public record MobTurnEffect(EffectDefinition definition) {
     public MobTurnEffect(String id) {
-        this(new EffectDefinition(id, 1, EffectDefinition.Clock.TURN_START, EffectDefinition.Stacking.REJECT,
+        this(new EffectDefinition(id, EffectDefinition.Clock.TURN_START, EffectDefinition.Stacking.REJECT,
             1, false, true, List.of(), List.of(), Set.of(), EffectDefinition.InstancePolicy.SINGLE_PER_TARGET,
             EffectDefinition.Overflow.REJECT, EffectDefinition.Refresh.KEEP));
     }

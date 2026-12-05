@@ -19,15 +19,14 @@ import net.minecraft.world.entity.EntityType;
 
 /** Test-only registration; exercises the production state, snapshot and checkpoint ports. */
 public final class TacticalEffectChecks {
-    private static final EffectDefinition EFFECT = new EffectDefinition("dndturn:test_tactical_effect", 1,
-            EffectDefinition.Clock.TURN_END, EffectDefinition.Stacking.STACK, 3, false, true,
+    private static final EffectDefinition EFFECT = new EffectDefinition("dndturn:test_tactical_effect", EffectDefinition.Clock.TURN_END, EffectDefinition.Stacking.STACK, 3, false, true,
             List.of(new EffectDefinition.Modifier(new StatKey(ActorFacts.ARMOR_CLASS.id()), EffectDefinition.Operator.ADD, 2)),
-            List.of(new EffectDefinition.Grant("dndturn:move", 1, 2, 2)), Set.of("dndturn:test"),
+            List.of(new EffectDefinition.Grant("dndturn:move", 2, 2)), Set.of("dndturn:test"),
             EffectDefinition.InstancePolicy.PER_SOURCE_ACTOR, EffectDefinition.Overflow.REJECT, EffectDefinition.Refresh.MAXIMUM);
     private static final String LEARNED = "dndturn:test_learned_defense";
     public static void register() {
         AbilityAdapterRegistry.effects().register(EFFECT);
-        var definition = new cc.sighs.tactiweave.domain.ability.AbilityDefinition(LEARNED, 1, "Learned defense",
+        var definition = new cc.sighs.tactiweave.domain.ability.AbilityDefinition(LEARNED, "Learned defense",
                 cc.sighs.tactiweave.domain.action.ActionIntent.Capability.USE_ITEM,
                 Set.of(cc.sighs.tactiweave.domain.action.ActionIntent.TargetKind.SELF),
                 cc.sighs.tactiweave.domain.ability.AbilityDefinition.Activation.CONTINUOUS,
@@ -52,12 +51,12 @@ public final class TacticalEffectChecks {
                 String target = body.getUUID().toString();
                 var reads = new ReadContract(Set.of(ActorFacts.ARMOR_CLASS));
                 double base = service.snapshots().captureFacts(actor, reads).read(reads, ActorFacts.ARMOR_CLASS);
-                h.assertTrue(dispatcher.execute(prefix + "grant " + target + " dndturn:bow 1", console) == 0,
+                h.assertTrue(dispatcher.execute(prefix + "grant " + target + " dndturn:bow", console) == 0,
                         "equipment ability unexpectedly learnable");
-                h.assertTrue(dispatcher.execute(prefix + "grant " + target + " " + LEARNED + " 1", console) == 1, "grant command rejected");
+                h.assertTrue(dispatcher.execute(prefix + "grant " + target + " " + LEARNED, console) == 1, "grant command rejected");
                 var learned = service.state(actor.id()).persistent().grants().values().stream().filter(g -> g.ability().equals(LEARNED)).findFirst().orElseThrow();
                 long revision = service.state(actor.id()).revision();
-                dispatcher.execute(prefix + "grant " + target + " " + LEARNED + " 1", console);
+                dispatcher.execute(prefix + "grant " + target + " " + LEARNED, console);
                 h.assertTrue(service.state(actor.id()).revision() == revision, "duplicate grant changed owner");
                 h.assertTrue(service.snapshots().captureActor(actor).abilities().stream().noneMatch(b -> b.id().equals(LEARNED)), "unprepared grant bound");
                 h.assertTrue(dispatcher.execute(prefix + "prepare " + target + " " + learned.id(), console) == 1, "prepare command rejected");
@@ -75,7 +74,7 @@ public final class TacticalEffectChecks {
                 h.assertTrue(service.snapshots().captureFacts(actor, reads).read(reads, ActorFacts.ARMOR_CLASS) == base,
                         "revoked contribution survived");
                 h.assertTrue(frozen.abilities().contains(binding), "published snapshot was mutated");
-                dispatcher.execute(prefix + "grant " + target + " " + LEARNED + " 1", console);
+                dispatcher.execute(prefix + "grant " + target + " " + LEARNED, console);
                 var renewed = service.state(actor.id()).persistent().grants().values().stream().filter(g -> g.ability().equals(LEARNED)).findFirst().orElseThrow();
                 h.assertTrue(!renewed.id().equals(learned.id()), "regrant reused revoked identity");
                 dispatcher.execute(prefix + "revoke " + target + " " + renewed.id(), console);
@@ -156,10 +155,12 @@ public final class TacticalEffectChecks {
                 .filter(e -> e instanceof EffectSnapshot.Vanilla).findFirst().orElseThrow();
         h.assertTrue(nativeProjection.rank() == 3 && ((EffectSnapshot.Vanilla)nativeProjection).amplifier() == 2 && nativeProjection.stacks() == 1 && nativeProjection.remaining() == 80,
                 "native amplifier was converted into tactical stacks or duration changed by capture");
-        var local = new ActorStates();
+        var directory = cc.sighs.tactiweave.platform.server.persistence.PersistenceTestAccess.directory(h);
+        var checkpoint = new ActorSavedData();
+        var local = checkpoint.restore(directory);
         local.apply(application); local.apply(add); local.apply(refresh);
-        var checkpoint = new ActorSavedData(); checkpoint.update(local);
-        var restored = checkpoint.restore();
+        checkpoint.update(local);
+        var restored = checkpoint.restore(directory);
         h.assertTrue(restored.state(actor.id()).equals(local.state(actor.id())), "effect checkpoint lost rank, identity or policies");
         h.assertTrue(restored.apply(refresh).equals(local.state(actor.id())), "restored command executed twice");
         var beforeRetry = restored.state(actor.id());
@@ -167,14 +168,14 @@ public final class TacticalEffectChecks {
         h.assertTrue(restored.state(actor.id()).equals(beforeRetry), "historical retry rewound current state");
         var weighted = new ActorStates.Command(UUID.randomUUID(), actor.id(), local.state(actor.id()).revision(),
                 List.of(new ActorStates.RefreshDuration(instance, 4)), UUID.randomUUID(), 2);
-        local.apply(weighted); checkpoint.update(local); restored = checkpoint.restore();
+        local.apply(weighted); checkpoint.update(local); restored = checkpoint.restore(directory);
         h.assertTrue(restored.receipt(weighted.operation()).command().proposedMutations() == 2,
                 "checkpoint reduced the pre-merge reaction budget");
         var consume = new ActorStates.Command(UUID.randomUUID(), actor.id(), service.state(actor.id()).revision(),
                 List.of(new ActorStates.ConsumeStacks(instance, 1)));
         service.command(actor, consume);
         local.apply(new ActorStates.Command(consume.operation(), actor.id(), local.state(actor.id()).revision(), consume.changes()));
-        checkpoint.update(local); restored = checkpoint.restore();
+        checkpoint.update(local); restored = checkpoint.restore(directory);
         h.assertTrue(restored.apply(restored.receipt(consume.operation()).command()).equals(local.state(actor.id())), "consume receipt failed round trip");
         h.assertTrue(service.snapshots().captureActor(actor).abilities().stream().noneMatch(b -> instance.equals(b.source().grant())),
                 "consumed stacks retained conditional grant");

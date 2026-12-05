@@ -49,7 +49,7 @@ public final class EncounterPersistence {
         boolean failed = false;
         try {
             checkpoint = savedData.envelope();
-            if (checkpoint != null) authority = CombatRecoveryCandidate.validate(checkpoint, new Random());
+            if (checkpoint != null) authority = CombatRecoveryCandidate.validate(checkpoint, new Random(), savedData.unavailableEncounters());
         } catch (RuntimeException invalid) {
             checkpoint = null;
             failed = true;
@@ -59,6 +59,7 @@ public final class EncounterPersistence {
         return new Opened(new EncounterPersistence(savedData, failed, checkpoint, authority.revision()), authority, checkpoint);
     }
 
+    public boolean contentUnavailable(UUID encounter) { return savedData.contentUnavailable(encounter); }
     public boolean recoveryFailed() { return recoveryFailed; }
     public void changed() { persistedRevision = null; }
     public AbilityCheckpoint checkpoint(UUID operation) { return checkpoints.get(operation); }

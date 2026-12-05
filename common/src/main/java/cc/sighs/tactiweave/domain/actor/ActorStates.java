@@ -78,14 +78,9 @@ public final class ActorStates {
             if (targets.size() > 6) throw new IllegalArgumentException("allocation bound");
         }
     }
-    public record Character(CharacterState state, Creation creation, Integer awardedExperience) implements WaveChange {
-        public Character(CharacterState state, Creation creation) { this(state, creation, null); }
+    public record Character(CharacterState state, Creation creation) implements WaveChange {
         public Character(CharacterState state) { this(state, null); }
-        public Character {
-            Objects.requireNonNull(state);
-            if (awardedExperience != null && (awardedExperience <= 0 || creation != null))
-                throw new IllegalArgumentException("invalid experience reward");
-        }
+        public Character { Objects.requireNonNull(state); }
     }
     public record Apply(EffectInstance effect) implements WaveChange { public Apply { Objects.requireNonNull(effect); } }
     public record Remove(UUID effect) implements WaveChange { public Remove { Objects.requireNonNull(effect); } }
@@ -120,11 +115,10 @@ public final class ActorStates {
                 || (dropped > 0) != (dropEntity != null)) throw new IllegalArgumentException("invalid kit delivery");
         }
     }
-    public record CreationOutcome(Double maxHealth, List<GrantedStack> grants, boolean unknown) {
+    public record CreationOutcome(List<GrantedStack> grants, boolean unknown) {
         public CreationOutcome {
             grants = List.copyOf(grants);
-            if (grants.size() > 64 || maxHealth != null && (!Double.isFinite(maxHealth) || maxHealth <= 0)
-                || !unknown && (maxHealth == null || grants.stream().anyMatch(g -> g.inventory() + g.dropped() != g.requested())))
+            if (grants.size() > 64 || !unknown && grants.stream().anyMatch(g -> g.inventory() + g.dropped() != g.requested()))
                 throw new IllegalArgumentException("invalid creation evidence");
         }
     }
@@ -144,6 +138,55 @@ public final class ActorStates {
                     throw new IllegalArgumentException("actor receipt transition mismatch");
         }
     }
+    public enum Section { CURRENT, PENDING, HISTORY }
+    private final Map<UUID, Set<Section>> dirtySections = new LinkedHashMap<>();
+    private void changed(UUID actor, Section section) {
+        dirtySections.computeIfAbsent(actor, ignored -> EnumSet.noneOf(Section.class)).add(section);
+    }
+    public Set<UUID> changedActors() { return Set.copyOf(dirtySections.keySet()); }
+    public Set<Section> changedSections(UUID actor) { return Set.copyOf(dirtySections.get(actor)); }
+    public void checkpointed(UUID actor) { dirtySections.remove(actor); }
+
+    public List<Receipt> receipts(UUID actor, boolean pending) {
+        return receipts.values().stream().filter(r -> r.command().actor().equals(actor)
+            && needsRecovery(r) == pending).toList();
+    }
+
+    private boolean needsRecovery(Receipt receipt) {
+        var command = receipt.command();
+        for (var emission : command.invocations()) {
+            var invocation = invocations.get(emission.operation());
+            if (invocation == null || pending(invocation)) return true;
+        }
+        for (var change : command.changes()) {
+            if (change instanceof ReserveCosts costs
+                    && state(command.actor()).persistent().resourceHolds().containsKey(costs.reservation())) return true;
+            if (change instanceof Character character && character.creation() != null) {
+                var outcome = creations.get(command.operation());
+                if (outcome == null || outcome.unknown()) return true;
+            }
+        }
+        return false;
+    }
+    public List<Upgrade> upgrades(UUID actor) {
+        return upgrades.values().stream().filter(r -> r.actor().equals(actor)).toList();
+    }
+    public List<ReactionDelivery> deliveries(UUID actor, boolean pending) {
+        return deliveries.values().stream().filter(r -> r.actor().equals(actor)
+            && (r.status() == DeliveryStatus.PENDING) == pending).toList();
+    }
+    public List<TriggeredExecutionRecord> invocations(UUID actor, boolean pending) {
+        return invocations.values().stream().filter(r -> r.event().actor().equals(actor)
+            && pending(r) == pending).toList();
+    }
+    public List<SimulationRange> simulationArchive(UUID actor) { return simulationArchive.getOrDefault(actor, List.of()); }
+    private static boolean pending(TriggeredExecutionRecord record) {
+        return switch (record.status()) {
+            case PENDING, STARTED, UNKNOWN -> true;
+            case COMPLETED, REJECTED -> false;
+        };
+    }
+
     private final Map<UUID, State> actors = new LinkedHashMap<>();
     private static final State EMPTY = State.empty();
     private final Map<UUID, Receipt> receipts = new LinkedHashMap<>();
@@ -161,15 +204,21 @@ public final class ActorStates {
     public List<TriggeredExecutionRecord> invocations() { return List.copyOf(invocations.values()); }
     public TriggeredExecutionRecord invocation(UUID operation) { return invocations.get(operation); }
     public void intervention(UUID operation, Intervention decision) {
-        invocations.put(operation, Objects.requireNonNull(invocations.get(operation), "unknown invocation").intervene(decision));
+        var next = Objects.requireNonNull(invocations.get(operation), "unknown invocation").intervene(decision);
+        invocations.put(operation, next);
+        changed(next.event().actor(), pending(next) ? Section.PENDING : Section.HISTORY);
     }
     public void observeInvocation(UUID operation, WorldOutcomeObservation observation) {
         var previous = Objects.requireNonNull(invocations.get(operation), "unknown effect invocation");
         invocations.put(operation, previous.observe(observation));
+        changed(previous.event().actor(), pending(previous) ? Section.PENDING : Section.HISTORY);
     }
     public void invocationStatus(UUID operation, TriggeredExecutionRecord.Status status, String reason) {
         var previous = Objects.requireNonNull(invocations.get(operation), "unknown effect invocation");
-        invocations.put(operation, previous.withStatus(status, reason));
+        var next = previous.withStatus(status, reason);
+        invocations.put(operation, next);
+        changed(next.event().actor(), pending(next) ? Section.PENDING : Section.HISTORY);
+        if (pending(previous) != pending(next)) changed(previous.event().actor(), pending(previous) ? Section.PENDING : Section.HISTORY);
     }
     public void restoreInvocations(List<TriggeredExecutionRecord> saved) {
         if (!invocations.isEmpty() || saved.size() > 16384) throw new IllegalArgumentException("invocation restore bounds");
@@ -270,6 +319,7 @@ public final class ActorStates {
         }
         if (merged.size() > 128) return false; // Retain exact evidence rather than bridge a gap.
         simulationArchive.put(value.actor(), List.copyOf(merged));
+        changed(value.actor(), Section.HISTORY);
         return true;
     }
     public int compactSimulationHistory() {
@@ -290,38 +340,20 @@ public final class ActorStates {
             if (delivery.recordedTick() == 0 || now - delivery.recordedTick() < retentionTicks) continue;
             if (retainedReactionRoots.contains(delivery.root())) continue;
             deliveries.remove(entry.getKey());
+            changed(delivery.actor(), Section.HISTORY);
             removed++;
         }
-        Set<UUID> receiptInvocations = new HashSet<>();
-        for (Receipt receipt : receipts.values())
-            for (TriggeredExecutionRecord invocation : receipt.command().invocations())
-                receiptInvocations.add(invocation.operation());
-        for (var entry : List.copyOf(invocations.entrySet())) {
-            TriggeredExecutionRecord invocation = entry.getValue();
-            if (invocation.status() == TriggeredExecutionRecord.Status.PENDING
-                || invocation.status() == TriggeredExecutionRecord.Status.STARTED) continue;
-            if (invocation.recordedTick() == 0 || now - invocation.recordedTick() < retentionTicks) continue;
-            if (receiptInvocations.contains(invocation.operation())) continue;
-            invocations.remove(entry.getKey());
-            removed++;
-        }
-        Set<UUID> liveInvocations = new HashSet<>();
-        for (TriggeredExecutionRecord invocation : invocations.values())
-            if (invocation.status() == TriggeredExecutionRecord.Status.PENDING
-                || invocation.status() == TriggeredExecutionRecord.Status.STARTED)
-                liveInvocations.add(invocation.operation());
         for (var entry : List.copyOf(receipts.entrySet())) {
             Receipt receipt = entry.getValue();
             if (receipt.recordedTick() == 0 || now - receipt.recordedTick() < retentionTicks) continue;
-            boolean live = false;
-            for (TriggeredExecutionRecord invocation : receipt.command().invocations())
-                if (liveInvocations.contains(invocation.operation())) { live = true; break; }
-            if (live) continue;
-            if (receipt.command().changes().stream().anyMatch(change ->
-                    change instanceof Character character && character.awardedExperience() != null
-                    || change instanceof ReserveCosts reserve && state(receipt.command().actor())
-                        .persistent().resourceHolds().containsKey(reserve.reservation()))) continue;
+            var emissions = receipt.command().invocations();
+            if (emissions.stream().map(i -> invocations.get(i.operation())).anyMatch(i ->
+                i == null || pending(i) || i.recordedTick() == 0 || now - i.recordedTick() < retentionTicks)) continue;
+            if (needsRecovery(receipt)) continue;
+            for (var emission : emissions) invocations.remove(emission.operation());
+            removed += emissions.size();
             receipts.remove(entry.getKey());
+            changed(receipt.command().actor(), Section.HISTORY);
             creations.remove(entry.getKey());
             removed++;
         }
@@ -342,6 +374,7 @@ public final class ActorStates {
                 if (live) kept.add(range); else removed++;
             }
             if (kept.size() == ranges.size()) continue;
+            changed(entry.getKey(), Section.HISTORY);
             if (kept.isEmpty()) simulationArchive.remove(entry.getKey());
             else simulationArchive.put(entry.getKey(), List.copyOf(kept));
         }
@@ -380,7 +413,8 @@ public final class ActorStates {
         }
         if (deliveries.size() >= 16384 || !actors.containsKey(actor) && actors.size() >= 4096)
             throw new IllegalStateException("reaction delivery capacity; history cannot be evicted");
-        actors.putIfAbsent(actor, EMPTY);
+        if (actors.putIfAbsent(actor, EMPTY) == null) changed(actor, Section.CURRENT);
+        changed(actor, Section.PENDING);
         deliveries.put(incoming.key(), incoming);
         return incoming;
     }
@@ -393,6 +427,8 @@ public final class ActorStates {
             return;
         }
         var terminal = new ReactionDelivery(root, actor, previous.events(), status, previous.recordedTick());
+        changed(actor, Section.PENDING);
+        changed(actor, Section.HISTORY);
         if (archiveSimulation(terminal)) deliveries.remove(key);
         else deliveries.put(key, terminal);
     }
@@ -406,7 +442,7 @@ public final class ActorStates {
     public Map<UUID, String> faults() { return Map.copyOf(faults); }
     public void fault(UUID actor, String reason) {
         if (!actors.containsKey(actor) || reason == null || reason.length() > 256) throw new IllegalArgumentException("actor fault evidence");
-        faults.putIfAbsent(actor, reason);
+        if (faults.putIfAbsent(actor, reason) == null) changed(actor, Section.CURRENT);
     }
     public void restoreFaults(Map<UUID, String> saved) {
         if (!actors.keySet().containsAll(saved.keySet()) || saved.values().stream().anyMatch(v -> v == null || v.length() > 256))
@@ -425,6 +461,10 @@ public final class ActorStates {
         if (receipt.command().changes().isEmpty() || !(receipt.command().changes().get(0) instanceof Character change)
             || change.creation() == null) throw new IllegalArgumentException("missing creation command");
         var previous = creations.putIfAbsent(operation, Objects.requireNonNull(outcome));
+        if (previous == null) {
+            changed(receipt.command().actor(), Section.PENDING);
+            changed(receipt.command().actor(), Section.HISTORY);
+        }
         if (previous != null && !previous.equals(outcome)) throw new IllegalStateException("conflicting creation evidence");
     }
 
@@ -443,14 +483,68 @@ public final class ActorStates {
         actors.putAll(checked); receipts.putAll(ledger);
         ledger.values().forEach(r -> { if (r.command().cause() != null) retainedReactionRoots.add(r.command().cause()); });
     }
-    public State apply(Command command) {
+    /** A committed level change. Native experience keeps its own debit evidence. */
+    public record Upgrade(UUID operation, UUID actor, long expectedRevision, int level, int cost) {
+        public Upgrade {
+            Objects.requireNonNull(operation);
+            Objects.requireNonNull(actor);
+            if (expectedRevision < 0 || level < 2 || level > cc.sighs.tactiweave.domain.character.DndLeveling.MAX_LEVEL || cost <= 0)
+                throw new IllegalArgumentException("invalid upgrade evidence");
+            UUID expected = operationFor(actor, level);
+            if (!operation.equals(expected)) throw new IllegalArgumentException("upgrade operation identity");
+        }
+        public static UUID operationFor(UUID actor, int level) {
+            return UUID.nameUUIDFromBytes((actor + "/level/" + level).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+    }
+
+    private final Map<UUID, Upgrade> upgrades = new LinkedHashMap<>();
+    public Upgrade upgrade(UUID operation) { return upgrades.get(operation); }
+    public List<Upgrade> upgrades() { return List.copyOf(upgrades.values()); }
+    public void restoreUpgrades(List<Upgrade> saved) {
+        var checked = new LinkedHashMap<UUID, Upgrade>();
+        for (var value : saved) {
+            var current = actors.get(value.actor());
+            if (current == null || current.revision() <= value.expectedRevision()
+                    || current.persistent().character().progression().level() < value.level()
+                    || receipts.containsKey(value.operation()) || upgrades.containsKey(value.operation())
+                    || checked.putIfAbsent(value.operation(), value) != null)
+                throw new IllegalArgumentException("upgrade lacks matching actor evidence");
+        }
+        upgrades.putAll(checked);
+    }
+
+    public Upgrade applyUpgrade(Command command, Upgrade upgrade) {
+        if (!command.operation().equals(upgrade.operation()) || !command.actor().equals(upgrade.actor())
+                || command.expectedRevision() != upgrade.expectedRevision() || command.cause() != null
+                || !command.invocations().isEmpty() || command.changes().isEmpty()
+                || !(command.changes().get(0) instanceof Character change) || change.creation() != null
+                || change.state().progression().level() != upgrade.level()
+                || command.changes().stream().skip(1).anyMatch(c -> !(c instanceof Learn || c instanceof Forget))
+                || receipts.containsKey(command.operation()))
+            throw new IllegalArgumentException("upgrade command evidence mismatch");
+        var previous = upgrades.get(upgrade.operation());
+        if (previous != null) {
+            if (!previous.equals(upgrade)) throw new IllegalArgumentException("conflicting upgrade request");
+            return previous;
+        }
+        if (state(command.actor()).persistent().character().progression().level() + 1 != upgrade.level())
+            throw new IllegalStateException("upgrade does not follow current level");
+        apply(command, upgrade);
+        return upgrade;
+    }
+
+    public State apply(Command command) { return apply(command, null); }
+
+    private State apply(Command command, Upgrade upgrade) {
+        if (upgrades.containsKey(command.operation())) throw new IllegalArgumentException("actor operation ID reused");
         var previous = receipts.get(command.operation());
         if (previous != null) {
             if (!previous.command().equals(command)) throw new IllegalArgumentException("actor operation ID reused");
             return previous.result();
         }
         if (faults.containsKey(command.actor())) throw new IllegalStateException("actor quarantined: " + faults.get(command.actor()));
-        if (receipts.size() >= 16384 || !actors.containsKey(command.actor()) && actors.size() >= 4096)
+        if (upgrade == null && receipts.size() >= 16384 || !actors.containsKey(command.actor()) && actors.size() >= 4096)
             throw new IllegalStateException("actor ledger capacity; receipts cannot be silently evicted");
         var before = state(command.actor());
         if (before.revision() != command.expectedRevision()) throw new IllegalStateException("stale actor command");
@@ -459,9 +553,16 @@ public final class ActorStates {
                 || command.invocations().stream().anyMatch(i -> invocations.containsKey(i.operation())))
             throw new IllegalStateException("invocation capacity or duplicate emission");
         State after = reduction.state();
+        changed(command.actor(), Section.CURRENT);
         actors.put(command.actor(), after);
-        receipts.put(command.operation(), new Receipt(command, after, reduction.transitions(), recordedTick));
+        if (upgrade == null) receipts.put(command.operation(), new Receipt(command, after, reduction.transitions(), recordedTick));
+        else upgrades.put(command.operation(), upgrade);
         command.invocations().forEach(i -> invocations.put(i.operation(), i));
+        changed(command.actor(), upgrade == null && needsRecovery(receipts.get(command.operation())) ? Section.PENDING : Section.HISTORY);
+        if (command.changes().stream().anyMatch(SettleCosts.class::isInstance)) {
+            changed(command.actor(), Section.PENDING);
+            changed(command.actor(), Section.HISTORY);
+        }
         if (command.cause() != null) retainedReactionRoots.add(command.cause());
         command.invocations().forEach(i -> retainedReactionRoots.add(i.root()));
         return after;
@@ -473,7 +574,10 @@ public final class ActorStates {
         if (faults.containsKey(actor) || !actors.containsKey(actor)) return new Reduction(before, List.of());
         var reduction = preview(before, List.of(change));
         var after = reduction.state();
-        if (!after.runtime().equals(before.runtime()) || !after.clocks().equals(before.clocks())) actors.put(actor, after);
+        if (!after.runtime().equals(before.runtime()) || !after.clocks().equals(before.clocks())) {
+            actors.put(actor, after);
+            changed(actor, Section.CURRENT);
+        }
         return reduction;
     }
     /** Validate detached candidates before either state or receipts change. */
@@ -507,7 +611,7 @@ public final class ActorStates {
             } else if (change instanceof Prepare prepare) {
                 for (var id : grants.keySet()) if (prepared.contains(id) != prepare.grants().contains(id)) {
                     var old = grants.get(id);
-                    grants.put(id, new ActorPersistentState.Learned(id, old.ability(), old.version(), old.origin(),
+                    grants.put(id, new ActorPersistentState.Learned(id, old.ability(), old.origin(),
                             old.requiresPreparation(), Math.addExact(before.revision(), 1)));
                 }
                 prepared.clear(); prepared.addAll(prepare.grants());

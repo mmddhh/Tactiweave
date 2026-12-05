@@ -33,7 +33,7 @@ public final class DamageHooks {
         if (!(target.level() instanceof ServerLevel level) || source.is(TacticalDamageContext.DAMAGE_TYPE)
                 || WorldOutcomePolicy.unscopedDamage(AuthorityProjection.incomingDamage(target, source)).allowed()) return false;
         var runtime = ServerRuntime.existingEncounter(level.getServer());
-        return runtime != null && runtime.combat().interceptMeleeIntrusion(target, source);
+        return runtime != null && runtime.combat().interceptMeleeIntrusion(target, source, amount);
     }
     public static void onIncoming(LivingIncomingDamageEvent event) {
         if (cc.sighs.tactiweave.platform.server.damage.CombatNexusAdapter.incoming(event)) return;

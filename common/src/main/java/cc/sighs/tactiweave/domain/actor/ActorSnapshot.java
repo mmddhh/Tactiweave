@@ -13,10 +13,10 @@ public record ActorSnapshot(UUID actor, UUID instance, ActorDefinition definitio
         this(actor, instance, definition, revision, facts, abilities, List.of());
     }
     /** Capture identity proves only this sample, not that native state remains unchanged. */
-    public record Revision(UUID capture, long actorState, String ruleset) {
+    public record Revision(UUID capture, long actorState) {
         public Revision {
-            Objects.requireNonNull(capture); Objects.requireNonNull(ruleset);
-            if (actorState < 0 || ruleset.isBlank() || ruleset.length() > 128) throw new IllegalArgumentException("actor revision");
+            Objects.requireNonNull(capture);
+            if (actorState < 0 ) throw new IllegalArgumentException("actor revision");
         }
     }
     public ActorSnapshot {

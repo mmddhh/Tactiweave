@@ -14,7 +14,6 @@ public final class MeleeAdapterChecks {
     public static void register() {
         DamageReceivers.server().register(new DamageReceivers.Receiver() {
             public String id() { return "test:tagged_cow_receiver"; }
-            public int version() { return 1; }
             public boolean matches(LivingEntity entity) {
                 return entity.getType() == EntityType.COW && entity.entityTags().contains("dndturn_test_receiver");
             }
@@ -38,25 +37,24 @@ public final class MeleeAdapterChecks {
         helper.assertTrue(DamageReceivers.server().find(unknownOverride) != null, "subclass lost default receiver support");
         var registry = new MeleeAdapters();
         var receivers = new DamageReceivers();
-        var attacker = new MeleeAdapters.Attacker("test:cow", 1, e -> e == cow);
+        var attacker = new MeleeAdapters.Attacker("test:cow", e -> e == cow);
         registry.register(attacker);
         helper.assertTrue(registry.attacker(cow) == attacker && receivers.find(cow) == null,
             "attacker registration implicitly installed receiver support");
         rejected(helper, () -> registry.register(attacker), "duplicate attacker accepted");
         receivers.register(new DamageReceivers.Receiver() {
             public String id() { return "test:cow_receiver"; }
-            public int version() { return 1; }
             public boolean matches(LivingEntity entity) { return entity == cow; }
             public boolean unawareOf(LivingEntity receiver, LivingEntity actor) { return false; }
         });
         helper.assertTrue(receivers.find(cow) != null && receivers.find(zombie) == null,
             "receiver matcher widened support");
-        registry.register(new MeleeAdapters.Attacker("test:conflict", 1, e -> e == cow));
+        registry.register(new MeleeAdapters.Attacker("test:conflict", e -> e == cow));
         rejected(helper, () -> registry.attacker(cow), "ambiguous attacker selected by order");
         registry.freeze();
-        rejected(helper, () -> registry.register(new MeleeAdapters.Attacker("test:late", 1, e -> false)),
+        rejected(helper, () -> registry.register(new MeleeAdapters.Attacker("test:late", e -> false)),
             "frozen registry accepted attacker");
-        rejected(helper, () -> MeleeAdapters.server().register(new MeleeAdapters.Attacker("test:late", 1, e -> false)),
+        rejected(helper, () -> MeleeAdapters.server().register(new MeleeAdapters.Attacker("test:late", e -> false)),
             "production registry did not freeze during setup");
         rejected(helper, () -> cc.sighs.tactiweave.platform.server.fact.MinecraftFactProviders.register(
                 new cc.sighs.tactiweave.domain.fact.FactKey<>("test:late_fact", Boolean.class), actor -> true),

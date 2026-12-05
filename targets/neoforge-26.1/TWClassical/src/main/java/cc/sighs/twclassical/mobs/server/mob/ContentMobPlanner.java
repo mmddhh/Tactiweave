@@ -6,6 +6,8 @@ import cc.sighs.tactiweave.domain.effect.EffectSnapshot;
 import cc.sighs.tactiweave.domain.fact.FactKey;
 import cc.sighs.tactiweave.domain.fact.ReadContract;
 import cc.sighs.tactiweave.domain.resolution.CombatRules;
+import cc.sighs.tactiweave.domain.mob.MobAction;
+import cc.sighs.tactiweave.domain.mob.MobDefinition;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -13,20 +15,11 @@ import static cc.sighs.twclassical.mobs.server.mob.ContentMobActions.*;
 
 final class ContentMobPlanner {
     private ContentMobPlanner() {}
-    static FactKey<Double> rangeKey(int index) {
-        return new FactKey<>("dndturn:content_range/" + index, Double.class);
+    static FactKey<MobAction> actionKey(int index) {
+        return new FactKey<>("twclassical:content_action/" + index, MobAction.class);
     }
 
-    static FactKey<String> actionKey(int index) {
-        return new FactKey<>("twclassical:content_action/" + index, String.class);
-    }
-
-
-    static FactKey<Double> areaKey(int index) { return new FactKey<>("twclassical:area_radius/" + index, Double.class); }
-
-    static FactKey<Boolean> heldKey(int index) { return new FactKey<>("twclassical:main_hand/" + index, Boolean.class); }
-
-    private record Choice(PerceptionSnapshot.ObservedActor target, int slot, String action, int score, double range) {}
+    private record Choice(PerceptionSnapshot.ObservedActor target, cc.sighs.tactiweave.domain.ability.AbilityBinding binding, String action, int score, double range) {}
     private static final Comparator<Choice> PREFERENCE = Comparator.comparingInt(Choice::score).reversed()
         .thenComparing(c -> !c.target().currentTarget()).thenComparingDouble(c -> c.target().distanceSquared())
         .thenComparingDouble(Choice::range).thenComparing(Choice::action).thenComparing(c -> c.target().id());
@@ -44,13 +37,17 @@ final class ContentMobPlanner {
         var facts = context.actor().definition().defaults();
         var reads = new ReadContract(facts.keys());
         Choice best = null;
-        for (int i = 0; !bindings.isEmpty() && i < 32; i++) {
-            if (!reads.keys().contains(rangeKey(i))) continue;
-            boolean held = reads.keys().contains(heldKey(i));
-            if (bindings.stream().noneMatch(b -> held == (b.source().kind() == cc.sighs.tactiweave.domain.ability.GrantEvidence.Kind.EQUIPMENT))) continue;
-            double range = facts.read(reads, rangeKey(i));
-            String id = facts.read(reads, actionKey(i));
-            Double radius = reads.keys().contains(areaKey(i)) ? facts.read(reads, areaKey(i)) : null;
+        for (int i = 0; !bindings.isEmpty() && i < MobDefinition.MAX_ACTIONS; i++) {
+            var key = actionKey(i);
+            if (!reads.keys().contains(key)) continue;
+            var action = facts.read(reads, key);
+            var binding = bindings.stream().filter(b -> action.id().equals(b.source().dependencies().get(ACTION_KEY)))
+                .findFirst().orElse(null);
+            if (binding == null) continue;
+            double range = range(action);
+            String id = action.id();
+            Double radius = action instanceof MobAction.SaveArea area
+                    ? (double) (area.participantArea() ? area.radiusTicks() : -area.radiusTicks()) : null;
             for (var target : observed) {
                 if (!target.nativeAttackable() || target.distanceSquared() > range * range
                     || target.evidence().relations().contains(PerceptionSnapshot.Relation.ALLY)
@@ -58,18 +55,13 @@ final class ContentMobPlanner {
                         || target.player() && context.definition().targetPreference() == AiDefinition.TargetPreference.VISIBLE_PLAYERS_OR_HOSTILE_ACTORS)
                     || aim != null && (aim.targetBinding() == null || !target.id().equals(aim.targetBinding().target()) || !id.equals(aim.targetBinding().action()) || aim.remaining() != 1)) continue;
                 int score = radius == null ? 1 : areaScore(context, observed, target, radius);
-                var choice = new Choice(target, i, id, score, range);
+                var choice = new Choice(target, binding, id, score, range);
                 if (best == null || PREFERENCE.compare(choice, best) < 0) best = choice;
             }
         }
         if (best != null) {
-            boolean held = reads.keys().contains(heldKey(best.slot()));
-            var source = bindings.stream().map(b -> b.source())
-                .filter(b -> held == (b.kind() == cc.sighs.tactiweave.domain.ability.GrantEvidence.Kind.EQUIPMENT)).findFirst().orElseThrow();
-            return new AiPlanner.Propose(new ActionIntent(ACTION, 1, source.hand(), ActionIntent.Capability.USE_ITEM,
-                new ActionIntent.Target(ActionIntent.TargetKind.ENTITY, context.dimension(), best.target().id(),
-                    null, -1, 0, 0, 0), source.item(), source, null, CombatRules.RULES_REVISION,
-                Map.of(ACTION_PARAM, Integer.toString(best.slot()))));
+            return new AiPlanner.Propose(best.binding().invocation(new ActionIntent.Target(ActionIntent.TargetKind.ENTITY,
+                    context.dimension(), best.target().id(), null, -1, 0, 0, 0)));
         }
         var option = context.options().stream().filter(o -> o.available() && !o.binding().id().equals(ACTION))
             .filter(o -> context.hostile().contains(o.target()) && o.semantics().contains(AiAffordance.DAMAGE))

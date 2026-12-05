@@ -16,8 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class CombatStructureTest {
     private static UUID id(long n) { return new UUID(0, n); }
     private static ProcessState process(long id, Set<String> controls) {
-        return new ProcessState(id(id), new ProcessDefinition("test:channel", 1,
-                ProcessDefinition.Clock.AUTHORIZED_EXECUTION_STEP, ProcessDefinition.Recovery.FAIL_UNKNOWN,
+        return new ProcessState(id(id), new ProcessDefinition("test:channel", ProcessDefinition.Clock.AUTHORIZED_EXECUTION_STEP, ProcessDefinition.Recovery.FAIL_UNKNOWN,
                 2, controls, "test"), new ProcessState.Owner(ProcessState.Ownership.ACTOR, id(1)),
                 id(id), id(id), id(3), id(4), 30, 0, "EXECUTE", Map.of(), 0, 0,
                 new ProcessState.Entropy(9, 0), false, false, null, ProcessState.Release.HELD, "");
@@ -64,14 +63,14 @@ class CombatStructureTest {
         assertThrows(IllegalArgumentException.class, () -> cancel.combine(new Intervention(id(99), Intervention.Disposition.PASS, "")));
     }
     @Test void bodyInstanceParticipatesInCanonicalTargetIdentity() {
-        var first = new ActionIntent.BodyFacet("test:parts", 1, "head", id(1), id(2));
-        var replaced = new ActionIntent.BodyFacet("test:parts", 1, "head", id(1), id(3));
+        var first = new ActionIntent.BodyFacet("test:parts", "head", id(1), id(2));
+        var replaced = new ActionIntent.BodyFacet("test:parts", "head", id(1), id(3));
         assertNotEquals(new ActionIntent.Target(ActionIntent.TargetKind.ENTITY, "overworld", id(4), null, -1, 0, 0, 0, first),
                 new ActionIntent.Target(ActionIntent.TargetKind.ENTITY, "overworld", id(4), null, -1, 0, 0, 0, replaced));
     }
 
     private static AbilityDefinition ability(String suffix, ActionCost cost) {
-        return new AbilityDefinition("test:" + suffix, 1, suffix, ActionIntent.Capability.USE_ITEM,
+        return new AbilityDefinition("test:" + suffix, suffix, ActionIntent.Capability.USE_ITEM,
                 Set.of(ActionIntent.TargetKind.SELF), AbilityDefinition.Activation.TRIGGERED, cost,
                 RuleFacts.AVAILABILITY, "test:" + suffix, AbilityDefinition.TargetPolicy.NATIVE_INTERACTION, cc.sighs.tactiweave.domain.ability.AbilityDefinition.Learning.UNAVAILABLE);
     }
@@ -95,16 +94,15 @@ class CombatStructureTest {
             assertTrue(engine.beginOperation(parent));
         }
         OperationRecord.Snapshot operation(long n, AbilityDefinition definition) {
-            var intent = new ActionIntent(definition.id(), 1, ActionIntent.Capability.USE_ITEM,
+            var intent = new ActionIntent(definition.id(), ActionIntent.Capability.USE_ITEM,
                     new ActionIntent.Target(ActionIntent.TargetKind.SELF, "overworld", null, null, -1, 0, 0, 0),
-                    GrantEvidence.intrinsic("test:source", 1, actor, id(9)));
+                    GrantEvidence.intrinsic("test:source", actor, id(9)));
             return new OperationRecord.Snapshot(id(n), parent.operationId(), encounter, actor, actor, null, 1,
                     engine.view(encounter).version(), null, null, OperationRecord.Kind.TRIGGERED, null, intent);
         }
         ExecutionRequest request(OperationRecord.Snapshot operation, AbilityDefinition definition) {
             return new ExecutionRequest(operation.operationId(), actor, id(9), encounter, operation.encounterVersion(),
-                    definition.executor(), 1, operation.intent().ruleset(),
-                    new ActorSnapshot.Revision(id(50), 0, operation.intent().ruleset()), operation.intent().source(), operation.intent(), definition.cost());
+                    definition.executor(), new ActorSnapshot.Revision(id(50), 0), operation.intent().source(), operation.intent(), definition.cost());
         }
         boolean admit(OperationRecord.Snapshot operation, AbilityDefinition definition) {
             return engine.beginTriggeredOperation(operation, request(operation, definition));
@@ -157,8 +155,7 @@ class CombatStructureTest {
     @Test void mismatchedExecutorCannotSpendReaction() {
         var f = new Fixture(); var op = f.operation(40, f.paid); var request = f.request(op, f.paid);
         var forged = new ExecutionRequest(request.operation(), request.actor(), request.instance(), request.encounter(),
-                request.encounterVersion(), "test:wrong", request.definitionVersion(), request.ruleset(),
-                request.actorRevision(), request.evidence(), request.intent(), request.cost());
+                request.encounterVersion(), "test:wrong", request.actorRevision(), request.evidence(), request.intent(), request.cost());
         var before = f.engine.exportSnapshot();
         assertFalse(f.engine.beginTriggeredOperation(op, forged));
         assertEquals(before, f.engine.exportSnapshot());
@@ -166,7 +163,7 @@ class CombatStructureTest {
     @Test void activationReadsAreIndependentOfExecutionAvailability() {
         var f = new Fixture(); var op = f.operation(40, f.paid);
         var binding = new AbilityBinding(f.paid, AbilityGrant.nativeGrant(f.actor, op.intent().source()));
-        var invocation = new TriggeredAbilityInvocation(f.paid.id(), 1, op.intent().target(), TriggeredAbilityInvocation.Timing.IMMEDIATE);
+        var invocation = new TriggeredAbilityInvocation(f.paid.id(), op.intent().target(), TriggeredAbilityInvocation.Timing.IMMEDIATE);
         var activation = new ActivationSpec(AbilityDefinition.Activation.TRIGGERED, ActivationSpec.Event.DAMAGED, null, 0);
         var registration = new ActorActivations.Registration(f.paid, activation,
                 new ReadContract(Set.of(RuleFacts.SOURCE_VALID)), input -> List.of(invocation));

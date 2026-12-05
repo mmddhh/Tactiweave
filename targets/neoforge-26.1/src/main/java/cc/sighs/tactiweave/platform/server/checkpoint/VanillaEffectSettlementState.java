@@ -11,12 +11,10 @@ import java.util.UUID;
 public final class VanillaEffectSettlementState {
     private VanillaEffectSettlementState() {}
     public static final String POLICY = "dndturn:participant_round_effects";
-    public static final int VERSION = 1;
-    public record Timer(UUID instance, int amplifier, int expectedNativeTicks, RoundDuration duration, String adapter, int semanticVersion) {
+    public record Timer(UUID instance, int amplifier, int expectedNativeTicks, RoundDuration duration, String adapter) {
         public Timer {
             Objects.requireNonNull(instance); Objects.requireNonNull(duration);
             cc.sighs.tactiweave.domain.fact.FactKey.requireId(adapter);
-            if (semanticVersion < 1) throw new IllegalArgumentException("effect semantics");
             if (amplifier < 0 || amplifier > 255 || expectedNativeTicks < -1
                 || expectedNativeTicks != duration.nativeTicks())
                 throw new IllegalArgumentException("invalid native timer evidence");
@@ -50,12 +48,11 @@ public final class VanillaEffectSettlementState {
                 throw new IllegalArgumentException("effect observation");
         }
     }
-    public record Settlement(UUID operation, UUID encounter, UUID owner, String policy, int version,
-                             Phase phase, List<Observation> observations) {
+    public record Settlement(UUID operation, UUID encounter, UUID owner, String policy, Phase phase, List<Observation> observations) {
         public Settlement {
             Objects.requireNonNull(operation); Objects.requireNonNull(encounter); Objects.requireNonNull(owner);
             Objects.requireNonNull(phase); observations = List.copyOf(observations);
-            if (!POLICY.equals(policy) || version != VERSION || observations.size() > 129)
+            if (!POLICY.equals(policy) || observations.size() > 129)
                 throw new IllegalArgumentException("unsupported effect settlement policy");
         }
     }

@@ -89,7 +89,7 @@ public final class EncounterPersistenceChecks {
     private void terminalCheckpointCannotBeRewritten() {
         var opened = EncounterPersistence.open(new CombatSavedData(), 30);
         var persistence = opened.persistence();
-        var intent = new ActionIntent("dndturn:move", 1, ActionIntent.Capability.MOVE,
+        var intent = new ActionIntent("dndturn:move", ActionIntent.Capability.MOVE,
             new ActionIntent.Target(ActionIntent.TargetKind.GROUND, "minecraft:overworld", null,
                 new GridCell(0, 0, 0), -1, 0, 0, 0), GrantEvidence.basic());
         UUID operation = UUID.randomUUID(), encounter = UUID.randomUUID();

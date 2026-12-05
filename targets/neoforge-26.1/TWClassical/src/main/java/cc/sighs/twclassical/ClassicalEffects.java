@@ -18,26 +18,24 @@ final class ClassicalEffects {
         EffectAdapters.registerRoundPeriod("minecraft:poison", 25);
         EffectAdapters.registerRoundPeriod("minecraft:wither", 40);
         EffectAdapters.registerRoundPeriod("combatnexus:burning", 20);
-        EffectAdapters.register(new Adapter("dndturn:native_round_effect", 1,
-                e -> e == MobEffects.REGENERATION.value() || e == MobEffects.POISON.value()
+        EffectAdapters.register(new Adapter("dndturn:native_round_effect", e -> e == MobEffects.REGENERATION.value() || e == MobEffects.POISON.value()
                     || e == MobEffects.WITHER.value() || e == MobEffects.ABSORPTION.value()
                     || e == MobEffects.INSTANT_HEALTH.value() || e == MobEffects.INSTANT_DAMAGE.value(),
                 Set.of(), (level, actor, effect, ticks) ->
                     effect.getEffect().value().applyEffectTick(level, actor, effect.getAmplifier())));
-        EffectAdapters.register(new Adapter("dndturn:omen", 1,
-                e -> e == MobEffects.BAD_OMEN.value() || e == MobEffects.RAID_OMEN.value(),
+        EffectAdapters.register(new Adapter("dndturn:omen", e -> e == MobEffects.BAD_OMEN.value() || e == MobEffects.RAID_OMEN.value(),
                 Set.of(), (level, actor, effect, ticks) -> {
                     boolean raid = effect.is(MobEffects.RAID_OMEN);
                     return VanillaEffectRoundController.settleNativeEffect(level, actor, "omen", raid,
                             step -> omen(level, actor, effect, step, raid));
                 }));
-        EffectAdapters.register(new Adapter("dndturn:hunger", 1, e -> e == MobEffects.HUNGER.value(),
+        EffectAdapters.register(new Adapter("dndturn:hunger", e -> e == MobEffects.HUNGER.value(),
                 Set.of(), (level, actor, effect, ticks) -> {
                     if (actor instanceof Player player)
                         player.causeFoodExhaustion(0.005F * (effect.getAmplifier() + 1) * ticks);
                     return true;
                 }));
-        EffectAdapters.register(new Adapter("dndturn:saturation", 1, e -> e == MobEffects.SATURATION.value(),
+        EffectAdapters.register(new Adapter("dndturn:saturation", e -> e == MobEffects.SATURATION.value(),
                 Set.of(), (level, actor, effect, ticks) -> {
                     if (actor instanceof Player player)
                         player.getFoodData().eat((int) Math.min(20L, (long) (effect.getAmplifier() + 1) * ticks), 1.0F);

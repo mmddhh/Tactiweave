@@ -1,7 +1,6 @@
 package cc.sighs.tactiweave.platform.server.character;
 
 import cc.sighs.tactiweave.domain.character.Ability;
-import cc.sighs.tactiweave.domain.character.AbilityScores;
 import cc.sighs.tactiweave.domain.mob.DamageComponent;
 import cc.sighs.tactiweave.domain.mob.DamageType;
 import cc.sighs.tactiweave.domain.mob.MobAction;
@@ -19,38 +18,55 @@ import java.util.Set;
 
 /** Parses the normalized monster JSON. HP/AC fields are deliberately rejected as runtime authority. */
 final class MobDefinitionLoader {
-    private static final Set<String> FIELDS = Set.of("id", "version", "abilities", "saves", "speeds",
-        "resistances", "immunities", "vulnerabilities", "condition_immunities", "traits", "actions",
+    private static final Set<String> FIELDS = Set.of("id", "parent", "abilities", "saves", "speeds",
+        "resistances", "immunities", "vulnerabilities", "condition_immunities", "traits", "actions", "behaviors",
         "multiattack", "recharge_min", "legendary_resistance");
 
     private MobDefinitionLoader() {}
 
-    static MobDefinition read(JsonObject json, Path file) {
-        CharacterContentLoader.requireFields(json, FIELDS, file);
+    static MobDefinition read(JsonObject json, Path file, Map<String, MobDefinition.Behavior> behaviors, Set<String> requiredPacks) {
+        rejectUnknown(json, FIELDS, file);
         String id = CharacterContentLoader.string(json, "id", file);
-        int version = CharacterContentLoader.integer(json, "version", file);
+
+        CharacterContentLoader.requireFields(json, Set.of("abilities", "speeds", "actions"), file);
         JsonObject scores = json.getAsJsonObject("abilities");
-        AbilityScores abilities = new AbilityScores(
-            CharacterContentLoader.integer(scores, "str", file), CharacterContentLoader.integer(scores, "dex", file),
-            CharacterContentLoader.integer(scores, "con", file), CharacterContentLoader.integer(scores, "int", file),
-            CharacterContentLoader.integer(scores, "wis", file), CharacterContentLoader.integer(scores, "cha", file));
+        rejectUnknown(scores, Set.of("str", "dex", "con", "int", "wis", "cha"), file);
+        var abilities = new EnumMap<Ability, Integer>(Ability.class);
+        for (Ability ability : Ability.values())
+            abilities.put(ability, CharacterContentLoader.integer(scores, ability.name().toLowerCase(java.util.Locale.ROOT), file));
         Map<Ability, Integer> saves = new EnumMap<>(Ability.class);
         if (json.has("saves")) for (var entry : json.getAsJsonObject("saves").entrySet())
-            saves.put(Ability.byId(entry.getKey()), entry.getValue().getAsInt());
+            saves.put(Ability.byId(entry.getKey()), CharacterContentLoader.integer(json.getAsJsonObject("saves"), entry.getKey(), file));
         Map<MovementMode, Integer> speeds = new EnumMap<>(MovementMode.class);
         for (var entry : json.getAsJsonObject("speeds").entrySet())
-            speeds.put(MovementMode.valueOf(entry.getKey().toUpperCase(java.util.Locale.ROOT)), entry.getValue().getAsInt());
+            speeds.put(MovementMode.valueOf(entry.getKey().toUpperCase(java.util.Locale.ROOT)), CharacterContentLoader.integer(json.getAsJsonObject("speeds"), entry.getKey(), file));
         List<String> traits = strings(json, "traits", file);
         List<MobAction> actions = new ArrayList<>();
-        for (JsonElement value : CharacterContentLoader.array(json, "actions", file))
-            actions.add(action(value.getAsJsonObject(), file));
-        return new MobDefinition(id, version, abilities, saves, speeds,
+        for (JsonElement value : CharacterContentLoader.array(json, "actions", file)) {
+            if (actions.size() >= MobDefinition.MAX_ACTIONS) throw new IllegalArgumentException("actions exceed " + MobDefinition.MAX_ACTIONS);
+            try { actions.add(action(value.getAsJsonObject(), file)); }
+            catch (RuntimeException invalid) { throw new IllegalArgumentException("actions[" + actions.size() + "]: " + invalid.getMessage(), invalid); }
+        }
+        var contributions = new ArrayList<MobDefinition.Behavior>();
+        for (String reference : strings(json, "behaviors", file)) {
+            var entry = behaviors.get(reference);
+            if (entry == null) throw new IllegalArgumentException("unknown behaviors entry " + reference);
+            contributions.add(entry);
+        }
+        return new MobDefinition(id, abilities, saves, speeds,
             damageTypes(json, "resistances"), damageTypes(json, "immunities"), damageTypes(json, "vulnerabilities"),
-            new HashSet<>(strings(json, "condition_immunities", file)), traits, actions,
-            json.has("multiattack") ? json.get("multiattack").getAsInt() : 1,
-            json.has("recharge_min") ? json.get("recharge_min").getAsInt() : 0,
-            json.has("legendary_resistance") ? json.get("legendary_resistance").getAsInt() : 0);
+            new HashSet<>(strings(json, "condition_immunities", file)), traits, actions, contributions,
+            json.has("multiattack") ? CharacterContentLoader.integer(json, "multiattack", file) : 1,
+            json.has("recharge_min") ? CharacterContentLoader.integer(json, "recharge_min", file) : 0,
+            json.has("legendary_resistance") ? CharacterContentLoader.integer(json, "legendary_resistance", file) : 0, requiredPacks);
     }
+
+    static void rejectUnknown(JsonObject json, Set<String> allowed, Path file) {
+        for (String key : json.keySet()) if (!allowed.contains(key))
+            throw new IllegalArgumentException("unknown field " + key + " in " + file);
+    }
+
+    static void validateFields(JsonObject value, Path file) { rejectUnknown(value, FIELDS, file); }
 
     private static MobAction action(JsonObject json, Path file) {
         String id = CharacterContentLoader.string(json, "id", file);
@@ -58,25 +74,26 @@ final class MobDefinitionLoader {
         List<DamageComponent> damage = new ArrayList<>();
         if (json.has("damage")) for (JsonElement value : json.getAsJsonArray("damage")) {
             JsonObject part = value.getAsJsonObject();
-            damage.add(new DamageComponent(part.has("dice") ? part.get("dice").getAsInt() : 0,
-                part.has("sides") ? part.get("sides").getAsInt() : 0,
-                part.has("flat") ? part.get("flat").getAsInt() : 0,
+            rejectUnknown(part, Set.of("type", "dice", "sides", "flat"), file);
+            damage.add(new DamageComponent(part.has("dice") ? CharacterContentLoader.integer(part, "dice", file) : 0,
+                part.has("sides") ? CharacterContentLoader.integer(part, "sides", file) : 0,
+                part.has("flat") ? CharacterContentLoader.integer(part, "flat", file) : 0,
                 DamageType.byId(CharacterContentLoader.string(part, "type", file))));
         }
         return switch (kind) {
             case "ATTACK" -> {
-                CharacterContentLoader.requireFields(json, Set.of("id", "kind", "attack_bonus", "reach_ticks", "range_ticks", "damage"), file);
-                yield new MobAction.Attack(id, json.get("attack_bonus").getAsInt(),
-                    json.has("reach_ticks") ? json.get("reach_ticks").getAsInt() : 0,
-                    json.has("range_ticks") ? json.get("range_ticks").getAsInt() : 0, damage,
+                rejectUnknown(json, Set.of("id", "kind", "attack_bonus", "reach_ticks", "range_ticks", "damage", "main_hand_tag", "pack_tactics", "windup"), file);
+                yield new MobAction.Attack(id, CharacterContentLoader.integer(json, "attack_bonus", file),
+                    json.has("reach_ticks") ? CharacterContentLoader.integer(json, "reach_ticks", file) : 0,
+                    json.has("range_ticks") ? CharacterContentLoader.integer(json, "range_ticks", file) : 0, damage,
                     json.has("main_hand_tag") ? CharacterContentLoader.string(json, "main_hand_tag", file) : null,
                     optionalBoolean(json, "pack_tactics", file), optionalBoolean(json, "windup", file));
             }
             case "SAVE_AREA" -> {
-                CharacterContentLoader.requireFields(json, Set.of("id", "kind", "save_ability", "save_dc", "half_on_save", "radius_ticks", "range_ticks", "damage"), file);
-                yield new MobAction.SaveArea(id, Ability.byId(json.get("save_ability").getAsString()), json.get("save_dc").getAsInt(),
-                    json.get("half_on_save").getAsBoolean(), json.get("radius_ticks").getAsInt(),
-                    json.has("range_ticks") ? json.get("range_ticks").getAsInt() : 0, damage, optionalBoolean(json, "participant_area", file),
+                rejectUnknown(json, Set.of("id", "kind", "save_ability", "save_dc", "half_on_save", "radius_ticks", "range_ticks", "damage", "participant_area", "max_health_percent"), file);
+                yield new MobAction.SaveArea(id, Ability.byId(json.get("save_ability").getAsString()), CharacterContentLoader.integer(json, "save_dc", file),
+                    requiredBoolean(json, "half_on_save", file), CharacterContentLoader.integer(json, "radius_ticks", file),
+                    json.has("range_ticks") ? CharacterContentLoader.integer(json, "range_ticks", file) : 0, damage, optionalBoolean(json, "participant_area", file),
                     json.has("max_health_percent") ? CharacterContentLoader.integer(json, "max_health_percent", file) : 0);
             }
             default -> throw new IllegalArgumentException("Unsupported mob action executor: " + kind);
@@ -85,8 +102,12 @@ final class MobDefinitionLoader {
 
     private static boolean optionalBoolean(JsonObject json, String field, Path file) {
         if (!json.has(field)) return false;
+        return requiredBoolean(json, field, file);
+    }
+
+    private static boolean requiredBoolean(JsonObject json, String field, Path file) {
         var value = json.get(field);
-        if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isBoolean())
+        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isBoolean())
             throw new IllegalArgumentException(field + " must be boolean in " + file);
         return value.getAsBoolean();
     }

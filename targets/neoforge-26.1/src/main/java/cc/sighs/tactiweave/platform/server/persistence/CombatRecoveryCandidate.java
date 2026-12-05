@@ -15,6 +15,10 @@ import java.util.UUID;
 public final class CombatRecoveryCandidate {
     private CombatRecoveryCandidate() {}
     public static EncounterAuthority validate(CombatPersistenceEnvelope saved, Random random) {
+        return validate(saved, random, java.util.Set.of());
+    }
+
+    static EncounterAuthority validate(CombatPersistenceEnvelope saved, Random random, java.util.Set<UUID> unavailable) {
         EncounterAuthority candidate = EncounterAuthority.restoreSnapshot(saved.rules(), random);
         if (!saved.capturedSettings().keySet().containsAll(candidate.encounterIds())
             || !saved.sessionSequences().keySet().containsAll(candidate.encounterIds()))
@@ -32,7 +36,9 @@ public final class CombatRecoveryCandidate {
         saved.pendingProjectileAttacks().forEach((id, pending) -> {
             Objects.requireNonNull(pending.targetId()); Objects.requireNonNull(pending.sourceEncounterId());
         });
-        if (!saved.encounterContent().keySet().equals(candidate.encounterIds()))
+        var contentOwners = new java.util.HashSet<>(saved.encounterContent().keySet());
+        contentOwners.addAll(unavailable);
+        if (!contentOwners.equals(candidate.encounterIds()))
             throw new IllegalArgumentException("active encounter lacks its captured content binding");
         saved.encounterContent().forEach((encounterId, content) -> {
             if (!encounterId.toString().equals(content.encounterId()))

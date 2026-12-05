@@ -6,15 +6,15 @@ import java.util.TreeSet;
 
 /** Player-only progression. Class, subclass and race ids are content keys, not native entity types. */
 public record Progression(String raceId, String subraceId, String classId, String subclassId,
-                          int level, int experience, int pendingAsi, Set<Integer> asiLevels) {
+                          int level, int pendingAsi, Set<Integer> asiLevels) {
     public Progression {
         requireId(raceId, "race");
         if (subraceId != null && !subraceId.isBlank()) requireId(subraceId, "subrace");
         requireId(classId, "class");
         if (subclassId != null && !subclassId.isBlank()) requireId(subclassId, "subclass");
         if (level < 1 || level > DndLeveling.MAX_LEVEL) throw new IllegalArgumentException("character level");
-        if (experience < 0 || pendingAsi < 0 || pendingAsi > DndLeveling.MAX_LEVEL)
-            throw new IllegalArgumentException("character experience or pending ASI");
+        if (pendingAsi < 0 || pendingAsi > DndLeveling.MAX_LEVEL)
+            throw new IllegalArgumentException("character pending ASI");
         asiLevels = Set.copyOf(asiLevels);
         for (int asiLevel : asiLevels)
             if (asiLevel < 1 || asiLevel > DndLeveling.MAX_LEVEL)
@@ -22,22 +22,14 @@ public record Progression(String raceId, String subraceId, String classId, Strin
         if (pendingAsi > asiLevels.size()) throw new IllegalArgumentException("pending ASI exceeds granted levels");
     }
 
-    public Progression(String raceId, String classId, int level, int experience) {
-        this(raceId, null, classId, null, level, experience, 0, Set.of());
-    }
-
     public int proficiencyBonus() { return DndLeveling.proficiencyBonus(level); }
 
-    public Progression withExperience(int value) {
-        return new Progression(raceId, subraceId, classId, subclassId, level, value, pendingAsi, asiLevels);
-    }
-
     public Progression withLevel(int value) {
-        return new Progression(raceId, subraceId, classId, subclassId, value, experience, pendingAsi, asiLevels);
+        return new Progression(raceId, subraceId, classId, subclassId, value, pendingAsi, asiLevels);
     }
 
     public Progression withSubclass(String value) {
-        return new Progression(raceId, subraceId, classId, value, level, experience, pendingAsi, asiLevels);
+        return new Progression(raceId, subraceId, classId, value, level, pendingAsi, asiLevels);
     }
 
     /** Adds one ASI level at most once; the caller still has to spend the pending choice. */
@@ -45,13 +37,13 @@ public record Progression(String raceId, String subraceId, String classId, Strin
         if (asiLevels.contains(asiLevel)) return this;
         var levels = new TreeSet<>(asiLevels);
         levels.add(asiLevel);
-        return new Progression(raceId, subraceId, classId, subclassId, level, experience,
+        return new Progression(raceId, subraceId, classId, subclassId, level,
                 Math.addExact(pendingAsi, 1), levels);
     }
 
     public Progression spendAsi(int count) {
         if (count < 1 || count > pendingAsi) throw new IllegalArgumentException("no pending ASI");
-        return new Progression(raceId, subraceId, classId, subclassId, level, experience,
+        return new Progression(raceId, subraceId, classId, subclassId, level,
                 pendingAsi - count, asiLevels);
     }
 

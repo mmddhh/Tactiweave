@@ -109,8 +109,7 @@ public final class ActorActivations {
             throw new IllegalArgumentException("activation effect bounds or lifecycle ownership");
         if (!registration.definition().cost().equals(ActionCost.FREE) && !result.isEmpty()
                 && (result.size() != 1 || !(result.get(0) instanceof TriggeredAbilityInvocation invocation)
-                    || !invocation.ability().equals(registration.definition().id())
-                    || invocation.version() != registration.definition().version()))
+                    || !invocation.ability().equals(registration.definition().id())))
             throw new IllegalArgumentException("paid activation must enter its own ability admission before any mutation");
         return result;
     }

@@ -8,19 +8,14 @@ import java.util.Objects;
 import java.util.UUID;
 
 /** Untrusted value intent. Target adapters must resolve and validate every world value. */
-public record ActionIntent(String behaviorId, int behaviorVersion, Hand hand,
-                             Capability capability, Target target, ItemReference item, GrantEvidence source, Approach approach, String ruleset,
-                             java.util.Map<String, String> parameters) {
-    public ActionIntent(String behaviorId, int behaviorVersion, Hand hand, Capability capability, Target target,
-            ItemReference item, GrantEvidence source, Approach approach, String ruleset) {
-        this(behaviorId, behaviorVersion, hand, capability, target, item, source, approach, ruleset, java.util.Map.of());
+public record ActionIntent(String behaviorId, Hand hand,
+                             Capability capability, Target target, ItemReference item, GrantEvidence source, Approach approach, java.util.Map<String, String> parameters) {
+    public ActionIntent(String behaviorId, Hand hand, Capability capability, Target target,
+            ItemReference item, GrantEvidence source, Approach approach) {
+        this(behaviorId, hand, capability, target, item, source, approach, java.util.Map.of());
     }
-    public ActionIntent(String behaviorId, int behaviorVersion, Hand hand, Capability capability, Target target,
-                          ItemReference item, GrantEvidence source, Approach approach) {
-        this(behaviorId, behaviorVersion, hand, capability, target, item, source, approach, CombatRules.RULES_REVISION);
-    }
-    public ActionIntent(String behaviorId, int behaviorVersion, Hand hand, Capability capability, Target target, ItemReference item, GrantEvidence source) {
-        this(behaviorId, behaviorVersion, hand, capability, target, item, source, null);
+    public ActionIntent(String behaviorId, Hand hand, Capability capability, Target target, ItemReference item, GrantEvidence source) {
+        this(behaviorId, hand, capability, target, item, source, null);
     }
     /** Selected preview position participates in deduplication; it is never an authorization. */
     public record Point(double x, double y, double z) {
@@ -37,20 +32,20 @@ public record ActionIntent(String behaviorId, int behaviorVersion, Hand hand,
         }
     }
     public ActionIntent withApproach(Approach value) {
-        return new ActionIntent(behaviorId, behaviorVersion, hand, capability, target, item, source, value, ruleset, parameters);
+        return new ActionIntent(behaviorId, hand, capability, target, item, source, value, parameters);
     }
     public enum Hand { MAIN_HAND, OFF_HAND }
-    public ActionIntent(String behaviorId, int behaviorVersion, Capability capability, Target target, GrantEvidence source) {
-        this(behaviorId, behaviorVersion, source.hand(), capability, target, source.item(), source);
+    public ActionIntent(String behaviorId, Capability capability, Target target, GrantEvidence source) {
+        this(behaviorId, source.hand(), capability, target, source.item(), source);
     }
     public enum Capability { MOVE, ATTACK, PLACE, BREAK, USE_ITEM, USE_BLOCK, EQUIP }
     public enum TargetKind { ENTITY, BLOCK, GROUND, SELF }
     /** Hit identity beneath an Actor; the enclosing target UUID remains the sole resource owner. */
-    public record BodyFacet(String adapter, int version, String part, UUID instance, UUID bodyInstance) {
+    public record BodyFacet(String adapter, String part, UUID instance, UUID bodyInstance) {
         public BodyFacet {
             cc.sighs.tactiweave.domain.fact.FactKey.requireId(adapter); Objects.requireNonNull(part); Objects.requireNonNull(instance);
             Objects.requireNonNull(bodyInstance);
-            if (version < 1 || part.isBlank() || part.length() > 128) throw new IllegalArgumentException("body facet identity");
+            if (part.isBlank() || part.length() > 128) throw new IllegalArgumentException("body facet identity");
         }
     }
     public record Target(TargetKind kind, String dimension, UUID entity, GridCell cell,
@@ -84,12 +79,11 @@ public record ActionIntent(String behaviorId, int behaviorVersion, Hand hand,
         parameters = java.util.Map.copyOf(parameters);
         if (parameters.size() > 16 || parameters.entrySet().stream().anyMatch(e -> e.getKey().isBlank()
                 || e.getKey().length() > 64 || e.getValue().length() > 128)) throw new IllegalArgumentException("ability parameter bounds");
-        Objects.requireNonNull(ruleset);
-        if (ruleset.isBlank() || ruleset.length() > 128) throw new IllegalArgumentException("ruleset version");
+
         Objects.requireNonNull(behaviorId);
         Objects.requireNonNull(source);
         if (hand != source.hand() || !Objects.equals(item, source.item())) throw new IllegalArgumentException("source payload conflict");
-        if (!behaviorId.matches("[a-z0-9_.-]+:[a-z0-9_./-]+") || behaviorId.length() > 128 || behaviorVersion < 1)
+        if (!behaviorId.matches("[a-z0-9_.-]+:[a-z0-9_./-]+") || behaviorId.length() > 128)
             throw new IllegalArgumentException("behavior contract");
         Objects.requireNonNull(capability);
         Objects.requireNonNull(target);

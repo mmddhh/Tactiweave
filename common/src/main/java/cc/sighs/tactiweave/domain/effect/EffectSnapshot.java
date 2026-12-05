@@ -11,27 +11,26 @@ public sealed interface EffectSnapshot permits EffectSnapshot.Tactical, EffectSn
     int stacks();
     long remaining();
 
-    record Tactical(UUID instance, String effect, int version, int rank, int stacks, long remaining,
+    record Tactical(UUID instance, String effect, int rank, int stacks, long remaining,
                     EffectDefinition.Clock clock, long revision, long grantRevision,
                     UUID sourceOperation, UUID sourceActor, String sourceAbility, EffectInstance.TargetBinding targetBinding) implements EffectSnapshot {
-        public Tactical(UUID instance, String effect, int version, int rank, int stacks, long remaining,
+        public Tactical(UUID instance, String effect, int rank, int stacks, long remaining,
                        EffectDefinition.Clock clock, long revision, long grantRevision,
                        UUID sourceOperation, UUID sourceActor, String sourceAbility) {
-            this(instance, effect, version, rank, stacks, remaining, clock, revision, grantRevision,
+            this(instance, effect, rank, stacks, remaining, clock, revision, grantRevision,
                 sourceOperation, sourceActor, sourceAbility, null);
         }
         public Tactical {
             Objects.requireNonNull(instance); FactKey.requireId(effect); Objects.requireNonNull(clock);
             Objects.requireNonNull(sourceOperation);
             if (sourceAbility != null) FactKey.requireId(sourceAbility);
-            if (version < 1 || rank < 1 || stacks < 1 || stacks > 64
+            if (rank < 1 || stacks < 1 || stacks > 64
                     || (clock == EffectDefinition.Clock.EXPLICIT ? remaining != 0 : remaining < 1)
                     || revision < 1 || grantRevision < 1 || grantRevision > revision)
                 throw new IllegalArgumentException("tactical effect snapshot");
         }
         public static Tactical capture(EffectInstance effect) {
-            return new Tactical(effect.id(), effect.definition().id(), effect.definition().version(),
-                    effect.rank(), effect.stacks(), effect.remaining(), effect.definition().clock(),
+            return new Tactical(effect.id(), effect.definition().id(), effect.rank(), effect.stacks(), effect.remaining(), effect.definition().clock(),
                     effect.revision(), effect.grantRevision(), effect.sourceOperation(),
                     effect.sourceActor(), effect.sourceAbility(), effect.targetBinding());
         }

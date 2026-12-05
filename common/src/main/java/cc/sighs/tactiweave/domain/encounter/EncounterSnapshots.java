@@ -24,7 +24,7 @@ final class EncounterSnapshots {
                 member.id, member.initiative, member.tieBreak, member.eligibleRound,
                 member.economy.movementTicks(), member.movementBudget, member.economy.hasAction(),
                 member.economy.hasReaction(), member.dodging, member.disengaged,
-                member.preserveSpentActionOnNextTurn, member.economy.balance()));
+                member.preserveSpentActionOnNextTurn, member.economy.balance(), member.economy.modes()));
             List<EncounterStateSnapshot.Hostility> hostile = encounter.hostile.stream()
                 .map(relation -> new EncounterStateSnapshot.Hostility(relation.source(), relation.target()))
                 .toList();
@@ -84,19 +84,21 @@ final class EncounterSnapshots {
                 encounter.boundaryPriority = new InitiativeRoll(state.boundaryInitiative(),
                     state.boundaryTieBreak());
             for (EncounterStateSnapshot.MemberState value : state.members()) {
-                int budget = value.movementTicksPerTurn() > 0 ? value.movementTicksPerTurn() : state.movementTicksPerTurn();
+                int budget = value.movementTicksPerTurn();
                 if (value.id() == null || value.eligibleRound() < 0 || value.movementTicks() < 0
-                    || value.movementTicks() > budget
+                    || budget < 0 || (value.modes() == null ? value.movementTicks() > budget : value.movementTicks() != value.modes().remaining())
                     || value.eligibleRound() > state.round() && value.eligibleRound() - state.round() != 1)
                     throw new IllegalArgumentException("invalid member snapshot");
-                Member member = new Member(value.id(), budget, value.balance() == null ? TurnAllowance.LEGACY : value.balance().allowance());
-                member.economy.restoreMovement(value.movementTicks());
+                if (value.balance() == null || value.action() != (value.balance().actions() > 0)
+                        || value.reaction() != (value.balance().reactions() > 0))
+                    throw new IllegalArgumentException("inconsistent member balance");
+                Member member = new Member(value.id(), budget, value.balance().allowance());
+                if (value.modes() == null) member.economy.restoreMovement(value.movementTicks());
+                else member.economy.bind(value.modes());
                 member.initiative = value.initiative();
                 member.tieBreak = value.tieBreak();
                 member.eligibleRound = value.eligibleRound();
-                if (!value.action()) member.economy.spendAction();
-                if (!value.reaction()) member.economy.spendReaction();
-                if (value.balance() != null) member.economy.restore(value.balance());
+                member.economy.restore(value.balance());
                 member.dodging = value.dodging();
                 member.disengaged = value.disengaged();
                 member.preserveSpentActionOnNextTurn = value.preserveSpentActionOnNextTurn();

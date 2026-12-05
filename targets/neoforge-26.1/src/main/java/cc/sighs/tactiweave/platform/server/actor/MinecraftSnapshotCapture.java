@@ -92,8 +92,8 @@ public final class MinecraftSnapshotCapture {
         if (AbilityAdapterRegistry.continuous().isEmpty()) return false;
         // Native continuous sources can be dynamic. Their providers must still be sampled.
         if (AbilityAdapterRegistry.nativeSources().stream().anyMatch(d -> d.activation() == AbilityDefinition.Activation.CONTINUOUS)) return true;
-        if (ActorDefinitions.capture(actor).intrinsicGrants().stream().anyMatch(g ->
-                AbilityAdapterRegistry.definitions().require(g.ability(), g.version()).activation() == AbilityDefinition.Activation.CONTINUOUS)) return true;
+        if (ActorDefinitions.capture(actor).grants().stream().anyMatch(g ->
+                AbilityAdapterRegistry.definitions().require(g.ability()).activation() == AbilityDefinition.Activation.CONTINUOUS)) return true;
         return ActorCompilation.bindings(actor.id(), actor.instance(), facts.state(actor.id()), AbilityAdapterRegistry.definitions())
                 .stream().anyMatch(b -> b.definition().activation() == AbilityDefinition.Activation.CONTINUOUS);
     }
@@ -121,7 +121,7 @@ public final class MinecraftSnapshotCapture {
         var resources = ActorCompilation.resources(state, keys);
         keys.removeAll(resources.keys());
         var nativeFacts = MinecraftFactProviders.capture(actor, new ReadContract(keys)).merge(resources);
-        var compiled = characterArmor(actor, state, SnapshotCompiler.compileFacts(definition, nativeFacts)).restrict(reads);
+        var compiled = characterArmor(actor, SnapshotCompiler.compileFacts(definition, nativeFacts)).restrict(reads);
         var modified = new HashMap<FactKey<?>, Object>();
         var modifiedKeys = new HashSet<FactKey<Double>>();
         for (var effect : state.runtime().effects().values()) for (var modifier : effect.definition().modifiers())
@@ -211,9 +211,9 @@ public final class MinecraftSnapshotCapture {
         for (var effect : state.runtime().effects().values()) AbilityAdapterRegistry.effects().require(effect.definition());
         var definition = ActorDefinitions.capture(actor);
         var bindings = new ArrayList<>(grants);
-        for (var intrinsic : definition.intrinsicGrants()) bindings.add(new AbilityBinding(
-                AbilityAdapterRegistry.definitions().require(intrinsic.ability(), intrinsic.version()),
-                AbilityGrant.nativeGrant(actor.id(), GrantEvidence.intrinsic(definition.id(), definition.version(), actor.id(), actor.instance()))));
+        for (var intrinsic : definition.grants()) bindings.add(new AbilityBinding(
+                AbilityAdapterRegistry.definitions().require(intrinsic.ability()),
+                AbilityGrant.nativeGrant(actor.id(), GrantEvidence.intrinsic(intrinsic.source(), actor.id(), actor.instance()))));
         bindings.addAll(ActorCompilation.bindings(actor.id(), actor.instance(), state, AbilityAdapterRegistry.definitions()));
         var expanded = AbilityAdapterRegistry.continuous().expand(bindings, AbilityAdapterRegistry.definitions());
         bindings = new ArrayList<>(expanded.bindings());
@@ -231,11 +231,11 @@ public final class MinecraftSnapshotCapture {
         var resources = ActorCompilation.resources(state, reads);
         reads.removeAll(resources.keys());
         var compiled = SnapshotCompiler.compile(actor.id(), actor.instance(), definition,
-                new ActorSnapshot.Revision(observed == null ? UUID.randomUUID() : observed.capture(), state.revision(), CombatRules.RULES_REVISION),
+                new ActorSnapshot.Revision(observed == null ? UUID.randomUUID() : observed.capture(), state.revision()),
                 (observed == null ? MinecraftFactProviders.capture(actor, new ReadContract(reads))
                         : MinecraftFactProviders.captureObserved(actor, new ReadContract(reads), observed)).merge(resources), bindings);
         compiled = new ActorSnapshot(compiled.actor(), compiled.instance(), compiled.definition(), compiled.revision(),
-            characterArmor(actor, state, compiled.facts()), compiled.abilities());
+            characterArmor(actor, compiled.facts()), compiled.abilities());
         if (derivations != null) {
             var keys = new LinkedHashSet<String>(List.of(ActorFacts.ARMOR_CLASS.id(), ActorFacts.DAMAGE_REDUCTION.id()));
             for (var effect : state.runtime().effects().values()) for (var modifier : effect.definition().modifiers()) keys.add(modifier.stat().id());
@@ -249,17 +249,19 @@ public final class MinecraftSnapshotCapture {
         return new ActorSnapshot(compiled.actor(), compiled.instance(), compiled.definition(), compiled.revision(),
                 ActorCompilation.apply(compiled.facts(), state, expanded.modifiers()), compiled.abilities(), effects(actor, state));
     }
-    private FactSlice characterArmor(LiveActorContext actor, ActorStates.State state, FactSlice captured) {
-        if (!captured.keys().contains(ActorFacts.ARMOR_CLASS)) return captured;
-        try { captured.read(new ReadContract(Set.of(ActorFacts.ARMOR_CLASS)), ActorFacts.ARMOR_CLASS); }
-        catch (FactSlice.MissingFact unavailable) { return captured; }
-        var character = state.persistent().character();
+    private FactSlice characterArmor(LiveActorContext actor, FactSlice captured) {
+        if (!(actor.body() instanceof net.minecraft.server.level.ServerPlayer) || !captured.keys().contains(ActorFacts.ARMOR_CLASS)) return captured;
         var encounter = facts.encounter(actor.id());
-        var content = encounter == null ? null : facts.content(encounter);
-        if (content != null && content.participants().containsKey(actor.id())) character = content.require(actor.id()).character();
-        int armor = cc.sighs.tactiweave.platform.server.character.PlayerArmorRules.armorClass(actor.body(), character,
-            content == null ? facts.catalog() : content.contentFor(actor.id()));
-        return armor < 0 ? captured : captured.derive(Map.of(ActorFacts.ARMOR_CLASS, (double) armor));
+        if (encounter == null) return captured;
+        double nativeArmor;
+        try { nativeArmor = captured.read(new ReadContract(Set.of(ActorFacts.ARMOR_CLASS)), ActorFacts.ARMOR_CLASS); }
+        catch (FactSlice.MissingFact unavailable) { return captured; }
+        var content = facts.content(encounter);
+        if (content == null) throw new IllegalStateException("encounter content unavailable");
+        var character = content.require(actor.id()).character();
+        int armor = cc.sighs.tactiweave.platform.server.character.PlayerArmorRules.armorBonus(actor.body(), character,
+            content.contentFor(actor.id()));
+        return armor == 0 ? captured : captured.derive(Map.of(ActorFacts.ARMOR_CLASS, nativeArmor + armor));
     }
     private List<EffectSnapshot> effects(LiveActorContext actor, ActorStates.State state) {
         if (actor.body().getActiveEffects().size() > 256)
@@ -288,8 +290,7 @@ public final class MinecraftSnapshotCapture {
                 || facts.state(actor.id()).revision() != snapshot.revision().actorState())
             throw ActionFailure.source("actor instance replaced");
         var definition = AbilityAdapterRegistry.definitions().require(intent);
-        var binding = snapshot.abilities().stream().filter(b -> b.id().equals(definition.id())
-                && b.version() == definition.version() && b.source().equals(expected)).findFirst();
+        var binding = snapshot.abilities().stream().filter(b -> b.id().equals(definition.id()) && b.source().equals(expected)).findFirst();
         boolean owned = binding.isPresent();
         var selected = binding.orElseGet(() -> new AbilityBinding(definition, AbilityGrant.nativeGrant(actor.id(), expected)));
         var nativeFacts = AbilityAdapterRegistry.facts(definition.id());

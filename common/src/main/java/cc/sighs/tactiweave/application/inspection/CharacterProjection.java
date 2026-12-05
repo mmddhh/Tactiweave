@@ -26,7 +26,7 @@ public final class CharacterProjection {
         switch (section) {
             case OVERVIEW -> {
                 rows.add("name", body.name()); rows.add("type", body.type());
-                rows.add("definition", actor.definition().id() + " @" + actor.definition().version());
+                rows.add("definition", actor.definition().id());
                 rows.add("groups", String.join(", ", new TreeSet<>(actor.definition().groups())));
                 rows.add("creature_type", actor.definition().classification().creatureType());
                 rows.add("size", actor.definition().classification().size());
@@ -42,10 +42,10 @@ public final class CharacterProjection {
                 rows.add("water", body.body().inWater()); rows.add("fire", body.body().onFire());
                 rows.add("controller", body.controller());
                 if (sheet.behavior() != null) {
-                    rows.add("behavior", sheet.behavior().id() + " @" + sheet.behavior().version());
+                    rows.add("behavior", sheet.behavior().id());
                     rows.add("behavior_source", sheet.behavior().provenance().source() + " | " + sheet.behavior().provenance().provider());
                 }
-                rows.add("rules", actor.revision().ruleset()); rows.add("revision", actor.revision().actorState());
+                rows.add("revision", actor.revision().actorState());
                 CharacterState character = sheet.persistent().character();
                 if (character.created()) {
                     var progression = character.progression();
@@ -53,7 +53,6 @@ public final class CharacterProjection {
                     rows.add("subclass", progression.subclassId());
                     rows.add("race", progression.raceId());
                     rows.add("level", progression.level());
-                    rows.add("experience", progression.experience());
                     rows.add("proficiency", progression.proficiencyBonus());
                     rows.add("pending_asi", progression.pendingAsi());
                 }
@@ -110,7 +109,7 @@ public final class CharacterProjection {
             }
             case ABILITIES -> {
                 for (var binding : actor.abilities()) {
-                    rows.add("ability", binding.definition().label() + " | " + binding.id() + " @" + binding.version());
+                    rows.add("ability", binding.definition().label() + " | " + binding.id());
                     rows.add("activation", binding.definition().activation() + " | " + binding.definition().cost().resource() + " | " + binding.definition().cost().commitPoint());
                     var source = binding.source();
                     rows.add("source", binding.grant().owner() + " | " + source.kind() + " | " + Objects.toString(source.provider(), ""));
@@ -118,7 +117,7 @@ public final class CharacterProjection {
                     if (source.item() != null) rows.add("selection", source.hand() + " | slot=" + source.item().slot() + " | " + source.item().revision());
                 }
                 sheet.persistent().grants().values().stream().sorted(Comparator.comparing(g -> g.id())).forEach(grant -> {
-                    rows.add("learned", grant.ability() + " @" + grant.version() + " | " + grant.origin());
+                    rows.add("learned", grant.ability() + " | " + grant.origin());
                     boolean prepared = !grant.requiresPreparation() || sheet.persistent().prepared().contains(grant.id());
                     rows.add("prepared", prepared);
                     rows.add("availability", !prepared ? "NOT_PREPARED" : actor.abilities().stream().anyMatch(b -> grant.id().equals(b.source().grant()))

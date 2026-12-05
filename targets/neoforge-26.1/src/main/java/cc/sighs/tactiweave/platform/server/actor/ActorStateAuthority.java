@@ -63,6 +63,7 @@ public final class ActorStateAuthority {
     private final ActorSavedData saved;
     private final ActorStates owner;
     private final RuntimeException recoveryFailure;
+    private final Map<UUID, String> characterRecoveryProblems = new HashMap<>();
     private final Set<UUID> advanced = new HashSet<>();
     private boolean dirty;
     private long recordedTick;
@@ -79,11 +80,12 @@ public final class ActorStateAuthority {
         this.saved = server.getDataStorage().computeIfAbsent(ActorSavedData.TYPE);
         ActorStates restored = null; RuntimeException failed = null;
         try {
-            restored = saved.restore();
+            restored = saved.restore(server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)
+                .resolve("data").resolve("dndturn").resolve("actors"));
             for (var receipt : restored.receipts()) {
                 if (!receipt.command().changes().isEmpty() && receipt.command().changes().getFirst() instanceof ActorStates.Character change
                     && change.creation() != null && restored.creation(receipt.command().operation()) == null) {
-                    restored.finishCreation(receipt.command().operation(), new ActorStates.CreationOutcome(null, List.of(), true));
+                    restored.finishCreation(receipt.command().operation(), new ActorStates.CreationOutcome(List.of(), true));
                     dirty = true;
                 }
             }
@@ -105,25 +107,37 @@ public final class ActorStateAuthority {
     }
     private void thread() { if (!server.isSameThread()) throw new IllegalStateException("actor server thread required"); }
     private void available() { if (recoveryFailure != null) throw new IllegalStateException("actor checkpoint unavailable; original retained", recoveryFailure); }
+    public void characterRecoveryProblem(UUID actor, String problem) {
+        thread();
+        if (problem == null) characterRecoveryProblems.remove(actor);
+        else characterRecoveryProblems.put(actor, problem);
+    }
     public String unavailable(UUID id) {
         thread();
         if (recoveryFailure != null) return "Actor checkpoint unavailable: " + recoveryFailure.getMessage();
+        if (characterRecoveryProblems.containsKey(id)) return characterRecoveryProblems.get(id);
         var missing = saved.unavailable(id);
         if (missing != null) return missing;
         var character = owner.state(id).persistent().character();
-        if (!character.created()) return null;
         var runtime = cc.sighs.tactiweave.platform.server.runtime.ServerRuntime.existingEncounter(server);
         if (runtime == null || runtime.actorStates() != this) return null;
         var encounter = runtime.encounterOf(id);
         var bound = encounter == null ? null : runtime.contentCache().find(encounter);
         if (encounter != null && (bound == null || !bound.participants().containsKey(id))) return "Encounter character catalog unavailable";
+        if (!character.created()) return null;
         var catalog = bound == null ? cc.sighs.tactiweave.platform.server.runtime.ServerRuntime.content(server).current() : bound.contentFor(id);
         var progression = character.progression();
+        for (String pack : catalog.requiredPacks(progression))
+            if (!net.neoforged.fml.ModList.get().isLoaded(pack)) return "Missing character pack: " + pack;
         var definition = catalog.classes().get(progression.classId());
         if (definition == null) return "Missing character class: " + progression.classId();
         if (!catalog.races().containsKey(progression.raceId())) return "Missing character race: " + progression.raceId();
+        if (progression.subclassId() != null && !definition.subclasses().contains(progression.subclassId()))
+            return "Missing subclass: " + progression.subclassId();
+        if (progression.subraceId() != null && !catalog.requireRace(progression.raceId()).subraces().containsKey(progression.subraceId()))
+            return "Missing subrace: " + progression.subraceId();
         if (definition.policy() != null && cc.sighs.tactiweave.platform.server.character.CharacterContentLoader.registeredPolicy(definition.policy()) == null)
-            return "Missing character policy: " + definition.policy().id() + "@" + definition.policy().version();
+            return "Missing character policy: " + definition.policy().id();
         if (character.extension() != null && !character.extension().policy().equals(definition.policy()))
             return "Character extension requires policy " + character.extension().policy();
         return null;
@@ -177,11 +191,26 @@ public final class ActorStateAuthority {
     }
     /** Trusted integration command, never a packet handler or implicit query mutation. */
     public ActorStates.State command(LiveActorContext actor, ActorStates.Command command) {
+        return submit(actor, command, null);
+    }
+
+    public ActorStates.Upgrade upgrade(UUID actor, UUID operation) {
+        thread(); requireAvailable(actor); requireAvailable(operation);
+        var receipt = owner.upgrade(operation);
+        if (receipt != null && !receipt.actor().equals(actor)) throw new IllegalArgumentException("upgrade actor mismatch");
+        return receipt;
+    }
+
+    public void commitUpgrade(LiveActorContext actor, ActorStates.Command command, ActorStates.Upgrade upgrade) {
+        submit(actor, command, java.util.Objects.requireNonNull(upgrade));
+    }
+
+    private ActorStates.State submit(LiveActorContext actor, ActorStates.Command command, ActorStates.Upgrade upgrade) {
         thread(); actor.verifyCurrent();
         requireAvailable(actor.id()); requireAvailable(command.operation());
         if (!actor.id().equals(command.actor())) throw new IllegalArgumentException("actor command identity");
         if (!draining) resumeReactions(actor);
-        if (owner.receipt(command.operation()) != null) return owner.apply(command);
+        if (upgrade == null && owner.receipt(command.operation()) != null) return owner.apply(command);
         for (var change : command.changes()) {
             if (change instanceof ActorStates.Character character && character.state().extension() != null) {
                 var extension = character.state().extension();
@@ -190,7 +219,7 @@ public final class ActorStateAuthority {
                 policy.validateExtension(extension);
             }
             if (change instanceof ActorStates.Learn learn) {
-                var definition = AbilityAdapterRegistry.definitions().require(learn.grant().ability(), learn.grant().version());
+                var definition = AbilityAdapterRegistry.definitions().require(learn.grant().ability());
                 definition.validateLearning(learn.grant().requiresPreparation());
             }
             if (change instanceof ActorStates.Apply apply) {
@@ -201,7 +230,13 @@ public final class ActorStateAuthority {
         }
         if (owner.state(actor.id()).revision() != command.expectedRevision()) throw new IllegalStateException("stale actor command");
         snapshots.validateActorState(actor, ActorStates.reduce(owner.state(actor.id()), command.changes()));
-        var result = owner.apply(command); dirty = true;
+        if (upgrade != null) {
+            owner.applyUpgrade(command, upgrade);
+            dirty = true;
+            return owner.state(actor.id());
+        }
+        var result = owner.apply(command);
+        dirty = true;
         if (!AbilityAdapterRegistry.activations().isEmpty()) {
             boolean root = !draining;
             if (root) beginReactions(command.operation());
@@ -285,7 +320,7 @@ public final class ActorStateAuthority {
         return removed;
     }
     private void enrollDefinition(LiveActorContext actor) {
-        if (!ActorDefinitions.hasProviders() || owner.state(actor.id()).revision() != 0 || ActorDefinitions.capture(actor).intrinsicGrants().isEmpty()) return;
+        if (!ActorDefinitions.hasProviders() || owner.state(actor.id()).revision() != 0 || ActorDefinitions.capture(actor).grants().isEmpty()) return;
         var operation = UUID.nameUUIDFromBytes(("actor-enrollment:" + actor.id()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
         command(actor, new ActorStates.Command(operation, actor.id(), 0, List.of()));
     }
@@ -414,7 +449,7 @@ public final class ActorStateAuthority {
                         var emission = emissions.get(output);
                         if (emission instanceof ActorStates.Change change) changes.add(change);
                         else if (emission instanceof TriggeredAbilityInvocation invocation) {
-                            var definition = AbilityAdapterRegistry.definitions().require(invocation.ability(), invocation.version());
+                            var definition = AbilityAdapterRegistry.definitions().require(invocation.ability());
                             if (definition.activation() != AbilityDefinition.Activation.TRIGGERED)
                                 throw new IllegalArgumentException("emission requires a triggered definition");
                             var source = input.getValue().binding();

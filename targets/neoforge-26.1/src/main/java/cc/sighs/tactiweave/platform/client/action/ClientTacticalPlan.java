@@ -168,7 +168,7 @@ public final class ClientTacticalPlan {
         } else target=new ActionIntent.Target(ActionIntent.TargetKind.GROUND,dimension,null,PreviewPathfinder.key(desired),-1,0,0,0);
         boolean invalid=localPreview!=null && !localPreview.stillValid();
         boolean bindingChanged = localPreview != null && ability != null && (localPreview.baseIntent == null
-            || !localPreview.baseIntent.source().equals(ability.source()) || localPreview.baseIntent.behaviorVersion() != ability.version());
+            || !localPreview.baseIntent.source().equals(ability.source()));
         boolean changed=localPreview==null || invalid || bindingChanged || !localPreview.behavior.equals(id) || !target.equals(localPreview.target)
             || !java.util.Objects.equals(desired,localPreview.requested) || hoverEntityInstance!=localPreview.entity
             || hoverEntityInstance!=null && !hoverEntityInstance.position().equals(localPreview.entityPosition);
@@ -193,11 +193,11 @@ public final class ClientTacticalPlan {
     private static ActionProtocol.AbilityChoice choice;
     private static void selectBinding(ActionProtocol.Ability ability) {
         behavior = ability.id();
-        choice = new ActionProtocol.AbilityChoice(ability.id(), ability.version(), ability.source());
+        choice = new ActionProtocol.AbilityChoice(ability.id(), ability.source());
     }
     private static java.util.Optional<ActionProtocol.Ability> selectedBinding(String id) {
         return abilities.stream().filter(a -> a.id().equals(id)
-            && (choice == null || choice.matches(a.id(), a.version(), a.source()))).findFirst();
+            && (choice == null || choice.matches(a.id(), a.source()))).findFirst();
     }
     private static ActionIntent.Target selectedTarget;
     private static ActionIntent.Capability preferredCost;
@@ -390,7 +390,7 @@ public final class ClientTacticalPlan {
         }
         else if (submitAfterQuery) {
             submitAfterQuery = false;
-            var selected = value.offers().stream().filter(o -> choice != null && choice.matches(o.intent().behaviorId(), o.intent().behaviorVersion(), o.intent().source())).findFirst();
+            var selected = value.offers().stream().filter(o -> choice != null && choice.matches(o.intent().behaviorId(), o.intent().source())).findFirst();
             if (selected.isPresent() && selected.get().failure().code() == ActionFailure.Code.NONE) choose(selected.get());
             else { phase = Phase.TARGETING; reason = selected.map(ActionProtocol.Offer::reason).orElse("目标不支持所选行为"); }
         }
@@ -413,7 +413,7 @@ public final class ClientTacticalPlan {
         if (state == null || options == null || running() || offer.failure().code() != ActionFailure.Code.NONE || !offers().contains(offer)) return;
         terminalFailure = "";
         useItem = ItemUseSelection.includes(offer.intent());
-        choice = new ActionProtocol.AbilityChoice(offer.intent().behaviorId(), offer.intent().behaviorVersion(), offer.intent().source());
+        choice = new ActionProtocol.AbilityChoice(offer.intent().behaviorId(), offer.intent().source());
         behavior = offer.intent().behaviorId(); preferredCost = offer.intent().capability();
         if (offer.intent().source().kind() == GrantEvidence.Kind.EQUIPMENT) itemSelected = true;
         queryId = null; requested = UUID.randomUUID(); phase = Phase.AWAITING_SERVER;

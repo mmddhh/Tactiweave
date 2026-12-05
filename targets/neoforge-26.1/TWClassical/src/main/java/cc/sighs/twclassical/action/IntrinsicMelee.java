@@ -27,25 +27,33 @@ public final class IntrinsicMelee extends AbilityAdapter {
         return new MeleeEffects(provider.intrinsicDamage().applyAsDouble(actor.body()),
             punch || configuredKnockback, punch, false);
     }
-    public GrantEvidence source(LiveActorContext actor, ActionIntent.Hand hand) {
-        var provider = MeleeAdapters.server().attacker(actor.body());
-        return provider == null ? null : GrantEvidence.intrinsic(provider.id(), provider.version(), actor.id(), actor.instance());
-    }
-    public String unavailable(LiveActorContext actor, ActionIntent intent, StateView state) {
-        var found = actor.level().getEntity(intent.target().entity());
-        if (!(found instanceof LivingEntity target)) return null; // Common target contract rejects non-living targets.
-        return DamageReceivers.server().find(target) == null ? "target receiver unavailable" : null;
-    }
-    public boolean canExecute(LiveActorContext actor, ActionIntent intent, Vec3 feet) {
-        var target = actor.level().getEntity(intent.target().entity());
-        if (target == null || MinecraftCoordinates.cell(BlockPos.containing(feet)).chebyshev(MinecraftCoordinates.cell(target.blockPosition())) > 1) return false;
-        var eye = feet.add(0, actor.body().getEyeHeight(), 0);
-        return actor.level().clip(new ClipContext(eye, target.getEyePosition(), ClipContext.Block.COLLIDER,
-            ClipContext.Fluid.NONE, actor.body())).getType() == HitResult.Type.MISS;
-    }
-    public cc.sighs.tactiweave.platform.network.ActionProtocol.EntityGeometry entityGeometry(LiveActorContext actor) {
-        // Points in adjacent unit cells can be just under two blocks apart along each axis.
-        return new cc.sighs.tactiweave.platform.network.ActionProtocol.EntityGeometry(Math.sqrt(12), 1, true);
+    public static final class Facts implements cc.sighs.tactiweave.platform.server.ability.MinecraftAbilityFacts {
+        public GrantEvidence source(LiveActorContext actor, ActionIntent.Hand hand) {
+            var provider = MeleeAdapters.server().attacker(actor.body());
+            return provider == null ? null : GrantEvidence.intrinsic(provider.id(), actor.id(), actor.instance());
+        }
+        public String unavailable(LiveActorContext actor, ActionIntent intent, StateView state) {
+            var found = actor.level().getEntity(intent.target().entity());
+            if (!(found instanceof LivingEntity target)) return null; // Common target contract rejects non-living targets.
+            return DamageReceivers.server().find(target) == null ? "target receiver unavailable" : null;
+        }
+        public boolean canExecute(LiveActorContext actor, ActionIntent intent, Vec3 feet) {
+            var target = actor.level().getEntity(intent.target().entity());
+            if (target == null) return false;
+            if (actor.body() instanceof ServerPlayer player) {
+                if (feet.distanceToSqr(target.position()) > Math.pow(cc.sighs.tactiweave.platform.server.character.PlayerWeaponRules.meleeReach(player), 2)) return false;
+            } else if (MinecraftCoordinates.cell(BlockPos.containing(feet)).chebyshev(MinecraftCoordinates.cell(target.blockPosition())) > 1) return false;
+            var eye = feet.add(0, actor.body().getEyeHeight(), 0);
+            return actor.level().clip(new ClipContext(eye, target.getEyePosition(), ClipContext.Block.COLLIDER,
+                ClipContext.Fluid.NONE, actor.body())).getType() == HitResult.Type.MISS;
+        }
+        public cc.sighs.tactiweave.platform.network.ActionProtocol.EntityGeometry entityGeometry(LiveActorContext actor) {
+            if (actor.body() instanceof ServerPlayer player)
+                return new cc.sighs.tactiweave.platform.network.ActionProtocol.EntityGeometry(
+                    cc.sighs.tactiweave.platform.server.character.PlayerWeaponRules.meleeReach(player), 0, true);
+            // Points in adjacent unit cells can be just under two blocks apart along each axis.
+            return new cc.sighs.tactiweave.platform.network.ActionProtocol.EntityGeometry(Math.sqrt(12), 1, true);
+        }
     }
     public void start(LiveActorContext actor, AbilityExecutionContext execution) {
         execution.melee();

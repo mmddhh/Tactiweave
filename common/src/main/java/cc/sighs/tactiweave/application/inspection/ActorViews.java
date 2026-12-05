@@ -25,7 +25,7 @@ public final class ActorViews {
                 throw new IllegalArgumentException("mixed character sample");
         }
     }
-    public record Spell(UUID grant, String ability, int version, String origin, boolean prepared, String unavailable) {}
+    public record Spell(UUID grant, String ability, String origin, boolean prepared, String unavailable) {}
     public record Spellbook(UUID actor, long revision, List<Spell> learned, List<AbilityBinding> available) {
         public Spellbook { learned = List.copyOf(learned); available = List.copyOf(available); }
     }
@@ -44,8 +44,8 @@ public final class ActorViews {
         var entries = new ArrayList<Spell>();
         state.persistent().grants().values().stream().sorted(Comparator.comparing(ActorPersistentState.Learned::id)).forEach(grant -> {
             boolean prepared = !grant.requiresPreparation() || state.persistent().prepared().contains(grant.id());
-            String reason = registry.find(grant.ability(), grant.version()) == null ? "DEFINITION_UNAVAILABLE" : prepared ? "" : "NOT_PREPARED";
-            entries.add(new Spell(grant.id(), grant.ability(), grant.version(), grant.origin(), prepared, reason));
+            String reason = registry.find(grant.ability()) == null ? "DEFINITION_UNAVAILABLE" : prepared ? "" : "NOT_PREPARED";
+            entries.add(new Spell(grant.id(), grant.ability(), grant.origin(), prepared, reason));
         });
         return new Spellbook(snapshot.actor(), state.revision(), entries, snapshot.abilities());
     }

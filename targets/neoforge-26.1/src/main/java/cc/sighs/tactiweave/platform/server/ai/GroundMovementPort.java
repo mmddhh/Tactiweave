@@ -23,7 +23,9 @@ import net.minecraft.world.phys.Vec3;
 
 /** Fixed .84 ground translation; path weights are estimates, never movement charges. */
 public final class GroundMovementPort implements MovementPorts.Port {
-    public boolean matches(Mob actor) { return actor instanceof PathfinderMob && actor.getNavigation() instanceof GroundPathNavigation; }
+    public boolean matches(Mob actor) { return actor instanceof PathfinderMob && (actor.getNavigation() instanceof GroundPathNavigation
+            || actor.getNavigation() instanceof net.minecraft.world.entity.ai.navigation.AmphibiousPathNavigation
+            || actor.getNavigation() instanceof net.minecraft.world.entity.ai.navigation.WaterBoundPathNavigation); }
     public ActionIntent opportunity(LiveActorContext actor, StateView encounter, OperationRecord.Result previous) {
         return MinecraftMovementOpportunities.movement(actor, encounter, previous);
     }

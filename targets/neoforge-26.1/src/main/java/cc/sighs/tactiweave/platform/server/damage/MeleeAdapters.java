@@ -14,20 +14,20 @@ import net.minecraft.world.entity.LivingEntity;
  * Register during construction, before common setup; no hot replacement of running contracts.
  */
 public final class MeleeAdapters {
-    public record Attacker(String id, int version, Predicate<LivingEntity> matches,
+    public record Attacker(String id, Predicate<LivingEntity> matches,
                            java.util.function.ToDoubleFunction<LivingEntity> intrinsicDamage,
                            int priority, Set<String> overrides) {
         public Attacker {
-            metadata(id, version); Objects.requireNonNull(matches); Objects.requireNonNull(intrinsicDamage);
+            metadata(id); Objects.requireNonNull(matches); Objects.requireNonNull(intrinsicDamage);
             overrides = Set.copyOf(overrides);
             if (overrides.contains(id) || overrides.size() > 64) throw new IllegalArgumentException("invalid attacker overrides");
         }
-        public Attacker(String id, int version, Predicate<LivingEntity> matches,
+        public Attacker(String id, Predicate<LivingEntity> matches,
                         java.util.function.ToDoubleFunction<LivingEntity> intrinsicDamage) {
-            this(id, version, matches, intrinsicDamage, 0, Set.of());
+            this(id, matches, intrinsicDamage, 0, Set.of());
         }
-        public Attacker(String id, int version, Predicate<LivingEntity> matches) {
-            this(id, version, matches, e -> e instanceof ServerPlayer ? 1.0 : e.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE));
+        public Attacker(String id, Predicate<LivingEntity> matches) {
+            this(id, matches, e -> e.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE));
         }
     }
     private final Map<String, Attacker> attackers = new LinkedHashMap<>();
@@ -72,8 +72,8 @@ public final class MeleeAdapters {
         if (frozen) throw new IllegalStateException("melee registry is frozen");
         if (size >= 64) throw new IllegalStateException("melee registry capacity exceeded");
     }
-    private static void metadata(String id, int version) {
-        if (id == null || id.length() > 128 || !id.matches("[a-z0-9_.-]+:[a-z0-9_./-]+") || version < 1)
+    private static void metadata(String id) {
+        if (id == null || id.length() > 128 || !id.matches("[a-z0-9_.-]+:[a-z0-9_./-]+"))
             throw new IllegalArgumentException("melee adapter metadata");
     }
 }

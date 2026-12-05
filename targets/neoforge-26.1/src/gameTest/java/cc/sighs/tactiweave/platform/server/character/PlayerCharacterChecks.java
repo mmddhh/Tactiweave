@@ -20,12 +20,12 @@ import cc.sighs.tactiweave.platform.server.runtime.ServerRuntime;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 
-/** Platform seam: creator content, actor persistence and native max-health binding agree. */
+/** Platform seam: creation, encounter conversions and native XP settlement agree. */
 public final class PlayerCharacterChecks {
     private PlayerCharacterChecks() {}
 
     public static void registerPolicy() {
-        var id = new cc.sighs.tactiweave.domain.character.CharacterPolicy.Reference("test:alternate_creation", 1);
+        var id = new cc.sighs.tactiweave.domain.character.CharacterPolicy.Reference("test:alternate_creation");
         CharacterContentLoader.registerPolicy(id, new cc.sighs.tactiweave.domain.character.CharacterPolicy() {
             public ExperienceTable experienceTable(cc.sighs.tactiweave.domain.character.CatalogDefaults defaults) {
                 return new ExperienceTable(List.of(0, 50, 250));
@@ -36,13 +36,13 @@ public final class PlayerCharacterChecks {
                     cc.sighs.tactiweave.domain.character.CharacterRace race, ActorStates.Creation selection) {
                 if (selection.bought().strength() != 12) throw new IllegalArgumentException("fixture requires strength 12");
                 return new cc.sighs.tactiweave.domain.character.CharacterState(
-                    new cc.sighs.tactiweave.domain.character.Progression(race.id(), null, definition.id(), null, 1, 0, 0, Set.of()),
+                    new cc.sighs.tactiweave.domain.character.Progression(race.id(), null, definition.id(), null, 1, 0, Set.of()),
                     selection.bought(), new cc.sighs.tactiweave.domain.character.CharacterState.Extension(id, Map.of("training", "veteran")));
             }
             public void validateExtension(cc.sighs.tactiweave.domain.character.CharacterState.Extension extension) {
                 if (!Map.of("training", "veteran").equals(extension.values())) throw new IllegalArgumentException("invalid fixture training");
             }
-            public int maxHealth(cc.sighs.tactiweave.domain.character.CharacterClass definition,
+            public int healthBonus(cc.sighs.tactiweave.domain.character.CharacterClass definition,
                                  cc.sighs.tactiweave.domain.character.CharacterState state) {
                 validateExtension(state.extension());
                 return 25 + state.progression().level();
@@ -65,13 +65,14 @@ public final class PlayerCharacterChecks {
         var trace = cc.sighs.tactiweave.platform.server.damage.DamageResolution.attackTrace(java.util.UUID.randomUUID(),player.getUUID(),
             mode,launched.roll(),10,launched.input().baseDamage(),0,launched.damage(),false,0,0,null);
         int capturedSamples = samples[0];
-        var impact = resolution.resolveAttack(encounter,10,0,999,mode,trace,3,profile);
-        helper.assertTrue(impact.equals(launched) && samples[0] == capturedSamples,
+        var impact = resolution.resolveAttack(encounter,10,0,4,mode,trace,3,profile);
+        helper.assertTrue(impact.input().baseDamage() == 4 + launched.input().baseDamage() && impact.roll().equals(launched.roll()) && samples[0] == capturedSamples,
             "captured ranged damage or attack dice were rolled again at impact");
+        player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(24);
         var state = PlayerCharacterService.create(player, "fighter", "human",
             new AbilityScores(15, 15, 14, 10, 8, 8));
         helper.assertTrue(state.created() && state.progression().level() == 1, "level-1 character not created");
-        helper.assertTrue(Math.abs(player.getMaxHealth() - 12.0F) < 0.001F, "class hit-die max health not applied");
+        helper.assertTrue(Math.abs(player.getMaxHealth() - 24.0F) < 0.001F, "creation modified native max health");
         var persisted = ServerRuntime.encounters(player.level().getServer()).actorStates()
             .state(player.getUUID()).persistent().character();
         helper.assertTrue(persisted.equals(state), "character state did not reach the actor owner");
@@ -95,30 +96,28 @@ public final class PlayerCharacterChecks {
         var changedWeapons = new java.util.HashMap<>(content.weapons());
         changedWeapons.remove("dndturn:iron_longsword");
         var different = new cc.sighs.tactiweave.domain.character.RulesCatalog("different-equipment",content.classes(),content.races(),content.mobs(),changedWeapons,changedArmor,content.defaults());
-        helper.assertTrue(PlayerArmorRules.armorClass(player,state,content)==18 && PlayerArmorRules.armorClass(player,state,different)==20,
+        helper.assertTrue(PlayerArmorRules.armorBonus(player,state,content)==18 && PlayerArmorRules.armorBonus(player,state,different)==20,
             "armor execution ignored the supplied immutable catalog");
         helper.assertTrue(PlayerWeaponRules.profileFor(state,"dndturn:iron_longsword",true,content)!=null
             && PlayerWeaponRules.profileFor(state,"dndturn:iron_longsword",true,different)==null,
             "weapon execution read a static/latest definition outside its catalog");
         player.setItemSlot(armorSlots[0], new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DIAMOND_HELMET));
-        helper.assertTrue(PlayerArmorRules.armorClass(player, state, content) == 13,
+        helper.assertTrue(PlayerArmorRules.armorBonus(player, state, content) == 13,
             "equal-valued armor from a different set must not complete the set");
         for (var slot : armorSlots) player.setItemSlot(slot, net.minecraft.world.item.ItemStack.EMPTY);
 
-        var pinnedClass = new cc.sighs.tactiweave.domain.character.CharacterClass(state.progression().classId(), 1,
+        var pinnedClass = new cc.sighs.tactiweave.domain.character.CharacterClass(state.progression().classId(),
             "Pinned fighter", 10, Set.of(), Set.of(), 3, List.of(), Map.of());
         var pinnedClasses = new java.util.HashMap<>(content.classes());
         pinnedClasses.put(pinnedClass.id(), pinnedClass);
         var pinnedCatalog = new cc.sighs.tactiweave.domain.character.RulesCatalog("pinned-saves", pinnedClasses,
             content.races(), content.mobs(), content.weapons(), content.armor(), content.defaults());
-        var participant = new ParticipantContent(player.getUUID(), "dndturn:player", 1, state,
-            pinnedClass, content.requireRace(state.progression().raceId()), null, pinnedCatalog.revision());
+        var participant = new ParticipantContent(player.getUUID(), "dndturn:player", state, "minecraft:player", pinnedCatalog.revision());
         var pinned = new EncounterContent(java.util.UUID.randomUUID().toString(), pinnedCatalog,
             java.util.Map.of(player.getUUID(), participant));
         boolean rejectedBinding = false;
         try {
-            var mismatched = new ParticipantContent(player.getUUID(), "dndturn:player", 1, state,
-                content.requireClass(state.progression().classId()), participant.characterRace(), null, pinnedCatalog.revision());
+            var mismatched = new ParticipantContent(player.getUUID(), "dndturn:player", state, "minecraft:player", content.revision());
             new EncounterContent(pinned.encounterId(), pinnedCatalog, java.util.Map.of(player.getUUID(), mismatched));
         } catch (IllegalArgumentException expected) { rejectedBinding = true; }
         helper.assertTrue(rejectedBinding, "restored participant accepted class semantics from another catalog");
@@ -130,20 +129,30 @@ public final class PlayerCharacterChecks {
             "saving throw changed after content reload");
         player.setHealth(3);
         var reward = UUID.randomUUID();
-        var unchanged = PlayerCharacterService.awardExperience(player, reward, 1);
-        helper.assertTrue(PlayerCharacterService.awardExperience(player, reward, 1).equals(unchanged),
+        NativeExperience.reward(player, reward, 1);
+        helper.assertTrue(!NativeExperience.reward(player, reward, 1),
             "repeated reward did not return its recorded character state");
         boolean conflict = false;
-        try { PlayerCharacterService.awardExperience(player, reward, 2); }
+        try { NativeExperience.reward(player, reward, 2); }
         catch (IllegalStateException expected) { conflict = true; }
         helper.assertTrue(conflict, "reward accepted a conflicting amount");
-        helper.assertTrue(unchanged.progression().level() == 1 && player.getHealth() == 3,
+        helper.assertTrue(NativeExperience.balance(player) == 1 && player.getHealth() == 3,
             "non-level XP healed an injured player");
-        var levelled = PlayerCharacterService.addExperience(player, 299);
-        helper.assertTrue(levelled.progression().experience() == 300, "reward retry changed the balance");
+        try {
+            upgrade(player);
+            helper.fail("insufficient XP accepted");
+        } catch (IllegalStateException expected) { helper.assertTrue(NativeExperience.balance(player) == 1, "failed upgrade charged XP"); }
+        player.giveExperiencePoints(312);
+        var original = ServerRuntime.encounters(player.level().getServer()).actorStates().state(player.getUUID());
+        var paid = new NativeExperience.Debit(original.revision(), 300);
+        var operation = PlayerCharacterService.levelOperation(player, 2);
+        NativeExperience.confirmDebit(player, operation, paid);
+        PlayerCharacterService.restoreFeatures(player);
+        var levelled = PlayerCharacterService.levelUp(player, original.revision(), 2, 300);
+        helper.assertTrue(NativeExperience.balance(player) == 13, "reward retry changed the balance");
         helper.assertTrue(player.getHealth() == 3, "level-up maximum health refresh healed an injured player");
-        helper.assertTrue(levelled.progression().level() == 2, "XP threshold did not raise the level");
-        helper.assertTrue(Math.abs(player.getMaxHealth() - 20.0F) < 0.001F, "level-up max health expectation mismatch");
+        helper.assertTrue(levelled.level() == 2, "XP threshold did not raise the level");
+        helper.assertTrue(Math.abs(player.getMaxHealth() - 24.0F) < 0.001F, "upgrade modified native max health");
         var resources = new CharacterResources(player);
         String wind = "twclassical:second_wind", surge = "twclassical:action_surge";
         var before = resources.pools();
@@ -174,7 +183,9 @@ public final class PlayerCharacterChecks {
         helper.assertTrue(fighter.attacks().get(3) == 1 && fighter.attacks().get(4) == 2
                 && fighter.attacks().get(10) == 3 && fighter.attacks().get(19) == 4, "fighter Extra Attack progression");
         checkClassicalRestAndPreparation(helper, player, resources);
-        PlayerCharacterService.addExperience(player, 2400);
+        player.giveExperiencePoints(2400);
+        upgrade(player);
+        upgrade(player);
         var actors = ServerRuntime.encounters(player.level().getServer()).actorStates();
         long revision = actors.state(player.getUUID()).revision();
         String choice = "{\"mode\":\"plus2\",\"abilities\":[\"con\"],\"revision\":\"%d\"}";
@@ -185,8 +196,8 @@ public final class PlayerCharacterChecks {
         player.setHealth(3);
         float maximum = player.getMaxHealth();
         CharacterAsi.apply(player, choice.formatted(revision));
-        helper.assertTrue(player.getHealth() == 3 && player.getMaxHealth() == maximum + 4,
-                "level four Constitution improvement did not preserve injuries or update maximum HP");
+        helper.assertTrue(player.getHealth() == 3 && player.getMaxHealth() == maximum,
+                "ASI modified native health outside an encounter");
         checkCreationDelivery(helper);
         checkStartingShot(helper, "ranger", "0", "iron_longbow", "iron_arrow");
         checkStartingShot(helper, "rogue", "0", "iron_shortbow", "iron_arrow");
@@ -258,15 +269,27 @@ public final class PlayerCharacterChecks {
             boolean denied = false;
             try { commands.execute("tactiweave character xp add 300", cleric.createCommandSourceStack()); }
             catch (com.mojang.brigadier.exceptions.CommandSyntaxException expected) { denied = true; }
-            helper.assertTrue(denied && actors.state(cleric.getUUID()).persistent().character().progression().experience() == 0,
+            helper.assertTrue(denied && NativeExperience.balance(cleric) == 0,
                 "non-admin experience command was accepted");
             for (String criterion : milestone.value().criteria().keySet()) cleric.getAdvancements().award(milestone, criterion);
             helper.assertTrue(commands.execute("tactiweave milestones", cleric.createCommandSourceStack()) == 300
                 && commands.execute("tactiweave milestones", cleric.createCommandSourceStack()) == 0
-                && actors.state(cleric.getUUID()).persistent().character().progression().level() == 2,
+                && NativeExperience.balance(cleric) >= 300 && actors.state(cleric.getUUID()).persistent().character().progression().level() == 1,
                 "milestone claim must grant experience exactly once");
         } catch (com.mojang.brigadier.exceptions.CommandSyntaxException e) { throw new IllegalStateException(e); }
     }
+    private static cc.sighs.tactiweave.domain.character.CharacterState upgrade(ServerPlayer player) {
+        var actors = ServerRuntime.encounters(player.level().getServer()).actorStates();
+        var state = actors.state(player.getUUID());
+        var character = state.persistent().character();
+        var sheet = com.google.gson.JsonParser.parseString(CharacterSheet.json(player, character)).getAsJsonObject();
+        int level = character.progression().level() + 1;
+        int cost = sheet.get("upgradeCost").getAsInt();
+        PlayerCharacterService.levelUp(player, state.revision(), level, cost);
+        PlayerCharacterService.levelUp(player, state.revision(), level, cost);
+        return ServerRuntime.encounters(player.level().getServer()).actorStates().state(player.getUUID()).persistent().character();
+    }
+
     private static void worldClassGrowth(GameTestHelper helper) {
         var player = TestPlayers.creative(helper);
         var server = player.level().getServer();
@@ -274,9 +297,9 @@ public final class PlayerCharacterChecks {
         var directory = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)
             .resolve("dndturn-content/classes");
         String definition = """
-            {"id":"test:fighter","version":1,"name":"Fixture","hit_die":8,"saves":["con"],
-             "policy":{"id":"test:alternate_creation","version":1},
-             "asi_levels":[2],"subclass_level":1,"subclasses":["test:sample"],"equipment":{"base":[]}}
+            {"id":"test:fighter","name":"Fixture","hit_die":8,"saves":["con"],
+             "policy":"test:alternate_creation",
+             "asi_levels":[2],"subclass_level":1,"equipment":{"base":[]}}
             """;
         try {
             java.nio.file.Files.createDirectories(directory);
@@ -285,10 +308,11 @@ public final class PlayerCharacterChecks {
                 java.nio.file.Files.writeString(file, definition);
                 var accepted = catalogs.reload();
                 PlayerCharacterService.create(player, "test:fighter", "human", new AbilityScores(12,12,12,12,12,12));
-                helper.assertTrue(player.getMaxHealth() == 26, "alternate provider creation or HP policy was bypassed");
-                var levelled = PlayerCharacterService.addExperience(player, 50);
+                helper.assertTrue(player.getMaxHealth() == 20, "creation modified native HP");
+                player.giveExperiencePoints(50);
+                var levelled = upgrade(player);
                 var sheet = com.google.gson.JsonParser.parseString(CharacterSheet.json(player, levelled)).getAsJsonObject();
-                helper.assertTrue(levelled.progression().level() == 2 && sheet.get("expToNext").getAsInt() == 250
+                helper.assertTrue(levelled.progression().level() == 2 && sheet.get("upgradeCost").getAsInt() == 200
                     && sheet.get("weightCapacity").getAsInt() == 75, "alternate growth or page policy was bypassed");
                 helper.assertTrue(levelled.progression().pendingAsi() == 1
                     && levelled.progression().classId().equals("test:fighter"), "world class lost its own ASI schedule");
@@ -419,7 +443,7 @@ public final class PlayerCharacterChecks {
             var receipt = PlayerCharacterService.submit(player, operation, selection);
             helper.assertTrue(receipt.unknown() && receipt.grants().size() == 2
                 && receipt.grants().getFirst().dropped() == 1 && level.getEntity(receipt.grants().getFirst().dropEntity()) != null
-                && receipt.grants().getLast().dropped() == 0 && receipt.maxHealth() == player.getMaxHealth(),
+                && receipt.grants().getLast().dropped() == 0,
                 "post-commit cancellation lost health, confirmed drop or unknown result");
             helper.assertTrue(PlayerCharacterService.submit(player, operation, selection).equals(receipt) && attempts[0] == 2,
                 "interrupted kit replayed on retry");

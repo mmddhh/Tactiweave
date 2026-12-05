@@ -26,6 +26,9 @@ public final class SpatialMovementPort implements MovementPorts.Port {
     private final cc.sighs.tactiweave.platform.server.ai.GroundMovementPort ground = new cc.sighs.tactiweave.platform.server.ai.GroundMovementPort();
     private static final int SEARCH_LIMIT = 32;
 
+    @Override public boolean flies(Mob actor) { return actor instanceof Vex || actor instanceof Ghast; }
+    @Override public boolean climbs(Mob actor) { return actor instanceof Spider && actor.horizontalCollision; }
+
     @Override
     public boolean matches(Mob actor) {
         return actor instanceof Vex || actor instanceof Ghast || actor instanceof Guardian || actor instanceof Spider;
@@ -77,7 +80,7 @@ public final class SpatialMovementPort implements MovementPorts.Port {
 
     private static ActionIntent movement(StateView encounter, Vec3 next) {
         var cell = MinecraftCoordinates.cell(BlockPos.containing(next));
-        return new ActionIntent("dndturn:move", 1, ActionIntent.Capability.MOVE,
+        return new ActionIntent("dndturn:move", ActionIntent.Capability.MOVE,
             new ActionIntent.Target(ActionIntent.TargetKind.GROUND, encounter.region().dimension(),
                 null, cell, -1, 0, 0, 0), GrantEvidence.basic());
     }

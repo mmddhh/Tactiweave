@@ -24,6 +24,8 @@ public final class EnvironmentTntChecks {
         for (var pos:BlockPos.betweenClosed(base.offset(-7,-1,-7),base.offset(7,4,7)))
             level.setBlockAndUpdate(pos,pos.getY()<base.getY()?Blocks.OBSIDIAN.defaultBlockState():Blocks.AIR.defaultBlockState());
         var player=TestPlayers.survival(helper); player.setPos(base.getX()+.5,base.getY(),base.getZ()+.5);
+        player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(200);
+        player.setHealth(player.getMaxHealth());
         // The player-centered field only admits entities with an actual hostile lock; a passive cow
         // no longer joins. A husk that targets the player gives the TNT a real member victim, and
         // unlike a zombie it does not burn down to its 1 HP before the fixture starts.
@@ -71,7 +73,9 @@ public final class EnvironmentTntChecks {
                             if (fuse > steps) {
                                 helper.assertTrue(!tnt.isRemoved() && tnt.getFuse() == fuse - steps,
                                     "environment window consumed the wrong TNT steps: before=" + fuse
-                                        + " remaining=" + tnt.getFuse() + " budget=" + steps);
+                                        + " remaining=" + tnt.getFuse() + " budget=" + steps
+                                        + " member=" + service.encounterOf(player.getUUID()) + " player=" + player.position()
+                                        + " tnt=" + tnt.position() + " phase=" + (service.encounterOf(player.getUUID()) == null ? "closed" : service.state(id).phase()));
                                 waitThenAdvance();
                             } else {
                                 helper.assertTrue(tnt.isRemoved() && !victim.isAlive(),"vanilla explosion did not damage member");

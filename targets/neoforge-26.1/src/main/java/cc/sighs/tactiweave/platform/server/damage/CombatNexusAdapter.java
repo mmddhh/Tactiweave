@@ -42,12 +42,21 @@ public final class CombatNexusAdapter {
         var world = CombatAccess.find((WorldLookup) level).orElseThrow();
         var source = new CombatSource(NexusId.parse(ability), Optional.of(healer.getUUID()), Optional.empty());
         var heal = new io.github.fatalitaya.combatnexus.combat.healing.api.HealingRequest(world.issue(CombatOperation.HEALING), target.getUUID(), source,
-            io.github.fatalitaya.combatnexus.combat.healing.api.HealingRequest.Reason.SKILL, amount, Optional.of(healer.getUUID()));
+            io.github.fatalitaya.combatnexus.combat.healing.api.HealingRequest.Reason.SKILL, amount / healthScale(level, target), Optional.of(healer.getUUID()));
         try (var session = world.drivers().bind(Objects.requireNonNull(registration), target.getUUID(),
                 Set.of(DriverScope.NUMERICAL), Optional.empty())) {
             return session.heal(heal);
         }
     }
+    /** Convert encounter HP to native units at the settlement boundary. */
+    private static double healthScale(ServerLevel level, LivingEntity target) {
+        if (!(target instanceof net.minecraft.server.level.ServerPlayer)) return 1;
+        var runtime = cc.sighs.tactiweave.platform.server.runtime.ServerRuntime.existingEncounter(level.getServer());
+        var encounter = runtime == null ? null : runtime.encounterOf(target.getUUID());
+        if (encounter == null) return 1;
+        return runtime.contentCache().find(encounter).healthScale(target.getUUID(), target.getMaxHealth());
+    }
+
     public static boolean incoming(LivingIncomingDamageEvent event) {
         var applying = APPLYING.get();
         if (applying == null || !applying.session().applyingDamage(event.getEntity(), event.getSource())
@@ -85,6 +94,7 @@ public final class CombatNexusAdapter {
         if (APPLYING.get() != null) throw new IllegalStateException("Nested numerical application requires a child boundary");
         var world = CombatAccess.find((WorldLookup) level).orElseThrow();
         try (var session = world.drivers().bind(Objects.requireNonNull(registration), target.getUUID(), Set.of(DriverScope.NUMERICAL), Optional.empty())) {
+            amount = (float) (amount / healthScale(level, target));
             var damage = new ResolvedDamage(request,
                 new CombatSource(DRIVER, Optional.ofNullable(source.getEntity()).map(net.minecraft.world.entity.Entity::getUUID), Optional.empty()),
                 NexusId.parse(nativeType), List.of(new ResolvedDamage.Component(NexusId.parse(channel), amount)));

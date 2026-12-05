@@ -116,7 +116,9 @@ public final class GateMeleeChecks {
                     h.assertTrue(result.outcome()==OperationRecord.Outcome.COMPLETED,item+" attack failed: "+results);
                     var trace = results.stream().filter(r -> r.snapshot().kind()==OperationRecord.Kind.ATTACK)
                         .map(OperationRecord.Result::damageTrace).filter(Objects::nonNull).findFirst().orElseThrow();
-                    h.assertTrue(item == Items.STONE ? trace.weaponDamage()==0 : trace.weaponDamage()>0,"wrong item damage input");
+                    h.assertTrue(trace.weaponDamage() == item.getDefaultInstance().getOrDefault(net.minecraft.core.component.DataComponents.ATTRIBUTE_MODIFIERS,
+                        net.minecraft.world.item.component.ItemAttributeModifiers.EMPTY).compute(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE,
+                        player.getAttributeBaseValue(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE), net.minecraft.world.entity.EquipmentSlot.MAINHAND),"wrong item damage input");
                     if (trace.hit() && trace.tacticalDamage()>0)
                         h.assertTrue(trace.vanillaAccepted() && trace.evidence().application() != null
                             && trace.evidence().application().outcome() == OperationRecord.Outcome.COMPLETED
@@ -147,7 +149,7 @@ public final class GateMeleeChecks {
                     @Override public int nextInt(int bound) { return 14; }
                 });
                 float health = player.getHealth();
-                player.hurtServer(level, level.damageSources().mobAttack(mob), 100);
+                player.hurtServer(level, level.damageSources().mobAttack(mob), 4);
                 var intrusion = service.lifecycle().results(intrusionEncounter, 0, 128).results().stream()
                     .filter(r -> r.snapshot().kind() == OperationRecord.Kind.ATTACK
                         && r.snapshot().owner().equals(mob.getUUID())).findFirst().orElseThrow();
@@ -169,7 +171,7 @@ public final class GateMeleeChecks {
                 int count = service.lifecycle().results(intrusionEncounter, 0, 128).results().size();
                 float after = player.getHealth();
                 player.invulnerableTime = 0;
-                player.hurtServer(level, level.damageSources().mobAttack(mob), 100);
+                player.hurtServer(level, level.damageSources().mobAttack(mob), 4);
                 h.assertTrue(player.getHealth() == after
                     && service.lifecycle().results(intrusionEncounter, 0, 128).results().size() == count,
                     "repeated native callback settled a second intrusion");
@@ -180,7 +182,11 @@ public final class GateMeleeChecks {
     private static void classicalTurn(GameTestHelper h, EncounterRuntime service, net.minecraft.server.level.ServerPlayer player, LivingEntity mob) {
         var scores = new cc.sighs.tactiweave.domain.character.AbilityScores(15, 15, 14, 10, 8, 8);
         cc.sighs.tactiweave.platform.server.character.PlayerCharacterService.create(player, "fighter", "human", scores);
-        cc.sighs.tactiweave.platform.server.character.PlayerCharacterService.addExperience(player, 6500);
+        player.giveExperiencePoints(6500);
+        for (int level = 2; level <= 5; level++)
+            cc.sighs.tactiweave.platform.server.character.PlayerCharacterService.levelUp(player,
+                service.actorStates().state(player.getUUID()).revision(), level,
+                new int[] {300, 600, 1800, 3800}[level - 2]);
         cc.sighs.tactiweave.platform.server.character.CharacterSubclass.apply(player, "dndturn:champion");
         var resources = new cc.sighs.tactiweave.platform.server.character.CharacterResources(player);
         resources.settle(resources.reserve(Map.of("twclassical:second_wind", 1)), true);
@@ -190,6 +196,11 @@ public final class GateMeleeChecks {
         service.lifecycle().requestStart(player, UUID.randomUUID());
         var encounter = service.encounterOf(player.getUUID());
         h.assertTrue(encounter != null, "fighter encounter missing");
+        var character = service.actorStates().state(player.getUUID()).persistent().character();
+        var sheet = com.google.gson.JsonParser.parseString(cc.sighs.tactiweave.platform.server.character.CharacterSheet.json(player, character)).getAsJsonObject();
+        h.assertTrue(sheet.get("hpMax").getAsDouble() > player.getMaxHealth()
+            && Math.abs(sheet.get("hp").getAsDouble() / sheet.get("hpMax").getAsDouble()
+                - player.getHealth() / player.getMaxHealth()) < 0.00001, "encounter HP conversion changed the native health fraction");
         for (int n = 0; n < 3 && !player.getUUID().equals(service.state(encounter).current()); n++)
             service.combat().endCurrentTurn(encounter, UUID.randomUUID(), service.state(encounter).version());
         var dimension = player.level().dimension().identifier().toString();

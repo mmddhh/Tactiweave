@@ -336,6 +336,9 @@ public final class EncounterRuntime {
             public boolean active() { return ServerRuntime.existingEncounter(server) == EncounterRuntime.this; }
             public boolean closing() { return closing; }
             public void cancelAction(UUID actor, String reason) { if (actions != null) actions.cancel(actor, reason); }
+            public boolean resumeGroundMove(Mob mob, AbilityCheckpoint checkpoint) {
+                return actions().resumeGroundMove(mob, checkpoint);
+            }
             public boolean actionRunning(UUID actor) { return actions != null && actions.running(actor); }
             public boolean actionControlFault(UUID actor) { return actions != null && actions.controlFault(actor); }
             public void drainImmediateTriggers(LiveActorContext actor, UUID encounter, UUID parent) { EncounterRuntime.this.drainImmediateTriggers(actor, encounter, parent); }

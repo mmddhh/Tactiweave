@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class TacticalEffectStateTest {
     private final UUID actor = UUID.randomUUID(), source = UUID.randomUUID();
     private EffectDefinition definition(EffectDefinition.InstancePolicy policy, EffectDefinition.Overflow overflow) {
-        return new EffectDefinition("test:effect", 1, EffectDefinition.Clock.TURN_END,
+        return new EffectDefinition("test:effect", EffectDefinition.Clock.TURN_END,
                 EffectDefinition.Stacking.STACK, 3, false, true,
                 List.of(new EffectDefinition.Modifier(new StatKey("test:constant"), EffectDefinition.Operator.ADD, 2, EffectDefinition.Scaling.CONSTANT),
                         new EffectDefinition.Modifier("test:scaled", EffectDefinition.Operator.ADD, -1)), List.of(), Set.of("test:debuff"),
@@ -31,7 +31,7 @@ class TacticalEffectStateTest {
     }
     @Test void chargedTargetAndRemainingTurnsSurviveRestoreAndExpireOnce() {
         var owner = new ActorStates();
-        var timer = new EffectDefinition("test:charge", 1, EffectDefinition.Clock.TURN_START,
+        var timer = new EffectDefinition("test:charge", EffectDefinition.Clock.TURN_START,
             EffectDefinition.Stacking.REJECT, 1, false, true, List.of(), List.of());
         var operation = UUID.randomUUID();
         var binding = new EffectInstance.TargetBinding(UUID.randomUUID(), "beam");
@@ -50,7 +50,7 @@ class TacticalEffectStateTest {
 
     @Test void learnedBindingsFollowPreparationRevocationAndInstanceWithoutMutatingSnapshots() {
         var registry = new cc.sighs.tactiweave.domain.ability.AbilityRegistry();
-        var ability = new cc.sighs.tactiweave.domain.ability.AbilityDefinition("test:learned", 1, "Learned",
+        var ability = new cc.sighs.tactiweave.domain.ability.AbilityDefinition("test:learned", "Learned",
                 cc.sighs.tactiweave.domain.action.ActionIntent.Capability.USE_ITEM,
                 Set.of(cc.sighs.tactiweave.domain.action.ActionIntent.TargetKind.SELF),
                 cc.sighs.tactiweave.domain.ability.AbilityDefinition.Activation.CONTINUOUS,
@@ -61,7 +61,7 @@ class TacticalEffectStateTest {
         registry.register(ability); registry.freeze();
         assertThrows(IllegalArgumentException.class, () -> ability.validateLearning(false));
         var owner = new ActorStates(); var grant = UUID.randomUUID(); var instance = UUID.randomUUID();
-        apply(owner, new ActorStates.Learn(new cc.sighs.tactiweave.domain.actor.ActorPersistentState.Learned(grant, ability.id(), 1, "test:admin", true, 1)));
+        apply(owner, new ActorStates.Learn(new cc.sighs.tactiweave.domain.actor.ActorPersistentState.Learned(grant, ability.id(), "test:admin", true, 1)));
         assertTrue(ActorCompilation.bindings(actor, instance, owner.state(actor), registry).isEmpty());
         apply(owner, new ActorStates.Prepare(Set.of(grant)));
         var bound = ActorCompilation.bindings(actor, instance, owner.state(actor), registry);
@@ -94,13 +94,13 @@ class TacticalEffectStateTest {
         assertEquals(ActorCompilation.stat(after, "test:scaled", 10), explanation.value());
         assertEquals(first.id(), explanation.contributions().get(0).effect());
         assertEquals(3, explanation.contributions().get(0).scale());
-        var ability = new cc.sighs.tactiweave.domain.ability.AbilityDefinition("test:passive", 1, "Passive",
+        var ability = new cc.sighs.tactiweave.domain.ability.AbilityDefinition("test:passive", "Passive",
                 cc.sighs.tactiweave.domain.action.ActionIntent.Capability.USE_ITEM, Set.of(cc.sighs.tactiweave.domain.action.ActionIntent.TargetKind.SELF),
                 cc.sighs.tactiweave.domain.ability.AbilityDefinition.Activation.CONTINUOUS, cc.sighs.tactiweave.domain.ability.ActionCost.FREE,
                 cc.sighs.tactiweave.domain.fact.RuleFacts.AVAILABILITY, "test:passive", cc.sighs.tactiweave.domain.ability.AbilityDefinition.TargetPolicy.NATIVE_INTERACTION, cc.sighs.tactiweave.domain.ability.AbilityDefinition.Learning.UNAVAILABLE);
         var registry = new cc.sighs.tactiweave.domain.ability.AbilityRegistry(); registry.register(ability);
         var binding = new cc.sighs.tactiweave.domain.ability.AbilityBinding(ability, cc.sighs.tactiweave.domain.ability.AbilityGrant.nativeGrant(actor,
-                cc.sighs.tactiweave.domain.ability.GrantEvidence.intrinsic("test:source", 1, actor, UUID.randomUUID())));
+                cc.sighs.tactiweave.domain.ability.GrantEvidence.intrinsic("test:source", actor, UUID.randomUUID())));
         var continuous = new cc.sighs.tactiweave.domain.ability.ContinuousAbilities();
         continuous.register(ability, new cc.sighs.tactiweave.domain.ability.ContinuousAbilities.Contribution(
                 List.of(new EffectDefinition.Modifier("test:scaled", EffectDefinition.Operator.MULTIPLY, 1.5)), List.of()));
@@ -162,10 +162,9 @@ class TacticalEffectStateTest {
         assertTrue(owner.state(actor).runtime().effects().isEmpty());
     }
     @Test void differentRequirementsCannotDuplicateTheSameGrant() {
-        assertThrows(IllegalArgumentException.class, () -> new EffectDefinition("test:effect", 1,
-                EffectDefinition.Clock.EXPLICIT, EffectDefinition.Stacking.STACK, 3, false, true, List.of(),
-                List.of(new EffectDefinition.Grant("dndturn:move", 1, 1, 1),
-                        new EffectDefinition.Grant("dndturn:move", 1, 2, 1))));
+        assertThrows(IllegalArgumentException.class, () -> new EffectDefinition("test:effect", EffectDefinition.Clock.EXPLICIT, EffectDefinition.Stacking.STACK, 3, false, true, List.of(),
+                List.of(new EffectDefinition.Grant("dndturn:move", 1, 1),
+                        new EffectDefinition.Grant("dndturn:move", 2, 1))));
     }
     @Test void effectProjectionSeparatesNativeRankFromStacksAndKeepsOldValues() {
         var owner = new ActorStates();
@@ -176,9 +175,9 @@ class TacticalEffectStateTest {
         var nativeEffect = new EffectSnapshot.Vanilla("minecraft:strength", 4, -1, false, true, -2, EffectSnapshot.NativeSupport.NATIVE);
         var effects = new ArrayList<EffectSnapshot>(List.of(projected, nativeEffect));
         var facts = new FactSlice(Map.of(), Map.of());
-        var actorDefinition = new ActorDefinition("test:actor", 1, Set.of(), facts, List.of(), ActorDefinition.Classification.unspecified(), Map.of());
+        var actorDefinition = new ActorDefinition("test:actor", Set.of(), facts, List.of(), ActorDefinition.Classification.unspecified(), Map.of());
         var snapshot = new ActorSnapshot(actor, UUID.randomUUID(), actorDefinition,
-                new ActorSnapshot.Revision(UUID.randomUUID(), 1, "test:rules"), facts, List.of(), effects);
+                new ActorSnapshot.Revision(UUID.randomUUID(), 1), facts, List.of(), effects);
         effects.clear();
         owner.lifecycle(actor, new ActorStates.Advance(EffectDefinition.Clock.TURN_END));
         assertEquals(2, snapshot.effects().size());

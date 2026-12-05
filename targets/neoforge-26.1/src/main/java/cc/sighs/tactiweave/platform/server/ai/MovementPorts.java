@@ -13,6 +13,8 @@ import net.minecraft.world.entity.Mob;
 public final class MovementPorts {
     public interface Port {
         boolean matches(Mob actor);
+        default boolean flies(Mob actor) { return false; }
+        default boolean climbs(Mob actor) { return false; }
         ActionIntent opportunity(LiveActorContext actor, StateView encounter, OperationRecord.Result previous);
         List<GridCell> plan(LiveActorContext actor, StateView encounter, ActionIntent intent,
                             GridCell target, Runnable probeBudget);
@@ -25,10 +27,10 @@ public final class MovementPorts {
         int nextStepBudget(Mob actor);
         void release(Mob actor);
     }
-    public record Registration(String id, int version, int priority, Port port) {
+    public record Registration(String id, int priority, Port port) {
         public Registration {
             FactKey.requireId(id); Objects.requireNonNull(port);
-            if (version < 1) throw new IllegalArgumentException("movement port version");
+
         }
     }
     private static final Map<String, Registration> registrations = new LinkedHashMap<>();

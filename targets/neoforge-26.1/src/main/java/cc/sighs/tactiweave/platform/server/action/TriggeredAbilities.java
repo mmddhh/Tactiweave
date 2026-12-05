@@ -87,7 +87,7 @@ public final class TriggeredAbilities {
                         "existing operation result");
                 return;
             }
-            var definition = AbilityAdapterRegistry.definitions().require(emission.invocation().ability(), emission.invocation().version());
+            var definition = AbilityAdapterRegistry.definitions().require(emission.invocation().ability());
             var binding = new AbilityBinding(definition, emission.source().grant());
             var intent = binding.invocation(emission.invocation().target());
             executor = AbilityExecutors.resolve(intent);

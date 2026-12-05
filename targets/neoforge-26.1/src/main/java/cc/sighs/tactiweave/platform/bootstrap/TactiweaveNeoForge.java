@@ -15,7 +15,7 @@ public final class TactiweaveNeoForge {
 
     public TactiweaveNeoForge(IEventBus modBus) {
         MovementPorts.register(new MovementPorts.Registration(
-                "dndturn:ground_navigation", 1, 0, new GroundMovementPort()));
+                "dndturn:ground_navigation", 0, new GroundMovementPort()));
         NeoForge.EVENT_BUS.addListener(cc.sighs.tactiweave.platform.server.damage.CombatNexusAdapter::register);
         NeoForge.EVENT_BUS.addListener(cc.sighs.tactiweave.platform.server.effect.vanilla.EncounterEffectClock::register);
         modBus.addListener(PayloadRegistration::register);

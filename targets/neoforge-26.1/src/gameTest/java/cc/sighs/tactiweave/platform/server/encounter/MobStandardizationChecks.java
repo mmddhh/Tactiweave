@@ -123,6 +123,42 @@ public final class MobStandardizationChecks {
             if (mode.equals("hit")) contentDamage(h, false); else h.succeed();
         });
     }
+    private static void startWithActionCatalog(net.minecraft.server.level.ServerPlayer player, boolean area) {
+        var server = player.level().getServer();
+        var catalogs = ServerRuntime.content(server);
+        var directory = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve("dndturn-content/mobs");
+        try {
+            var contents = net.neoforged.fml.ModList.get().getModContainerById("twclassical").orElseThrow()
+                    .getModInfo().getOwningFile().getFile().getContents();
+            try (var input = contents.openFile("data/twclassical/tactiweave/catalog.json")) {
+                var catalog = com.google.gson.JsonParser.parseString(new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+                String id = area ? "minecraft:warden" : "minecraft:blaze";
+                var mob = catalog.getAsJsonArray("mobs").asList().stream().map(e -> e.getAsJsonObject())
+                        .filter(e -> id.equals(e.get("id").getAsString())).findFirst().orElseThrow();
+                var chosen = mob.getAsJsonArray("actions").get(area ? 1 : 0);
+                var actions = new com.google.gson.JsonArray();
+                for (int i = 0; i < 64; i++) {
+                    var filler = com.google.gson.JsonParser.parseString("""
+                        {"kind":"ATTACK","attack_bonus":0,"reach_ticks":0,"range_ticks":0,"damage":[{"flat":1,"type":"fire"}]}
+                        """).getAsJsonObject();
+                    filler.addProperty("id", "contact_" + i);
+                    actions.add(i == (area ? 63 : 32) ? chosen : filler);
+                }
+                mob.add("actions", actions);
+                java.nio.file.Files.createDirectories(directory);
+                var file = java.nio.file.Files.createTempFile(directory, "action-capacity-", ".json");
+                try {
+                    java.nio.file.Files.writeString(file, mob.toString());
+                    catalogs.reload();
+                    ServerRuntime.encounters(server).lifecycle().requestStart(player, UUID.randomUUID());
+                } finally {
+                    java.nio.file.Files.delete(file);
+                    catalogs.reload();
+                }
+            }
+        } catch (java.io.IOException failure) { throw new java.io.UncheckedIOException(failure); }
+    }
+
     // The existing numerical seam now also protects generic typed damage, AI selection and retry evidence.
     private static void contentDamage(GameTestHelper h, boolean area) {
         var level = h.getLevel(); var base = new BlockPos(area ? 227001 : 226001, 185, 1);
@@ -153,11 +189,13 @@ public final class MobStandardizationChecks {
             mob.discard(); boundary.discard(); corner.discard(); level.getServer().getPlayerList().remove(player); player.discard();
             for (long key : forced) { var chunk=ChunkPos.unpack(key); level.setChunkForced(chunk.x(),chunk.z(),false); } forced.clear();
         };
+        var scan = new java.util.concurrent.atomic.AtomicReference<java.util.function.Supplier<cc.sighs.tactiweave.domain.ai.AiDecisionContext>>();
+        var captured = new java.util.concurrent.atomic.AtomicReference<cc.sighs.tactiweave.domain.ai.AiDecisionContext>();
         h.runAtTickTime(298, cleanup);
         h.startSequence().thenIdle(20).thenExecute(() -> {
             if (mob instanceof net.minecraft.world.entity.monster.warden.Warden warden) warden.setAttackTarget(player);
             else mob.setTarget(player);
-            service.lifecycle().requestStart(player, UUID.randomUUID());
+            startWithActionCatalog(player, area);
         }).thenWaitUntil(() -> {
             var id = service.encounterOf(mob.getUUID()); h.assertTrue(id != null, "content mob not admitted");
             var state = service.state(id);
@@ -166,22 +204,32 @@ public final class MobStandardizationChecks {
         }).thenExecute(() -> {
             var id = service.encounterOf(mob.getUUID());
             if (area) service.lifecycle().joinGeneratedMob(player, boundary, id);
+            scan.set(AiTestAccess.scan(service.actorStates().context(mob), service.state(id),
+                ActionTestAccess.authority(service.actions()), service.mobDecisionFacts()));
+        }).thenWaitUntil(() -> {
+            try { captured.set(scan.get().get()); }
+            catch (cc.sighs.tactiweave.domain.encounter.operation.ActionFailure failure) {
+                if (failure.code() != cc.sighs.tactiweave.domain.encounter.operation.ActionFailure.Code.EVALUATION_DEFERRED) throw failure;
+                h.assertTrue(false, "waiting for bounded option scan");
+            }
+        }).thenExecute(() -> {
+            var id = service.encounterOf(mob.getUUID());
             var state = service.state(id);
             service.useAttackRandomForGameTest(id, new Random(1) { @Override public int nextInt(int bound) { return Math.min(14, bound-1); } });
             var actor = service.actorStates().context(mob);
             var pinned = service.contentCache().find(id);
             var species = pinned.contentFor(mob.getUUID()).requireMob(area ? "minecraft:warden" : "minecraft:blaze");
+            h.assertTrue(species.actions().size() == 64, "reload lost bound actions");
             int expectedSave = species.saveBonuses().getOrDefault(cc.sighs.tactiweave.domain.character.Ability.CON,
-                species.abilities().modifier(cc.sighs.tactiweave.domain.character.Ability.CON));
+                species.modifier(cc.sighs.tactiweave.domain.character.Ability.CON));
             h.assertTrue(cc.sighs.tactiweave.platform.server.character.SaveService.bonus(mob,
                 cc.sighs.tactiweave.domain.character.Ability.CON,pinned)==expectedSave,
                 "generic provider identity erased captured species saving throws");
-            var ai = AiTestAccess.capture(actor,state,null,ActionTestAccess.authority(service.actions()),service.mobDecisionFacts());
-            var decision = AiPlanner.decide(ai);
+            var decision = AiPlanner.decide(captured.get());
             h.assertTrue(decision instanceof AiPlanner.Propose proposal && proposal.intent().behaviorId().equals("dndturn:content_action"),
                 "content AI failed to propose captured action: " + decision);
             var intent = ((AiPlanner.Propose) decision).intent();
-            h.assertTrue(intent.parameters().get("action").equals(area ? "1" : "0"), "AI chose wrong content action");
+            h.assertTrue(intent.source().dependencies().get("action").equals(species.actions().get(area ? 63 : 32).id()), "AI chose wrong content action");
             if (!area) {
                 player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_ABSORPTION).setBaseValue(20);
                 player.setAbsorptionAmount(20);
@@ -196,9 +244,13 @@ public final class MobStandardizationChecks {
             h.assertTrue(player.getHealth()==(area ? 180 : 200), "content health differs: " + checkpoint.damageSteps());
             if (area) h.assertTrue(checkpoint.damageSteps().stream().anyMatch(r -> r.target().equals(boundary.getUUID())
                     && r.outcome()==OperationRecord.Outcome.REJECTED), "cancelled area target reported success");
-            else h.assertTrue(player.getAbsorptionAmount()==14 && checkpoint.damageSteps().stream().mapToDouble(r -> r.absorptionLoss()).sum()==6
+            else {
+                double expectedDamage = 6 + Math.floor(mob.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE));
+                h.assertTrue(player.getAbsorptionAmount() == 20 - expectedDamage
+                    && checkpoint.damageSteps().stream().mapToDouble(r -> r.absorptionLoss()).sum() == expectedDamage
                     && checkpoint.damageSteps().stream().map(r -> r.channel()).collect(java.util.stream.Collectors.toSet())
                         .equals(Set.of("dndturn:bludgeoning","combatnexus:fire")), "typed absorption receipt differs");
+            }
             float health = player.getHealth(), absorption = player.getAbsorptionAmount();
             service.actions().submit(actor,service.generation(),id,operation,state.version(),intent,false);
             h.assertTrue(player.getHealth()==health && player.getAbsorptionAmount()==absorption, "content retry repeated application");
@@ -292,7 +344,7 @@ public final class MobStandardizationChecks {
                     level.dimension().identifier().toString(),selectedTarget.getUUID(),null,-1,0,0,0);
             var before=service.actorStates().state(actor.id());
             h.assertTrue(before.runtime().effects().values().stream().anyMatch(e->e.definition().equals(external
-                    ? ArcheryExtension.EFFECT : AbilityAdapterRegistry.effects().require("dndturn:native_archery", 1))),"group effect not installed");
+                    ? ArcheryExtension.EFFECT : AbilityAdapterRegistry.effects().require("dndturn:native_archery"))),"group effect not installed");
             if(automatic) { mob.setNoAi(false); return; }
             var found=cc.sighs.tactiweave.platform.server.ability.AbilityQueries.forActor(actor).discover(actor,state,target).stream().filter(o->o.binding().id().equals("dndturn:equipment_bow")).findFirst().orElseThrow();
             h.assertTrue(found.availability()==cc.sighs.tactiweave.platform.server.ability.AbilityQueries.Availability.EXECUTABLE,"bow unavailable: "+found);
@@ -394,7 +446,7 @@ public final class MobStandardizationChecks {
         }).thenExecute(()->{
             service.lifecycle().stop(encounter[0]);
             h.assertTrue(service.actorStates().state(mob.getUUID()).runtime().effects().values().stream()
-                    .noneMatch(e->e.definition().equals(external?ArcheryExtension.EFFECT:AbilityAdapterRegistry.effects().require("dndturn:native_archery", 1))),
+                    .noneMatch(e->e.definition().equals(external?ArcheryExtension.EFFECT:AbilityAdapterRegistry.effects().require("dndturn:native_archery"))),
                     "encounter exit retained group-owned archery effect");
             cleanup.run();
         }).thenSucceed();
