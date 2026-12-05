@@ -15,9 +15,26 @@ import net.minecraft.world.level.storage.LevelResource;
 
 /** Run twice in separate JVMs. Marker, chunk and SavedData must all survive normal server shutdown. */
 public final class RestartHistoryChecks {
+    static void advanceTo(cc.sighs.tactiweave.platform.server.runtime.EncounterRuntime service, UUID encounter, UUID actor) {
+        var engine = cc.sighs.tactiweave.platform.server.action.ActionTestAccess.authority(service.actions());
+        for (int steps = 0; steps < 128; steps++) {
+            var state = engine.stateView(encounter);
+            if (actor.equals(state.current())) return;
+            if (state.phase() == cc.sighs.tactiweave.domain.encounter.EncounterPhase.ENVIRONMENT) {
+                var tick = UUID.randomUUID();
+                engine.authorizeEnvironmentStep(encounter, tick);
+                engine.commitEnvironmentStep(encounter, tick);
+            } else service.combat().endCurrentTurn(encounter, UUID.randomUUID(), state.version());
+        }
+        throw new IllegalStateException("member turn unavailable");
+    }
+
     public static void run(GameTestHelper helper) {
         var level=helper.getLevel();var server=level.getServer();
         var service=ServerRuntime.encounters(server);
+        var engine = cc.sighs.tactiweave.platform.server.action.ActionTestAccess.authority(service.actions());
+        var groundMode = cc.sighs.tactiweave.domain.mob.MovementMode.GROUND;
+        var swimMode = cc.sighs.tactiweave.domain.mob.MovementMode.SWIMMING;
         var pos=new BlockPos(89001,151,1);
         Set<Long> forced = new HashSet<>();
         for (int x=(pos.getX()-24)>>4; x<=(pos.getX()+24)>>4; x++)
@@ -48,6 +65,10 @@ public final class RestartHistoryChecks {
                 helper.assertTrue(!service.actions().running(result.snapshot().owner()),"historical action replayed after restart");
                 UUID activeEncounter = UUID.fromString(values.getProperty("activeEncounter"));
                 UUID activeOperation = UUID.fromString(values.getProperty("activeOperation"));
+                var mixed = engine.movementModes(activeEncounter, UUID.fromString(values.getProperty("swimmer")));
+                helper.assertTrue(mixed != null && mixed.mode() == swimMode && mixed.spent().get(groundMode) == 5
+                    && mixed.spent().get(swimMode) == 3 && mixed.remaining() == 12,
+                    "same-save restart lost mixed-mode spending: " + mixed);
                 var checkpoint = service.abilityCheckpoint(activeOperation);
                 helper.assertTrue(checkpoint != null
                     && checkpoint.phase() == cc.sighs.tactiweave.platform.server.checkpoint.AbilityCheckpoint.Phase.APPROACH
@@ -58,6 +79,9 @@ public final class RestartHistoryChecks {
                     .noneMatch(r -> r.snapshot().operationId().equals(activeOperation) && r.terminal()),
                     "recovery ran before the player reconnected");
                 var returning = TestPlayers.survival(helper, checkpoint.owner());
+                helper.assertTrue(service.actorStates().state(returning.getUUID()).persistent().character().progression().level() == 2
+                    && cc.sighs.tactiweave.platform.server.character.NativeExperience.balance(returning) == 17
+                    && returning.getMaxHealth() == 20, "restart changed native XP, native health or purchased character level");
                 returning.setPos(pos.getX() - 1.5, pos.getY(), pos.getZ() + .5);
                 returning.connection.resetPosition();
                 helper.runAtTickTime(30, () -> {
@@ -81,6 +105,11 @@ public final class RestartHistoryChecks {
             for(var p:BlockPos.betweenClosed(pos.offset(-3,-1,-3),pos.offset(3,3,3)))
                 level.setBlockAndUpdate(p,p.getY()<pos.getY()?Blocks.STONE.defaultBlockState():Blocks.AIR.defaultBlockState());
             var player=TestPlayers.survival(helper);player.setPos(pos.getX()-1.5,pos.getY(),pos.getZ()+.5);
+            cc.sighs.tactiweave.platform.server.character.PlayerCharacterService.create(player, "fighter", "human",
+                new cc.sighs.tactiweave.domain.character.AbilityScores(15, 15, 14, 10, 8, 8));
+            player.giveExperiencePoints(317);
+            cc.sighs.tactiweave.platform.server.character.PlayerCharacterService.levelUp(player,
+                service.actorStates().state(player.getUUID()).revision(), 2, 300);
             helper.runAtTickTime(30,()-> {
                 service.lifecycle().requestStart(player,UUID.randomUUID());UUID encounter=service.encounterOf(player.getUUID());
                 UUID operation=UUID.randomUUID();
@@ -100,6 +129,21 @@ public final class RestartHistoryChecks {
                 // Leave a genuine accepted movement stage alive for the normal stopping event.
                 service.lifecycle().requestStart(player, UUID.randomUUID());
                 UUID activeEncounter = service.encounterOf(player.getUUID());
+                var swimmer = net.minecraft.world.entity.EntityType.DROWNED.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+                swimmer.setPos(pos.getX() + 1.5, pos.getY(), pos.getZ() + .5);
+                swimmer.setNoAi(true);
+                swimmer.setPersistenceRequired();
+                level.addFreshEntity(swimmer);
+                service.lifecycle().joinGeneratedMob(player, swimmer, activeEncounter);
+                advanceTo(service, activeEncounter, swimmer.getUUID());
+                engine.selectMovementMode(activeEncounter, swimmer.getUUID(), groundMode);
+                var walk = new OperationRecord.Snapshot(UUID.randomUUID(), null, activeEncounter, swimmer.getUUID(),
+                    swimmer.getUUID(), null, 1, engine.stateView(activeEncounter).version(), null, null, OperationRecord.Kind.MOVE);
+                helper.assertTrue(engine.beginOperation(walk), "mixed-mode movement admission failed");
+                engine.publish(activeEncounter, walk.operationId(), 0, OperationRecord.Outcome.ACCEPTED, "walk", 5, 0, false);
+                engine.selectMovementMode(activeEncounter, swimmer.getUUID(), swimMode);
+                engine.publish(activeEncounter, walk.operationId(), 1, OperationRecord.Outcome.COMPLETED, "swim", 3, 0, true);
+                advanceTo(service, activeEncounter, player.getUUID());
                 UUID activeOperation = UUID.randomUUID();
                 var ground = new ActionIntent.Target(ActionIntent.TargetKind.GROUND, level.dimension().identifier().toString(),
                     null, new GridCell(pos.getX()-2, pos.getY(), pos.getZ()+2), -1, 0, 0, 0);
@@ -113,6 +157,7 @@ public final class RestartHistoryChecks {
                     "restart fixture did not leave a live movement stage");
                 player.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.DARKNESS, 91));
                 var values=new Properties();
+                values.setProperty("swimmer", swimmer.getUUID().toString());
                 values.setProperty("darknessTicks", Integer.toString(player.getEffect(net.minecraft.world.effect.MobEffects.DARKNESS).getDuration()));
                 values.setProperty("activeEncounter", activeEncounter.toString());
                 values.setProperty("activeOperation", activeOperation.toString());

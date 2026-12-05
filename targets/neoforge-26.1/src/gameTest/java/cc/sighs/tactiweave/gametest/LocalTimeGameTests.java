@@ -152,6 +152,8 @@ public final class LocalTimeGameTests {
         TEST_FUNCTIONS.register("environment_domains", () -> EnvironmentDomainChecks::run);
     public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ENVIRONMENT_CIRCUITS =
         TEST_FUNCTIONS.register("environment_circuits", () -> EnvironmentCircuitChecks::run);
+    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> RESTART_MOVEMENT =
+        TEST_FUNCTIONS.register("restart_movement", () -> cc.sighs.tactiweave.platform.server.encounter.RestartMovementChecks::run);
     public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> RESTART_HISTORY =
         TEST_FUNCTIONS.register("restart_history", () -> RestartHistoryChecks::run);
     public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> BODY_CONTROL =
