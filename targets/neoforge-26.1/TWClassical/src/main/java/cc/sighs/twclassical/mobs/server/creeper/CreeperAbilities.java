@@ -66,7 +66,9 @@ public final class CreeperAbilities {
                 if (!body.isAlive() || body.isRemoved() || service.encounterOf(body.getUUID()) == null) return;
                 var access = (CreeperEffectAccess)body;
                 var state = service.state(body.getUUID());
-                if (fuse(state) != null || access.tactiweave$swell() == 0) return;
+                if (fuse(state) != null) { ((Creeper)body).setSwellDir(1); return; }
+                ((Creeper)body).setSwellDir(0);
+                if (access.tactiweave$swell() == 0) return;
                 int maximum = access.tactiweave$maxSwell();
                 if (maximum < 1) throw new IllegalArgumentException("invalid native fuse");
                 int stacks = Math.min(3, (int)((long)access.tactiweave$swell() * 3 / maximum));
@@ -81,6 +83,8 @@ public final class CreeperAbilities {
             public void release(cc.sighs.tactiweave.platform.server.actor.ActorLifecycleHost service, net.minecraft.world.entity.LivingEntity body) {
                 if (!body.isAlive() || body.isRemoved()) return;
                 var state = service.state(body.getUUID()); var fuse = fuse(state);
+                // Clear the primed presentation on every release path, even when the fuse is already gone.
+                ((Creeper)body).setSwellDir(0);
                 if (fuse == null) return;
                 var access = (CreeperEffectAccess)body; int maximum = access.tactiweave$maxSwell();
                 if (maximum < 1) throw new IllegalArgumentException("invalid native fuse");
@@ -173,6 +177,7 @@ public final class CreeperAbilities {
             ActorStates.preview(state, List.of(change));
             actions.beginStep(actor.body(), execution);
             states.command(actor, new ActorStates.Command(operation, actor.id(), state.revision(), List.of(change), execution.actionOperation()));
+            if (actor.body() instanceof Creeper creeper) creeper.setSwellDir(1);
             actions.finishAction(actor.body(), execution, OperationRecord.Outcome.COMPLETED, "fuse charged");
         }
     }

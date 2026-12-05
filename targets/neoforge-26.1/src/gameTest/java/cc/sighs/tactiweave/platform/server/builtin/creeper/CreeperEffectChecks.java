@@ -86,6 +86,7 @@ public final class CreeperEffectChecks {
             UUID operation = UUID.randomUUID(); long version = service.state(id).version();
             service.actions().submit(actor,service.generation(),id,operation,version,intent,false);
             h.assertTrue(CreeperAbilities.fuse(states.state(actor.id())).stacks() == 3,"third charge did not commit");
+            h.assertTrue(creeper.getSwellDir() == 1,"charged fuse did not switch the creeper to its primed presentation");
             h.assertTrue(!service.state(id).members().get(actor.id()).action(),"charge did not consume one action");
             h.assertTrue(creeper.isAlive() && !creeper.isRemoved(),"threshold exploded before TURN_END");
             var fullSnapshot = service.actorStates().snapshots().capture(actor,service.state(id));

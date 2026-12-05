@@ -68,6 +68,8 @@
     "client.simulation.ClientEffectBlendMixin",
     "client.simulation.TntAuthoritativeFuseMixin",
     "client.presentation.LivingEffectParticlesAccessor",
+    "client.presentation.CreeperRenderStateMixin",
+    "client.presentation.CreeperRendererMixin",
     "client.presentation.ClientPresentationPacketMixin",
     "client.presentation.PresentationHandsMixin",
     "client.presentation.PresentationHumanoidMixin",
