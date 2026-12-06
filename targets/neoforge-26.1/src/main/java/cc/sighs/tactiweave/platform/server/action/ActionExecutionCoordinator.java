@@ -36,6 +36,7 @@ import cc.sighs.tactiweave.platform.server.actor.ActorEquipment;
 import cc.sighs.tactiweave.platform.server.control.VanillaInputPolicy;
 import cc.sighs.tactiweave.platform.spatial.AimGeometry;
 import cc.sighs.tactiweave.platform.spatial.PreviewPathfinder;
+import cc.sighs.tactiweave.platform.spatial.WaypointGeometry;
 import java.util.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -105,7 +106,7 @@ public final class ActionExecutionCoordinator {
         public OperationRecord.Snapshot snapshot() { return root; }
         public UUID actionOperation() { return action; }
         public boolean observedSpawn() { return !spawned.isEmpty(); }
-        final List<GridCell> path;
+        List<GridCell> path;
         List<ActionProtocol.PreviewStep> preciseRoute = List.of();
         Vec3 routeStart;
         Vec3 boundTargetPosition;
@@ -139,12 +140,13 @@ public final class ActionExecutionCoordinator {
         String releaseFailure = "";
         RuntimeException releaseCause;
         ActionFailure.Details failure = ActionFailure.Details.NONE;
-        Vec3 previous;
+        Vec3 movementStart;
+        boolean replanned;
         Execution(OperationRecord.Snapshot root, List<GridCell> path, GridCell targetCell, String blockState, Vec3 position, UUID ownerInstance) {
             this.behavior = cc.sighs.tactiweave.platform.server.action.AbilityExecutors.resolve(root.intent());
             this.root = root; this.path = List.copyOf(path); this.targetCell = targetCell;
             this.ownerInstance = Objects.requireNonNull(ownerInstance);
-            this.blockState = blockState; previous = position;
+            this.blockState = blockState; movementStart = position;
         }
     }
     public ActionExecutionCoordinator(MinecraftServer server, EncounterAuthority engine, UUID generation,
@@ -521,15 +523,13 @@ public final class ActionExecutionCoordinator {
         int limit=Math.min(execution.path.size()-1,execution.cursor+(execution.routeStart==null?0:2));
         for (int i=execution.cursor;i<=limit;i++) {
             Vec3 end=routePoint(execution,i), start=i==0
-                ? execution.routeStart==null?point(execution.root.sourceCell()):execution.routeStart : routePoint(execution,i-1);
+                ? execution.movementStart : routePoint(execution,i-1);
             if (i>execution.cursor) {
                 var probe=new PreviewPathfinder(player,engine.stateView(execution.root.encounterId()).region(),
                     () -> admission.requireAbilityWork(player.getUUID(),execution.root.encounterId(),AbilityWorkBudget.Work.PROBE));
                 try { if (!probe.edge(start,end)) return false; } catch (ActionFailure exhausted) { return false; }
             }
-            Vec3 edge=end.subtract(start);
-            double t=Math.clamp(wanted.subtract(start).dot(edge)/Math.max(edge.lengthSqr(),.0001),0,1);
-            if (wanted.distanceToSqr(start.add(edge.scale(t)))<=.81) return true;
+            if (WaypointGeometry.inCorridor(wanted, start, end, player.maxUpStep())) return true;
         }
         return false;
     }
@@ -601,67 +601,7 @@ public final class ActionExecutionCoordinator {
                     } else if (!movement.hasMobMoveLease(player.getUUID())) throw new IllegalStateException("navigation ended before execution position");
                     continue;
                 }
-                GridCell next = waypoint(execution);
-                int advanced=0;
-                while (next != null && advanced<3 && reachedWaypoint(player.position(),execution)) {
-                    execution.cursor++;
-                    advanced++;
-                    next = waypoint(execution);
-                }
-                if (advanced>0) {
-                    execution.waypointDistance = Double.MAX_VALUE;
-                    send(player, execution.root, next, true, "approaching");
-                }
-                if (next == null) {
-                    movement.finishPlanMovement(player.getUUID(), execution.movement);
-                    execution.movement = null;
-                    execute(player, execution);
-                } else {
-                    if (!movement.hasPlayerMoveLease(player.getUUID())) throw new IllegalStateException("movement budget exhausted");
-                    var probe = new MinecraftCellProbe((ServerLevel)player.level(), player, engine.stateView(execution.root.encounterId()).region());
-                    GridCell current = cell(player.blockPosition());
-                    boolean valid;
-                    if (execution.routeStart != null) {
-                        var preciseProbe = new PreviewPathfinder((ServerPlayer)player, engine.stateView(execution.root.encounterId()).region(),
-                            () -> admission.requireAbilityWork(player.getUUID(), execution.root.encounterId(), AbilityWorkBudget.Work.PROBE));
-                        Vec3 from = execution.cursor == 0 ? execution.routeStart : routePoint(execution, execution.cursor - 1);
-                        valid = preciseProbe.edge(from, routePoint(execution, execution.cursor));
-                    } else valid = probe.canOccupy(next) && (current.equals(next) || probe.traversalCost(current, next) > 0);
-                    if (!valid)
-                        throw new IllegalStateException("path obstructed");
-                    // Progress is measured toward the waypoint, not by body displacement: a
-                    // player jittering against a lip still counts as stalled and gets skipped.
-                    var steerPoint = routePoint(execution, execution.cursor);
-                    double steerDx = player.getX() - steerPoint.x, steerDz = player.getZ() - steerPoint.z;
-                    double steerDistance = Math.sqrt(steerDx * steerDx + steerDz * steerDz);
-                    if (steerDistance < execution.waypointDistance - .05) {
-                        execution.waypointDistance = steerDistance;
-                        execution.stalled = 0;
-                    } else {
-                        execution.waypointDistance = Math.min(execution.waypointDistance, steerDistance);
-                        execution.stalled++;
-                    }
-                    execution.previous = player.position();
-                    if (execution.stalled >= 60) {
-                        // A single unreachable waypoint (ledge, stair lip, low ceiling) must not
-                        // cancel the whole move; skip it and keep the remaining movement budget.
-                        DebugDiagnostics.log("MOVEMENT_SKIP_WAYPOINT", () -> "op=" + execution.root.operationId()
-                            + " cursor=" + execution.cursor + " waypoint=" + waypoint(execution));
-                        execution.cursor++;
-                        execution.stalled = 0;
-                        execution.waypointDistance = Double.MAX_VALUE;
-                        execution.previous = player.position();
-                        if (execution.cursor >= execution.path.size()) {
-                            movement.finishPlanMovement(player.getUUID(), execution.movement);
-                            execution.movement = null;
-                            execute(player, execution);
-                        } else {
-                            // The client previews and steers by the server cursor; without this
-                            // update it keeps drawing a line back to the skipped waypoint.
-                            send(player, execution.root, waypoint(execution), true, "approaching");
-                        }
-                    }
-                }
+                tickPlayerApproach((ServerPlayer) player, execution, intent);
             } catch (RuntimeException error) {
                 DebugDiagnostics.log("EXECUTION_FAILURE", () -> "op=" + execution.root.operationId()
                     + " child=" + execution.action + " phase=" + execution.phase
@@ -673,6 +613,107 @@ public final class ActionExecutionCoordinator {
             }
         }
     }
+
+    private void tickPlayerApproach(ServerPlayer player, Execution execution, ActionIntent intent) {
+        var state = engine.stateView(execution.root.encounterId());
+        boolean hasLease = movement.hasPlayerMoveLease(player.getUUID(), execution.movement);
+        var movementResult = hasLease ? null : engine.resultFor(state.id(), execution.movement);
+        if (movementResult != null && movementResult.outcome() == OperationRecord.Outcome.UNKNOWN) {
+            finish(player, execution, OperationRecord.Outcome.UNKNOWN, movementResult.reason());
+            return;
+        }
+        GridCell next = waypoint(execution);
+        int advanced = 0;
+        while (next != null && advanced < 3 && reachedWaypoint(player.position(), execution)) {
+            execution.cursor++;
+            advanced++;
+            next = waypoint(execution);
+        }
+        if (advanced > 0) resetWaypointProgress(execution);
+        if (next == null) {
+            completePlayerApproach(player, execution);
+            return;
+        }
+
+        if (!hasLease) {
+            if (state.members().get(player.getUUID()).movementTicks() == 0)
+                throw new IllegalStateException("movement budget exhausted");
+            throw new IllegalStateException(movementResult == null ? "movement control interrupted"
+                : "movement control interrupted: " + movementResult.reason());
+        }
+
+        boolean valid;
+        if (execution.routeStart != null) {
+            var probe = new PreviewPathfinder(player, state.region(),
+                () -> admission.requireAbilityWork(player.getUUID(), state.id(), AbilityWorkBudget.Work.PROBE));
+            Vec3 from = execution.cursor == 0 ? execution.routeStart : routePoint(execution, execution.cursor - 1);
+            valid = probe.edge(from, routePoint(execution, execution.cursor));
+        } else {
+            var probe = new MinecraftCellProbe(player.level(), player, state.region());
+            GridCell from = execution.cursor == 0 ? cell(BlockPos.containing(execution.movementStart))
+                : execution.path.get(execution.cursor - 1);
+            valid = probe.canOccupy(next) && (from.equals(next) || probe.traversalCost(from, next) > 0);
+        }
+
+        double distance = player.position().distanceTo(routePoint(execution, execution.cursor));
+        if (distance < execution.waypointDistance - .05) {
+            execution.waypointDistance = distance;
+            execution.stalled = 0;
+        } else {
+            execution.stalled++;
+        }
+        if (!valid || execution.stalled >= 60) {
+            String reason = valid ? "movement made no progress" : "path obstructed";
+            if (execution.replanned || (!player.onGround() && !player.isInWater()))
+                throw new IllegalStateException(reason);
+            replanPlayerApproach(player, execution, intent, state, reason);
+        } else if (advanced > 0) {
+            send(player, execution.root, next, true, "approaching");
+        }
+    }
+
+    private void replanPlayerApproach(ServerPlayer player, Execution execution, ActionIntent intent, StateView state,
+                                      String interruption) {
+        execution.replanned = true;
+        List<ActionProtocol.PreviewStep> precise;
+        List<GridCell> route;
+        try {
+            precise = execution.routeStart == null ? null : selectedPreviewPath(player, intent, state);
+            route = precise == null ? path(player, intent, state, execution.targetCell)
+                : precise.stream().map(step -> PreviewPathfinder.key(PreviewPathfinder.vector(step.feet()))).toList();
+        } catch (IllegalStateException failure) {
+            if (failure instanceof ActionFailure typed && typed.code() == ActionFailure.Code.EVALUATION_DEFERRED)
+                throw typed;
+            throw new IllegalStateException(interruption + ": " + failure.getMessage(), failure);
+        }
+        if (route.isEmpty()) {
+            if (!canExecute(player, intent, player.position())) throw new IllegalStateException(interruption);
+            completePlayerApproach(player, execution);
+            return;
+        }
+
+        execution.path = List.copyOf(route);
+        execution.movementStart = player.position();
+        if (precise != null) {
+            execution.preciseRoute = precise;
+            execution.routeStart = player.position();
+        }
+        execution.cursor = 0;
+        resetWaypointProgress(execution);
+        send(player, execution.root, waypoint(execution), true, "approaching");
+    }
+
+    private static void resetWaypointProgress(Execution execution) {
+        execution.waypointDistance = Double.MAX_VALUE;
+        execution.stalled = 0;
+    }
+
+    private void completePlayerApproach(ServerPlayer player, Execution execution) {
+        movement.finishPlanMovement(player.getUUID(), execution.movement);
+        execution.movement = null;
+        execute(player, execution);
+    }
+
     private void execute(LivingEntity player, Execution execution) {
         try (var impact = TacticalImpact.enter(this, actorStates.context(player), execution);
              var applications = effects.applications(() -> execution.action == null ? null : engine.pendingOperation(execution.root.encounterId(), execution.action), List.of(player))) {
@@ -1162,17 +1203,8 @@ public final class ActionExecutionCoordinator {
     }
     private static GridCell waypoint(Execution execution) { return execution.cursor < execution.path.size() ? execution.path.get(execution.cursor) : null; }
     private static boolean reachedWaypoint(Vec3 position, Execution e) {
-        Vec3 end=routePoint(e,e.cursor);
-        boolean last=e.cursor==e.path.size()-1;
-        double tolerance=e.routeStart==null?.16:last?.0064:.09;
-        double dx=position.x-end.x, dz=position.z-end.z;
-        // Height transitions (steps, slabs, stair lips and jump arcs) never align the feet
-        // with the waypoint's y, so accept horizontal arrival with a bounded vertical offset.
-        if (dx*dx+dz*dz<tolerance && Math.abs(position.y-end.y)<=(last?.75:1.0)) return true;
-        if (last || e.routeStart==null) return false;
-        Vec3 start=e.cursor==0?e.routeStart:routePoint(e,e.cursor-1), edge=end.subtract(start);
-        double t=position.subtract(start).dot(edge)/Math.max(edge.lengthSqr(),.0001);
-        return t>=1 && t<=2 && position.distanceToSqr(start.add(edge.scale(t)))<.09;
+        return WaypointGeometry.reached(position, routePoint(e, e.cursor), e.routeStart != null,
+            e.cursor == e.path.size() - 1);
     }
     private static Vec3 routePoint(Execution e, int index) {
         return e.routeStart == null ? point(e.path.get(index)) : PreviewPathfinder.vector(e.preciseRoute.get(index).feet());

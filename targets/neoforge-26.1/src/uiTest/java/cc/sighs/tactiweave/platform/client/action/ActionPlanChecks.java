@@ -6,7 +6,9 @@ import cc.sighs.tactiweave.domain.encounter.operation.ActionFailure;
 import cc.sighs.tactiweave.domain.encounter.StartDisposition;
 import cc.sighs.tactiweave.platform.client.input.CombatControls;
 import cc.sighs.tactiweave.platform.network.EncounterProtocol;
+import cc.sighs.tactiweave.platform.spatial.WaypointGeometry;
 import java.util.UUID;
+import net.minecraft.world.phys.Vec3;
 
 public final class ActionPlanChecks {
     private ActionPlanChecks() {}
@@ -15,7 +17,21 @@ public final class ActionPlanChecks {
         checkDiscoveryLifecycle();
         checkExitReplies();
         checkItemUse();
+        checkWaypointGeometry();
         cc.sighs.tactiweave.platform.client.render.MovementPreviewChecks.run();
+    }
+    private static void checkWaypointGeometry() {
+        var start = new Vec3(.5, 0, .5);
+        var ledge = new Vec3(1.5, 1, .5);
+        require(WaypointGeometry.inCorridor(new Vec3(.51, 1.3, .5), start, ledge, .6),
+            "one-block jump apex was rejected");
+        require(!WaypointGeometry.inCorridor(new Vec3(.51, 1.4, .5), start, ledge, .6),
+            "movement exceeded the jump envelope");
+        require(!WaypointGeometry.reached(ledge.add(0, -.5, 0), ledge, true, true),
+            "arrival accepted feet on the surface below the target");
+        var slab = new Vec3(1.5, .5, .5);
+        require(WaypointGeometry.reached(slab.add(.05, 0, 0), slab, true, true),
+            "arrival rejected feet on the selected half-slab");
     }
     private static void checkItemUse() {
         var source = cc.sighs.tactiweave.domain.ability.GrantEvidence.equipment(ActionIntent.Hand.MAIN_HAND,

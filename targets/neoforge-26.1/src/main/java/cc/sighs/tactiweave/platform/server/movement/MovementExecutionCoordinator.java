@@ -174,6 +174,10 @@ public final class MovementExecutionCoordinator {
 
     private enum MobObservation { NO_DISPLACEMENT, DISPLACED, TERMINAL_COMPLETED, TERMINAL_UNKNOWN }
     public boolean hasPlayerMoveLease(UUID playerId) { return playerMoves.containsKey(playerId); }
+    public boolean hasPlayerMoveLease(UUID playerId, UUID operation) {
+        var lease = playerMoves.get(playerId);
+        return lease != null && lease.operationId.equals(operation);
+    }
     public boolean hasMobMoveLease(UUID mobId) {
         MobMoveLease lease = mobMoves.get(mobId);
         return lease != null && activeMobLease(lease);
@@ -309,7 +313,7 @@ public final class MovementExecutionCoordinator {
             wantedX - before.x, wantedY - before.y, wantedZ - before.z);
         int proposedWater = waterInLoadedBody(actor.level(), proposedBody);
         if (proposedWater < 0) {
-            closePlayerMove(lease);
+            closePlayerMove(lease, "movement corridor unavailable");
             return false;
         }
         boolean water = actor.isInWater() || proposedWater > 0;
@@ -317,7 +321,7 @@ public final class MovementExecutionCoordinator {
             + (lease.jumped || rising ? 1 : 0);
         if (engine.stateView(lease.encounterId).members().get(lease.playerId).movementTicks() >= required)
             return true;
-        closePlayerMove(lease);
+        closePlayerMove(lease, "next movement step requires " + required + " movement ticks");
         return false;
     }
 
