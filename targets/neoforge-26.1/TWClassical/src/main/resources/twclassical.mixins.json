@@ -9,6 +9,8 @@
     "CreeperExplosionDamageMixin",
     "CreeperCloudTargetsMixin",
     "CreeperCloudAccess",
+    "RavagerAttackAccess",
+    "SpellcasterCastingAccess",
     "WardenDarknessMixin"
   ],
   "injectors": {

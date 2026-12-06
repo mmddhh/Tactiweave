@@ -416,7 +416,9 @@ public final class EncounterRuntime {
 
     public void persistIfChanged() {
         requireThread();
+        long persistStarted = System.nanoTime();
         actorStates.persist();
+        long actorsDone = System.nanoTime();
         if (persistence.recoveryFailed()) return;
         // CombatNexus has closed its worlds by ServerStoppingEvent. Save the last live observations.
         if (!closing && ServerRuntime.existingEncounter(server)==this) for (UUID id:engine.encounterIds()) {
@@ -432,6 +434,11 @@ public final class EncounterRuntime {
             if (projections.effectsChanged(state, vanillaEffects::display)) sync(state);
         }
         persistence.persistIfChanged(engine, cumulativeServerTicks, this::captureCheckpoint);
+        long persistFinished = System.nanoTime();
+        if ((persistFinished - persistStarted) / 1_000_000 >= 50) com.mojang.logging.LogUtils.getLogger().warn(
+            "Tactiweave persistence {} ms (actors={} ms, encounters={} ms)",
+            (persistFinished - persistStarted) / 1_000_000, (actorsDone - persistStarted) / 1_000_000,
+            (persistFinished - actorsDone) / 1_000_000);
     }
 
     private CombatPersistenceEnvelope captureCheckpoint(EncounterStateSnapshot rules) {

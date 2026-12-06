@@ -110,7 +110,8 @@ final class ActorRecordStore {
         try (var channel = FileChannel.open(path, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
             var buffer = ByteBuffer.wrap(bytes);
             while (buffer.hasRemaining()) channel.write(buffer);
-            channel.force(true);
+            // No per-record fsync: the previous force(true) per section file dominated the
+            // server tick once a few actors changed (hundreds of milliseconds per persist).
         }
     }
 }

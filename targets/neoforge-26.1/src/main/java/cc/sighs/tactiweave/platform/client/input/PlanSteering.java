@@ -29,20 +29,26 @@ public final class PlanSteering {
         var path=projection.route();
         if (!path.isEmpty()) {
             while (steeringCursor<path.size()-1
-                && mc.player.position().distanceToSqr(vector(path.get(steeringCursor).feet()))<.09) steeringCursor++;
+                && near(mc.player.position(), vector(path.get(steeringCursor).feet()), .3, 1.0)) steeringCursor++;
         }
         Vec3 waypoint = projection.route().isEmpty() ? new Vec3(cell.x() + .5, cell.y(), cell.z() + .5)
             : vector(path.get(steeringCursor).feet());
         Vec3 delta = waypoint.subtract(mc.player.position());
         boolean finalPoint=path.isEmpty() || steeringCursor==path.size()-1;
-        if (delta.lengthSqr() < (path.isEmpty() ? .16 : finalPoint?.0064:.09)) return new Steering(Input.EMPTY, Vec2.ZERO);
+        if (near(mc.player.position(), waypoint, path.isEmpty() ? .4 : finalPoint ? .08 : .3, finalPoint ? .75 : 1.0))
+            return new Steering(Input.EMPTY, Vec2.ZERO);
         double yaw = Math.toRadians(mc.player.getYRot());
         double forward = -Math.sin(yaw) * delta.x + Math.cos(yaw) * delta.z;
         double left = Math.cos(yaw) * delta.x + Math.sin(yaw) * delta.z;
         double length = Math.max(.001, Math.hypot(forward, left));
         float scale = finalPoint ? (float)Math.min(1, delta.horizontalDistance() * 3) : 1;
-        boolean jump = delta.y > .5 && mc.player.onGround();
+        boolean jump = (delta.y > .25 || mc.player.horizontalCollision) && mc.player.onGround();
         return new Steering(new Input(forward > .01, forward < -.01, left > .01, left < -.01, jump, false, false),
             new Vec2((float)(left / length) * scale, (float)(forward / length) * scale));
+    }
+    /** A waypoint is reached when the feet are horizontally on it, regardless of step height. */
+    private static boolean near(Vec3 position, Vec3 point, double horizontal, double vertical) {
+        double dx = position.x - point.x, dz = position.z - point.z;
+        return dx * dx + dz * dz < horizontal * horizontal && Math.abs(position.y - point.y) <= vertical;
     }
 }

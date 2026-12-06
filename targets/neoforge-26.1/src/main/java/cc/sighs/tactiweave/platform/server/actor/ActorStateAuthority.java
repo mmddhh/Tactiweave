@@ -284,6 +284,11 @@ public final class ActorStateAuthority {
         resumeReactions(actor);
         enrollDefinition(actor);
         if (owner.state(actor.id()).revision() == 0) return;
+        // Advancing the simulation clock rewrites the actor state even when nothing consumes the
+        // clock; only mobs with a SIMULATION_STEP effect need it. Without this guard every
+        // simulated mob dirtied persistence every tick (hundreds of ms per checkpoint).
+        if (owner.state(actor.id()).runtime().effects().values().stream()
+                .noneMatch(effect -> effect.definition().clock() == EffectDefinition.Clock.SIMULATION_STEP)) return;
         if (advanced.add(actor.id())) advance(actor.id(), EffectDefinition.Clock.SIMULATION_STEP);
     }
     public void death(UUID actor) {
@@ -308,7 +313,15 @@ public final class ActorStateAuthority {
     public void persist() {
         thread();
         if (saveDelay > 0) { saveDelay--; return; }
-        if (recoveryFailure == null && dirty) { saved.update(owner); dirty = false; saveDelay = 19; }
+        if (recoveryFailure == null && dirty) {
+            int changed = owner.changedActors().size();
+            long started = System.nanoTime();
+            saved.update(owner);
+            dirty = false; saveDelay = 19;
+            long elapsed = (System.nanoTime() - started) / 1_000_000;
+            if (elapsed >= 50) com.mojang.logging.LogUtils.getLogger().warn(
+                "Tactiweave actor checkpoint {} ms (changedActors={})", elapsed, changed);
+        }
     }
     public void close() { thread(); saveDelay = 0; persist(); advanced.clear(); }
     /** Aged-out terminal actor receipts; the caller supplies the actual-tick clock. */

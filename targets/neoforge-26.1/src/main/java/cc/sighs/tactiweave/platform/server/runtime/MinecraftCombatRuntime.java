@@ -51,6 +51,7 @@ public final class MinecraftCombatRuntime {
     }
 
     public static void onServerTick(ServerTickEvent.Post event) {
+        long started = System.nanoTime();
         EncounterRuntime formal = ServerRuntime.existingEncounter(event.getServer());
         if (formal != null) {
             formal.lifecycle().tickConsent();
@@ -59,11 +60,20 @@ public final class MinecraftCombatRuntime {
             formal.lifecycle().reconcileMemberLocations();
             formal.lifecycle().tickDeadlines();
             formal.combat().resumeEffectTurns();
+            long beforeMobTurns = System.nanoTime();
             formal.advanceMobTurns();
+            long beforePersist = System.nanoTime();
             formal.flushResultPages();
             formal.syncBodyStateTransitions();
             formal.advancePersistenceClock();
             formal.persistIfChanged();
+            long finished = System.nanoTime();
+            long total = (finished - started) / 1_000_000;
+            if (total >= 50) {
+                com.mojang.logging.LogUtils.getLogger().warn(
+                    "Tactiweave slow server tick {} ms (mobTurns={} ms persistence={} ms)",
+                    total, (beforePersist - beforeMobTurns) / 1_000_000, (finished - beforePersist) / 1_000_000);
+            }
         }
     }
 

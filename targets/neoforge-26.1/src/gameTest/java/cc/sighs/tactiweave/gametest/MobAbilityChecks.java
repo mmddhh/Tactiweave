@@ -23,6 +23,8 @@ final class MobAbilityChecks {
         EVOKER(EntityType.EVOKER, "dndturn:evoker_summon"),
         POTION(EntityType.WITCH, "twclassical:throw_potion"),
         WITCH(EntityType.WITCH, "twclassical:drink_healing"),
+        WARDEN_MELEE(EntityType.WARDEN, "dndturn:content_action"),
+        WARDEN_NATURAL(EntityType.WARDEN, "dndturn:content_action"),
         DARKNESS(EntityType.WARDEN, "minecraft:darkness");
         final EntityType<? extends Mob> type;
         final String ability;
@@ -67,8 +69,12 @@ final class MobAbilityChecks {
         player.setNoGravity(true);
         player.setPos(base.getX()+.5, base.getY(), .5);
         player.connection.resetPosition();
+        if (scenario == Case.WARDEN_MELEE || scenario == Case.WARDEN_NATURAL) {
+            player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(200);
+            player.setHealth(200);
+        }
         var mob = scenario.type.create(level, EntitySpawnReason.COMMAND);
-        mob.setPos(player.getX()+5, player.getY(), player.getZ());
+        mob.setPos(player.getX() + (scenario == Case.WARDEN_MELEE ? 2 : 5), player.getY(), player.getZ());
         mob.setNoAi(true);
         mob.setNoGravity(true);
         mob.setPersistenceRequired();
@@ -83,6 +89,25 @@ final class MobAbilityChecks {
             for (var pos : forced) level.setChunkForced(pos.x(), pos.z(), false);
         };
         h.runAtTickTime(299, cleanup);
+        if (scenario == Case.WARDEN_NATURAL) {
+            h.startSequence().thenIdle(20).thenExecute(() -> {
+                if (mob instanceof net.minecraft.world.entity.monster.warden.Warden warden) warden.setAttackTarget(player);
+                else mob.setTarget(player);
+                service.lifecycle().requestStart(player, UUID.randomUUID());
+            }).thenIdle(40).thenExecute(() -> {
+                var id = service.encounterOf(mob.getUUID());
+                h.assertTrue(id != null, "warden not admitted");
+                var st = service.state(id);
+                if (player.getUUID().equals(st.current()))
+                    service.combat().endTurn(id, player, UUID.randomUUID(), st.version());
+            }).thenIdle(90).thenExecute(() -> {
+                var id = service.encounterOf(mob.getUUID());
+                h.assertTrue(id != null, "encounter ended before the warden attack");
+                h.assertTrue(player.getHealth() < 200,
+                    "warden did not attack; current=" + service.state(id).current());
+            }).thenSucceed();
+            return;
+        }
         var sequence = h.startSequence().thenIdle(20).thenExecute(() -> {
             if (mob instanceof net.minecraft.world.entity.monster.warden.Warden warden) warden.setAttackTarget(player);
             else mob.setTarget(player);
@@ -127,6 +152,11 @@ final class MobAbilityChecks {
             }
             var context = AiTestAccess.capture(actor, state, null, ActionTestAccess.authority(service.actions()), service.mobDecisionFacts());
             var decision = AiPlanner.decide(context);
+            if (scenario == Case.WARDEN_MELEE) {
+                h.assertTrue(decision instanceof AiPlanner.Propose proposal
+                    && "slam".equals(proposal.intent().source().dependencies().get("action")),
+                    "warden adjacent did not choose slam: " + decision);
+            }
             h.assertTrue(decision instanceof AiPlanner.Propose proposal && scenario.ability.equals(proposal.intent().behaviorId()),
                 "unexpected decision " + decision);
             var intent = ((AiPlanner.Propose) decision).intent();

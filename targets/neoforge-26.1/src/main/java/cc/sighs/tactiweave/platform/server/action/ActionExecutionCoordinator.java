@@ -132,6 +132,7 @@ public final class ActionExecutionCoordinator {
         AbilityCheckpoint.SourceChange sourceChange;
         int cursor;
         int stalled;
+        double waypointDistance = Double.MAX_VALUE;
         long startedAt;
         boolean released;
         boolean effectInvoked;
@@ -607,7 +608,10 @@ public final class ActionExecutionCoordinator {
                     advanced++;
                     next = waypoint(execution);
                 }
-                if (advanced>0) send(player, execution.root, next, true, "approaching");
+                if (advanced>0) {
+                    execution.waypointDistance = Double.MAX_VALUE;
+                    send(player, execution.root, next, true, "approaching");
+                }
                 if (next == null) {
                     movement.finishPlanMovement(player.getUUID(), execution.movement);
                     execution.movement = null;
@@ -625,9 +629,38 @@ public final class ActionExecutionCoordinator {
                     } else valid = probe.canOccupy(next) && (current.equals(next) || probe.traversalCost(current, next) > 0);
                     if (!valid)
                         throw new IllegalStateException("path obstructed");
-                    execution.stalled = player.position().distanceToSqr(execution.previous) < .0001 ? execution.stalled + 1 : 0;
+                    // Progress is measured toward the waypoint, not by body displacement: a
+                    // player jittering against a lip still counts as stalled and gets skipped.
+                    var steerPoint = routePoint(execution, execution.cursor);
+                    double steerDx = player.getX() - steerPoint.x, steerDz = player.getZ() - steerPoint.z;
+                    double steerDistance = Math.sqrt(steerDx * steerDx + steerDz * steerDz);
+                    if (steerDistance < execution.waypointDistance - .05) {
+                        execution.waypointDistance = steerDistance;
+                        execution.stalled = 0;
+                    } else {
+                        execution.waypointDistance = Math.min(execution.waypointDistance, steerDistance);
+                        execution.stalled++;
+                    }
                     execution.previous = player.position();
-                    if (execution.stalled >= 100) throw new IllegalStateException("movement stalled");
+                    if (execution.stalled >= 60) {
+                        // A single unreachable waypoint (ledge, stair lip, low ceiling) must not
+                        // cancel the whole move; skip it and keep the remaining movement budget.
+                        DebugDiagnostics.log("MOVEMENT_SKIP_WAYPOINT", () -> "op=" + execution.root.operationId()
+                            + " cursor=" + execution.cursor + " waypoint=" + waypoint(execution));
+                        execution.cursor++;
+                        execution.stalled = 0;
+                        execution.waypointDistance = Double.MAX_VALUE;
+                        execution.previous = player.position();
+                        if (execution.cursor >= execution.path.size()) {
+                            movement.finishPlanMovement(player.getUUID(), execution.movement);
+                            execution.movement = null;
+                            execute(player, execution);
+                        } else {
+                            // The client previews and steers by the server cursor; without this
+                            // update it keeps drawing a line back to the skipped waypoint.
+                            send(player, execution.root, waypoint(execution), true, "approaching");
+                        }
+                    }
                 }
             } catch (RuntimeException error) {
                 DebugDiagnostics.log("EXECUTION_FAILURE", () -> "op=" + execution.root.operationId()
@@ -779,6 +812,7 @@ public final class ActionExecutionCoordinator {
         }
         var result = decision.application(OperationRecord.Outcome.UNKNOWN, 0, 0, 0, true, "submitted");
         execution.damageSteps.put(request, result); checkpoint(execution);
+        float healthBefore = target.getHealth(), absorptionBefore = target.getAbsorptionAmount();
         try {
             var runtime = cc.sighs.tactiweave.platform.server.runtime.ServerRuntime.encounters(level.getServer());
             var receipt = CombatNexusAdapter.apply(level, actor, target,
@@ -791,6 +825,11 @@ public final class ActionExecutionCoordinator {
                     public net.minecraft.world.entity.Entity damageBody(LivingEntity subject, UUID operation) { return runtime.combat().damageBody(subject, operation); }
                 });
             result = decision.application(receipt.outcome(), receipt.health(), receipt.absorption(), receipt.shields(), true, receipt.reason());
+            DebugDiagnostics.log("DAMAGE_APPLIED", () -> "op=" + root.operationId() + " actor=" + actor.getUUID()
+                + " target=" + target.getUUID() + " amount=" + afterDefense
+                + " health=" + healthBefore + "->" + target.getHealth()
+                + " absorption=" + absorptionBefore + "->" + target.getAbsorptionAmount()
+                + " receiptHealthLoss=" + receipt.health() + " receiptAbsorption=" + receipt.absorption());
         } catch (RuntimeException failure) {
             result = decision.application(OperationRecord.Outcome.UNKNOWN, 0, 0, 0, true, failure.getClass().getSimpleName());
         }
@@ -1125,7 +1164,11 @@ public final class ActionExecutionCoordinator {
     private static boolean reachedWaypoint(Vec3 position, Execution e) {
         Vec3 end=routePoint(e,e.cursor);
         boolean last=e.cursor==e.path.size()-1;
-        if (position.distanceToSqr(end)<(e.routeStart==null?.16:last?.0064:.09)) return true;
+        double tolerance=e.routeStart==null?.16:last?.0064:.09;
+        double dx=position.x-end.x, dz=position.z-end.z;
+        // Height transitions (steps, slabs, stair lips and jump arcs) never align the feet
+        // with the waypoint's y, so accept horizontal arrival with a bounded vertical offset.
+        if (dx*dx+dz*dz<tolerance && Math.abs(position.y-end.y)<=(last?.75:1.0)) return true;
         if (last || e.routeStart==null) return false;
         Vec3 start=e.cursor==0?e.routeStart:routePoint(e,e.cursor-1), edge=end.subtract(start);
         double t=position.subtract(start).dot(edge)/Math.max(edge.lengthSqr(),.0001);

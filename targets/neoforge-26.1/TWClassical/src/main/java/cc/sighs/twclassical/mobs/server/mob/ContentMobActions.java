@@ -201,10 +201,12 @@ public final class ContentMobActions {
                     actor.level().sendParticles(net.minecraft.core.particles.ParticleTypes.END_ROD,
                         point.x, point.y, point.z, 1, 0, 0, 0, 0);
                 }
+                MobAttackPresentation.windup(actor, action, target);
                 actions.finishAction(actor.body(), execution, OperationRecord.Outcome.COMPLETED, "aiming " + action.id());
                 return;
             }
         }
+        MobAttackPresentation.attack(actor, action, target);
         var center = action instanceof MobAction.SaveArea ? target.position() : actor.body().position();
         double radius = action instanceof MobAction.SaveArea area ? area.radiusTicks() : range(action);
         var targets = new java.util.ArrayList<LivingEntity>();
