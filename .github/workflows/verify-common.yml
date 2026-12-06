@@ -129,9 +129,10 @@ jobs:
           foreach ($marker in 'TACTIWEAVE_RESTART_WRITE_READY', 'TACTIWEAVE_RESTART_VERIFY_PASS') {
             $log = "build/$marker.log"
             .\gradlew.bat runRestartGameTestServer "-PrestartTestDirectory=$world" --console plain --no-daemon *> $log
-            if ($LASTEXITCODE -ne 0 -or !(Select-String -Path $log -SimpleMatch $marker)) {
-              Get-Content $log -Tail 80
-              throw "Missing successful restart phase $marker"
+            $exitCode = $LASTEXITCODE
+            if ($exitCode -ne 0 -or !(Select-String -Path $log -SimpleMatch $marker)) {
+              Get-Content $log
+              throw "Restart phase $marker failed (Gradle exit code $exitCode)"
             }
           }
       - name: Upload verified release jar
@@ -149,3 +150,6 @@ jobs:
             targets/${{ matrix.target }}/build/test-results/
             targets/${{ matrix.target }}/build/boundary-gametest/logs/
             targets/${{ matrix.target }}/build/boundary-gametest/boundary-report.xml
+            targets/${{ matrix.target }}/build/TACTIWEAVE_RESTART_*.log
+            targets/${{ matrix.target }}/build/restart-check-*/logs/
+            targets/${{ matrix.target }}/build/restart-check-*/crash-reports/
