@@ -1,4 +1,6 @@
 {
+  "combat.dndturn.missed": "未命中",
+  "combat.dndturn.zero_damage": "0 伤害",
   "screen.tactiweave.previousPage": "上一页",
   "screen.tactiweave.nextPage": "下一页",
   "screen.tactiweave.prepare": "准备",

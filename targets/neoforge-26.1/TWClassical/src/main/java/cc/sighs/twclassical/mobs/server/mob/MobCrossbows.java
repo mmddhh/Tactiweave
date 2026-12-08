@@ -2,7 +2,6 @@ package cc.sighs.twclassical.mobs.server.mob;
 
 import cc.sighs.tactiweave.domain.encounter.operation.OperationRecord;
 import cc.sighs.tactiweave.platform.server.action.ActionExecutionCoordinator;
-import cc.sighs.tactiweave.platform.server.action.TacticalLaunchContext;
 import cc.sighs.tactiweave.platform.server.entity.LiveActorContext;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.InteractionHand;
@@ -34,9 +33,7 @@ final class MobCrossbows {
             return;
         }
         actions.accept(actor.body(), execution, "crossbow loaded");
-        var root = execution.snapshot();
-        try (var launch = new TacticalLaunchContext(actor.id(), root.encounterId(), execution.actionOperation(),
-                target.getUUID(), null, root.operationId(), root.intent())) {
+        try (var launch = actions.rangedLaunch(actor.body(), execution)) {
             bow.performShooting(actor.level(), actor.body(), InteractionHand.MAIN_HAND, weapon, CrossbowItem.MOB_ARROW_POWER, 1, target);
             var outcome = launch.spawned().size() == 1 ? OperationRecord.Outcome.COMPLETED : OperationRecord.Outcome.UNKNOWN;
             actions.finishAction(actor.body(), execution, outcome, "crossbow launch");

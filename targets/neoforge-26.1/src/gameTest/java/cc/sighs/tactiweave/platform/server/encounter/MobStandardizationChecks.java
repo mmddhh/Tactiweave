@@ -113,7 +113,7 @@ public final class MobStandardizationChecks {
                     saved.capturedSettings(), saved.projectileOrigins(), saved.projectileDomains(), saved.pendingProjectileAttacks(),
                     saved.pendingMerges(), saved.startReceipts(), saved.exitReceipts(), saved.leases(), saved.quarantinedProjectiles(),
                     saved.exitAuthorizations(), saved.abilities(), saved.mergeBindings(), saved.projectileAbilities(),
-                    saved.recoveryAudits(), saved.participantEffects(), saved.turnSettlements(), saved.processes(), Map.of());
+                    saved.recoveryAudits(), saved.participantEffects(), saved.turnSettlements(), saved.processes(), Map.of(), saved.mobTurnGaps(), saved.turnProjectileFlights());
                 boolean missingRejected = false;
                 try { cc.sighs.tactiweave.platform.server.persistence.CombatRecoveryCandidate.validate(missingContent, new Random(0)); }
                 catch (IllegalArgumentException expectedMissing) { missingRejected = true; }
@@ -384,6 +384,7 @@ public final class MobStandardizationChecks {
             h.assertTrue(mob.getMainHandItem().getDamageValue()==0 && (!held || mob.getOffhandItem().getCount()==7),"native effect consumed equipment");
             var arrows=level.getEntitiesOfClass(net.minecraft.world.entity.projectile.arrow.AbstractArrow.class,mob.getBoundingBox().inflate(8));
             h.assertTrue(arrows.size()==1,"native launch did not create one arrow");
+            h.assertTrue(service.projectiles().hasTurnProjectile(arrows.getFirst().getUUID()), "arrow has no pending turn settlement");
             int count=results.size();
             service.actions().submit(actor,service.generation(),id,operation[0],state.version(),intent,false);
             h.assertTrue(service.lifecycle().results(id,0,128).results().size()==count,"duplicate launch repeated");
@@ -391,7 +392,17 @@ public final class MobStandardizationChecks {
             service.actorStates().command(actor,new ActorStates.Command(UUID.randomUUID(),actor.id(),effects.revision(),
                     List.of(new ActorStates.Remove(intent.source().grant()))));
             h.assertTrue(AbilityAdapterRegistry.facts("dndturn:equipment_bow").checkedSources(actor).isEmpty(),"revoked effect still grants bow");
-            service.combat().endCurrentTurn(id,UUID.randomUUID(),service.state(id).version());
+            boolean endBlocked = false;
+            var duringFlight = service.state(id);
+            try { service.combat().endCurrentTurn(id, UUID.randomUUID(), service.state(id).version()); }
+            catch (IllegalStateException expected) { endBlocked = true; }
+            h.assertTrue(endBlocked && duringFlight.current().equals(service.state(id).current()), "turn advanced while its arrow was in flight");
+            service.persistIfChanged();
+            var savedFlight = level.getServer().getDataStorage().computeIfAbsent(
+                cc.sighs.tactiweave.platform.server.persistence.CombatSavedData.TYPE).envelope();
+            h.assertTrue(savedFlight.turnProjectileFlights().containsKey(arrows.getFirst().getUUID()),
+                "in-flight arrow was missing from the combat checkpoint");
+            cc.sighs.tactiweave.platform.server.persistence.CombatRecoveryCandidate.validate(savedFlight, new Random(0));
         }).thenWaitUntil(()->{
             var id=encounter[0];
             h.assertTrue(id != null && id.equals(service.encounterOf(player.getUUID())),
@@ -407,10 +418,13 @@ public final class MobStandardizationChecks {
             }
             var projectile=service.lifecycle().results(id,0,128).results().stream().filter(r->r.damageTrace()!=null
                     && r.snapshot().source()!=null && !r.snapshot().source().equals(mob.getUUID())).findFirst();
-            if(projectile.isEmpty() && state.current()!=null && state.phase()!=EncounterPhase.ENVIRONMENT
-                    && (!automatic || player.getUUID().equals(state.current())))
-                service.combat().endCurrentTurn(id,UUID.randomUUID(),state.version());
             h.assertTrue(projectile.isPresent(),"waiting for native arrow contact and tactical result");
+            var ordered = service.lifecycle().results(id, 0, 128).results();
+            int impact = ordered.indexOf(projectile.get());
+            int launch = java.util.stream.IntStream.range(0, impact).filter(i -> ordered.get(i).terminal()
+                    && ordered.get(i).snapshot().operationId().equals(operation[0])).findFirst().orElseThrow();
+            h.assertTrue(ordered.subList(launch + 1, impact).stream().noneMatch(r -> r.snapshot().kind() == OperationRecord.Kind.END_TURN
+                    && r.snapshot().owner().equals(mob.getUUID())), "archer ended its turn before arrow settlement");
             h.assertTrue(projectile.get().snapshot().target().equals(selectedTarget.getUUID()), "projectile retargeted");
             if (opponent != null) h.assertTrue(projectile.get().actualDamage() > 0 && opponent.getHealth() < opponent.getMaxHealth(),
                 "Mob arrow did not cause observed damage");

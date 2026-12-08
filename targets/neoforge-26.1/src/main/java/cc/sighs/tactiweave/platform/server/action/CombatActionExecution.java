@@ -75,6 +75,7 @@ public final class CombatActionExecution implements cc.sighs.tactiweave.platform
             UUID owner, UUID source, UUID target, long tick, long version, GridCell sourceCell,
             GridCell targetCell, OperationRecord.Kind kind);
         void sync(StateView state);
+        void mobTurnEnded(UUID encounter);
         Entity resolve(UUID id);
     }
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -330,6 +331,7 @@ public final class CombatActionExecution implements cc.sighs.tactiweave.platform
                         TriggeredAbilityInvocation.Timing.OWNER_TURN_END);
             OperationRecord.Result result = engine.publish(encounterId, operationId, engine.nextResultStep(encounterId, operationId), OperationRecord.Outcome.COMPLETED,
                 "turn ended", 0, 0, true);
+            if (actor instanceof Mob) host.mobTurnEnded(encounterId);
             return result;
         } catch(RuntimeException failure) {
             deferredTurns.remove(operationId);
@@ -482,6 +484,7 @@ public final class CombatActionExecution implements cc.sighs.tactiweave.platform
                 damageEvidence(actor, state, DamageTrace.Stage.MISS, null, List.of()));
             OperationRecord.Result result = engine.publish(encounterId, operationId, 0,
                 OperationRecord.Outcome.COMPLETED, "miss: die=" + roll.die() + " AC=" + ac, 0, 0, true, trace);
+            cc.sighs.tactiweave.platform.server.damage.AttackFeedbackSender.show(target, true);
             host.sync(engine.stateView(encounterId));
             return result;
         }
@@ -492,6 +495,7 @@ public final class CombatActionExecution implements cc.sighs.tactiweave.platform
                 damageEvidence(actor, state, DamageTrace.Stage.ZERO_DAMAGE, null, List.of()));
             OperationRecord.Result result = engine.publish(encounterId, operationId, 0,
                 OperationRecord.Outcome.COMPLETED, "hit with zero tactical damage", 0, 0, true, trace);
+            cc.sighs.tactiweave.platform.server.damage.AttackFeedbackSender.show(target, false);
             host.sync(engine.stateView(encounterId));
             return result;
         }

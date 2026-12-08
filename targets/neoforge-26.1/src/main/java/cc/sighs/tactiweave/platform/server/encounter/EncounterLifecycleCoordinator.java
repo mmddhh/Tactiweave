@@ -273,7 +273,7 @@ public final class EncounterLifecycleCoordinator {
             String behaviorRecovery = engine.exportSnapshot().encounters().stream().filter(e -> e.id().equals(encounterId))
                 .flatMap(e -> e.pending().values().stream()).filter(e -> e.intent() != null)
                 .map(e -> AbilityExecutors.recoveryReason(e.intent())).distinct().collect(java.util.stream.Collectors.joining("; "));
-            var resumed = new HashSet<UUID>();
+            var resumed = new HashSet<>(projectiles.recoverTurnProjectiles(encounterId));
             for (var checkpoint : persistence.checkpoints().values()) {
                 if (!checkpoint.encounter().equals(encounterId) || checkpoint.phase() != AbilityCheckpoint.Phase.APPROACH
                         || !(level.getEntity(checkpoint.owner()) instanceof net.minecraft.world.entity.Mob mob)) continue;

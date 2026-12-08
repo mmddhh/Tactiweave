@@ -1121,6 +1121,27 @@ public final class EncounterAuthority {
             member.preserveSpentActionOnNextTurn = false;
     }
 
+    /** A launched attack remains pending until its own projectile reaches a terminal outcome. */
+    public boolean beginTurnProjectileAttack(ProjectileOrigin origin, OperationRecord.Snapshot snapshot) {
+        Encounter encounter = require(snapshot.encounterId());
+        var launch = encounter.operations.pending.get(origin.rootOperationId());
+        if (launch == null || (launch.kind() != OperationRecord.Kind.ATTACK && launch.kind() != OperationRecord.Kind.USE_ITEM)
+                || launch.parentId() == null || !encounter.operations.pending.containsKey(launch.parentId())
+                || !origin.launchVerified()
+                || !snapshot.encounterId().equals(origin.sourceEncounterId())
+                || !launch.owner().equals(origin.ownerId()) || !launch.owner().equals(snapshot.owner())
+                || origin.launchTrace() == null || !origin.launchTrace().targetId().equals(snapshot.target())
+                || !Objects.equals(launch.target(), snapshot.target()) || !encounter.members.containsKey(snapshot.target())
+                || !origin.projectileId().equals(snapshot.source()) || snapshot.parentId() != null
+                || snapshot.kind() != OperationRecord.Kind.ATTACK || snapshot.encounterVersion() != encounter.version
+                || (encounter.phase != EncounterPhase.ACTIVE && encounter.phase != EncounterPhase.CANDIDATE)
+                || encounter.operations.causes.containsKey(snapshot.operationId())) return false;
+        encounter.operations.pending.put(snapshot.operationId(), snapshot);
+        encounter.operations.causes.put(snapshot.operationId(), snapshot);
+        setVersion(encounter, Math.addExact(encounter.version, 1));
+        return true;
+    }
+
     /** Register a projectile's first causal attack during an authorized environment step. */
     public boolean beginCausalProjectileAttack(ProjectileOrigin origin, OperationRecord.Snapshot snapshot) {
         Objects.requireNonNull(origin);

@@ -18,6 +18,7 @@ public final class PayloadRegistration {
         registrar.playToClient(CharacterProtocol.Reply.TYPE, CharacterProtocol.Reply.CODEC);
         registrar.playToClient(ActionProtocol.Options.TYPE, ActionProtocol.Options.CODEC);
         registrar.playToClient(ActionProtocol.Projection.TYPE, ActionProtocol.Projection.CODEC);
+        registrar.playToClient(AttackFeedback.TYPE, AttackFeedback.CODEC);
         registrar.playToClient(BodyState.TYPE, BodyState.STREAM_CODEC);
         registrar.playToClient(EntitySimulation.TYPE, EntitySimulation.STREAM_CODEC);
         registrar.playToClient(TacticalSwing.TYPE, TacticalSwing.STREAM_CODEC);

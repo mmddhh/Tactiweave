@@ -20,6 +20,10 @@ public final class CombatRecoveryCandidate {
 
     static EncounterAuthority validate(CombatPersistenceEnvelope saved, Random random, java.util.Set<UUID> unavailable) {
         EncounterAuthority candidate = EncounterAuthority.restoreSnapshot(saved.rules(), random);
+        if (!candidate.encounterIds().containsAll(saved.mobTurnGaps().keySet())
+                || saved.mobTurnGaps().values().stream().anyMatch(ticks -> ticks < 1
+                    || ticks > cc.sighs.tactiweave.platform.server.ai.MobTurnStrategies.TURN_GAP_TICKS))
+            throw new IllegalArgumentException("invalid mob turn gap");
         if (!saved.capturedSettings().keySet().containsAll(candidate.encounterIds())
             || !saved.sessionSequences().keySet().containsAll(candidate.encounterIds()))
             throw new IllegalArgumentException("active encounter lacks captured settings or session sequence");
@@ -109,6 +113,19 @@ public final class CombatRecoveryCandidate {
             var root = result == null ? candidate.pendingOperation(origin.sourceEncounterId(), ability.root()) : result.snapshot();
             if (root == null || !origin.ownerId().equals(root.owner()) || !ability.invocation().equals(root.intent()))
                 throw new IllegalArgumentException("projectile ability lacks canonical root");
+        });
+        saved.turnProjectileFlights().forEach((arrow, flight) -> {
+            var origin = saved.projectileOrigins().get(arrow);
+            var domain = saved.projectileDomains().get(arrow);
+            if (flight.remainingSteps() < 0 || flight.remainingSteps() > cc.sighs.tactiweave.platform.server.projectile.ProjectileExecutionCoordinator.MAX_TURN_PROJECTILE_STEPS
+                    || origin == null || origin.launchTrace() == null || origin.rootOperationId() == null
+                    || domain == null || !candidate.encounterIds().contains(domain)
+                    || !domain.equals(origin.sourceEncounterId()) || !saved.projectileAbilities().containsKey(arrow))
+                throw new IllegalArgumentException("invalid turn projectile checkpoint");
+            var operation = candidate.pendingOperation(domain, cc.sighs.tactiweave.platform.server.projectile.ProjectileExecutionCoordinator.arrowOperationId(arrow, origin.launchTrace().targetId()));
+            if (operation == null || !arrow.equals(operation.source()) || !origin.ownerId().equals(operation.owner())
+                    || !origin.launchTrace().targetId().equals(operation.target()) || operation.kind() != OperationRecord.Kind.ATTACK)
+                throw new IllegalArgumentException("turn projectile checkpoint lacks pending attack");
         });
         return candidate;
     }

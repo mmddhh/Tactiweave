@@ -161,6 +161,8 @@ public final class CombatSavedData extends SavedData {
         metadata.put("leases", envelope.leases());
         metadata.put("abilities", envelope.abilities());
         metadata.put("processes", envelope.processes());
+        metadata.put("mobTurnGaps", envelope.mobTurnGaps());
+        metadata.put("turnProjectileFlights", envelope.turnProjectileFlights());
         var catalogs = new LinkedHashMap<String, RulesCatalog>();
         var bindings = new JsonObject();
         retainedBindings.forEach((id, raw) -> bindings.add(id.toString(), raw));

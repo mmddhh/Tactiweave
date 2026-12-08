@@ -38,6 +38,7 @@ public final class WorldSimulationCoordinator implements RegionalScheduledTicks.
         cc.sighs.tactiweave.domain.encounter.operation.ProjectileOrigin origin(UUID id);
         UUID recordedDomain(UUID id);
         boolean hasPendingContact(UUID id);
+        boolean hasTurnProjectile(UUID id);
         SimulationPreparation prepareArrowSimulation(AbstractArrow arrow);
         UUID liveProjectileDomain(UUID id);
         void quarantineProjectile(UUID projectile, UUID encounter, UUID target, String reason);
@@ -246,6 +247,8 @@ public final class WorldSimulationCoordinator implements RegionalScheduledTicks.
             UUID domain = recorded == null ? null : engine.canonicalEncounterId(recorded);
             if (domain == null || !engine.encounterIds().contains(domain))
                 return new SimulationPolicy.EntityFacts(quarantine, true, isEntityInsidePausedRegion(entity), false);
+            if (projectiles.hasTurnProjectile(entity.getUUID()))
+                return new SimulationPolicy.EntityFacts(quarantine, true, host.blocked(domain), false);
             return new SimulationPolicy.EntityFacts(quarantine, true,
                 !domain.equals(environment.domain(entity.level())), projectiles.hasPendingContact(entity.getUUID()));
         }
@@ -399,7 +402,8 @@ public final class WorldSimulationCoordinator implements RegionalScheduledTicks.
             if (domain != null && engine.encounterIds().contains(domain)) {
                 var state = engine.stateView(domain);
                 return !SimulationPolicy.presentationDuringEnvironment(false, projectiles.hasPendingContact(entity.getUUID()),
-                    host.blocked(domain), state.phase() == EncounterPhase.ENVIRONMENT, server.tickRateManager().isFrozen()).allowed();
+                    host.blocked(domain), projectiles.hasTurnProjectile(entity.getUUID()) || state.phase() == EncounterPhase.ENVIRONMENT,
+                    server.tickRateManager().isFrozen()).allowed();
             }
         }
         return isEntitySimulationPaused(entity);

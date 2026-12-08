@@ -243,6 +243,7 @@ public final class ContentMobActions {
             }
             var defense = content.contentFor(victim.getUUID()).mobOrFallback(BuiltInRegistries.ENTITY_TYPE.getKey(victim.getType()).toString());
             var profile = new DefenseProfile(defense.resistances(), defense.immunities(), defense.vulnerabilities());
+            int firstPart = results.size();
             for (int part = 0; part < action.damage().size() && victim.isAlive(); part++) {
                 if (action instanceof MobAction.SaveArea area && area.participantArea()) {
                     var current = runtime.state(encounterId);
@@ -261,6 +262,11 @@ public final class ContentMobActions {
                     "dndturn:tactical", cc.sighs.tactiweave.platform.server.damage.CombatNexusAdapter.channel(component.type()),
                     center, radius, dice, bonus, threshold, success, rolled, after, profile.apply(component.type(), after)));
                 if (results.getLast().outcome() == OperationRecord.Outcome.UNKNOWN) break victims;
+            }
+            if (action instanceof MobAction.Attack && results.size() > firstPart
+                    && results.subList(firstPart, results.size()).stream().allMatch(step ->
+                        step.outcome() == OperationRecord.Outcome.COMPLETED && step.afterDefense() == 0)) {
+                cc.sighs.tactiweave.platform.server.damage.AttackFeedbackSender.show(victim, !success);
             }
         }
         var outcome = results.stream().anyMatch(r -> r.outcome() == OperationRecord.Outcome.UNKNOWN) ? OperationRecord.Outcome.UNKNOWN

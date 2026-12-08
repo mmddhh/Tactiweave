@@ -38,7 +38,9 @@ public record CombatPersistenceEnvelope(EncounterStateSnapshot rules,
                                         Map<UUID, VanillaEffectSettlementState.Owner> participantEffects,
                                         Map<UUID, VanillaEffectSettlementState.Settlement> turnSettlements,
                                         Map<UUID, ProcessState> processes,
-                                        Map<UUID, EncounterContent> encounterContent) {
+                                        Map<UUID, EncounterContent> encounterContent,
+                                        Map<UUID, Integer> mobTurnGaps,
+                                        Map<UUID, TurnProjectileFlight> turnProjectileFlights) {
 
     public CombatPersistenceEnvelope {
         if (cumulativeServerTicks < 0 || nextSessionSequence < 0)
@@ -63,6 +65,8 @@ public record CombatPersistenceEnvelope(EncounterStateSnapshot rules,
         turnSettlements = Map.copyOf(turnSettlements);
         processes = Map.copyOf(processes);
         encounterContent = Map.copyOf(encounterContent);
+        mobTurnGaps = Map.copyOf(mobTurnGaps);
+        turnProjectileFlights = Map.copyOf(turnProjectileFlights);
         if (processes.size() > 16384 || processes.entrySet().stream().anyMatch(e -> !e.getKey().equals(e.getValue().id())))
             throw new IllegalArgumentException("process checkpoint bounds");
         if (exitAuthorizations.stream().map(ExitAuthorizations.Grant::owner).distinct().count() != exitAuthorizations.size())
@@ -70,6 +74,13 @@ public record CombatPersistenceEnvelope(EncounterStateSnapshot rules,
         for (long sequence : sessionSequences.values())
             if (sequence < 0 || sequence > nextSessionSequence)
                 throw new IllegalArgumentException("invalid session sequence");
+    }
+
+    public record TurnProjectileFlight(int remainingSteps, String priorImpact) {
+        public TurnProjectileFlight {
+            Objects.requireNonNull(priorImpact);
+            if (!priorImpact.isEmpty()) UUID.fromString(priorImpact);
+        }
     }
 
     /** Values that a live encounter will still consult after the server restarts. */

@@ -7,6 +7,8 @@ import cc.sighs.tactiweave.platform.client.input.CombatControls;
 import cc.sighs.tactiweave.platform.client.presentation.ClientPresentation;
 import cc.sighs.tactiweave.platform.client.presentation.PresentationAdapters;
 import cc.sighs.tactiweave.platform.client.render.ActionPreviewRenderer;
+import cc.sighs.tactiweave.platform.client.render.AttackFeedbackRenderer;
+import cc.sighs.tactiweave.platform.network.AttackFeedback;
 import cc.sighs.tactiweave.platform.client.simulation.ClientEntitySimulation;
 import cc.sighs.tactiweave.platform.client.state.ClientInspection;
 import cc.sighs.tactiweave.platform.client.ui.TacticalOverlay;
@@ -31,6 +33,7 @@ public final class TactiweaveNeoForgeClient {
         modBus.addListener(ClientPresentation::register);
         NeoForge.EVENT_BUS.addListener(cc.sighs.tactiweave.platform.client.ClientSession::onClientTick);
         NeoForge.EVENT_BUS.addListener(ActionPreviewRenderer::extract);
+        NeoForge.EVENT_BUS.addListener(AttackFeedbackRenderer::extract);
         NeoForge.EVENT_BUS.addListener(ClientPresentation::tick);
         NeoForge.EVENT_BUS.addListener(ClientPresentation::leave);
         NeoForge.EVENT_BUS.addListener(CombatControls::onClientTick);
@@ -56,6 +59,7 @@ public final class TactiweaveNeoForgeClient {
             cc.sighs.tactiweave.platform.client.ui.CharacterCreationScreen::receiveReply);
         event.register(ActionProtocol.Options.TYPE, ClientTacticalPlan::receiveOptions);
         event.register(ActionProtocol.Projection.TYPE, ClientTacticalPlan::receive);
+        event.register(AttackFeedback.TYPE, AttackFeedbackRenderer::receive);
         event.register(EncounterProtocol.BodyState.TYPE, cc.sighs.tactiweave.platform.client.ClientSession::receive);
         event.register(EncounterProtocol.EntitySimulation.TYPE, ClientEntitySimulation::receive);
         event.register(EncounterProtocol.TacticalSwing.TYPE, ClientPresentation::receiveSwing);

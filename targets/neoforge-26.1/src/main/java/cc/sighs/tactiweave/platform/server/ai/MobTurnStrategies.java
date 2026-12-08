@@ -32,6 +32,7 @@ import net.minecraft.world.entity.Mob;
 
 /** Strategies propose values only. Execution, resources and navigation belong to the shared PLAN. */
 public final class MobTurnStrategies {
+    public static final int TURN_GAP_TICKS = 10;
     public interface Facts {
         MinecraftSnapshotCapture snapshots();
         long actorRevision(UUID actor);
@@ -166,6 +167,24 @@ public final class MobTurnStrategies {
         private final Map<UUID, Proposal> proposals = new HashMap<>();
         private final Map<UUID, AiRuntimeState.Waiting> waits = new HashMap<>();
         private final Map<UUID, Capture> captures = new HashMap<>();
+        private final Map<UUID, Integer> turnGaps = new HashMap<>();
+
+        public void mobTurnEnded(UUID encounter) { turnGaps.put(encounter, TURN_GAP_TICKS); }
+
+        public Map<UUID, Integer> turnGaps(EncounterAuthority engine) {
+            var active = engine.encounterIds();
+            Map<UUID, Integer> result = new HashMap<>();
+            turnGaps.forEach((encounter, ticks) -> {
+                UUID canonical = engine.canonicalEncounterId(encounter);
+                if (active.contains(canonical)) result.merge(canonical, ticks, Math::max);
+            });
+            return Map.copyOf(result);
+        }
+
+        public void restoreTurnGaps(Map<UUID, Integer> gaps) {
+            turnGaps.clear();
+            turnGaps.putAll(gaps);
+        }
         private record MemoryOwner(UUID encounter, UUID actor, UUID instance) {}
         private final Map<MemoryOwner, AiMemory> memories = new HashMap<>();
         public void retain(Set<UUID> ids) { turns.keySet().retainAll(ids); proposals.keySet().retainAll(ids); waits.keySet().retainAll(ids); captures.keySet().retainAll(ids);
@@ -222,9 +241,11 @@ public final class MobTurnStrategies {
             if (intent != null) proposals.put(state.id(), new Proposal(actor.id(), actor.instance(), state.version(), UUID.randomUUID(), intent));
             return intent;
         }
-    public void advance(MinecraftServer server, EncounterAuthority engine, TurnCommands commands) {
+    public boolean advance(MinecraftServer server, EncounterAuthority engine, TurnCommands commands) {
         if (!server.isSameThread()) throw new IllegalStateException("AI requires server thread");
-        if (server.tickRateManager().isFrozen()) return;
+        if (server.tickRateManager().isFrozen()) return false;
+        if (!turnGaps.isEmpty()) restoreTurnGaps(turnGaps(engine));
+        boolean gapAdvanced = false;
         retain(engine.encounterIds());
         var decisionOrder = new ArrayList<>(engine.encounterIds());
         decisionOrder.sort(UUID::compareTo);
@@ -232,6 +253,13 @@ public final class MobTurnStrategies {
         for (UUID encounterId : decisionOrder) {
             if (commands.recovering(encounterId) || commands.runningIn(encounterId)) continue;
             var state = engine.stateView(encounterId);
+            Integer gap = turnGaps.get(encounterId);
+            if (gap != null) {
+                if (gap == 1) turnGaps.remove(encounterId);
+                else turnGaps.put(encounterId, gap - 1);
+                gapAdvanced = true;
+                continue;
+            }
             if (state.phase() == EncounterPhase.ENVIRONMENT || state.current() == null) continue;
             if (!(commands.resolve(state.current()) instanceof Mob mob) || commands.controlFault(mob.getUUID())) continue;
             var leased = commands.mobOperation(mob.getUUID());
@@ -263,6 +291,7 @@ public final class MobTurnStrategies {
                 }
             }
         }
+        return gapAdvanced;
     }
         private static ActionFailure deferredWait() {
             return new ActionFailure(ActionFailure.Code.EVALUATION_DEFERRED,

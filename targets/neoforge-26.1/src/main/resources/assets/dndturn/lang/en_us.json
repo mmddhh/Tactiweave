@@ -1,4 +1,6 @@
 {
+  "combat.dndturn.missed": "Miss",
+  "combat.dndturn.zero_damage": "0 damage",
   "screen.tactiweave.previousPage": "Previous page",
   "screen.tactiweave.nextPage": "Next page",
   "screen.tactiweave.prepare": "Prepare",

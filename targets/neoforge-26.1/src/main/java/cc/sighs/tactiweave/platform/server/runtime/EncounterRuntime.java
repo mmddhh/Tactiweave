@@ -290,6 +290,7 @@ public final class EncounterRuntime {
             public UUID recordedDomain(UUID id) { return projectiles.recordedDomain(id); }
             public boolean hasPendingContact(UUID id) { return projectiles.hasPendingContact(id); }
             public SimulationPreparation prepareArrowSimulation(AbstractArrow arrow) { return projectiles.prepareArrowSimulation(arrow); }
+            public boolean hasTurnProjectile(UUID id) { return projectiles.hasTurnProjectile(id); }
             public UUID liveProjectileDomain(UUID id) { return projectiles.liveProjectileDomain(id); }
             public void quarantineProjectile(UUID projectile, UUID encounter, UUID target, String reason) { projectiles.quarantineProjectile(projectile, encounter, target, reason); }
         }, cloudEvidence);
@@ -310,6 +311,7 @@ public final class EncounterRuntime {
             public boolean isEntityInsidePausedRegion(Entity entity) { return EncounterRuntime.this.isEntityInsidePausedRegion(entity); }
             public void queueMerge(EncounterAuthority.MergePlan plan) { EncounterRuntime.this.queueMerge(plan); }
             public Entity resolve(UUID id) { return EncounterRuntime.this.resolve(id); }
+            public boolean recovering(UUID encounter) { return lifecycle.recovering(encounter); }
         });
         actorStates.snapshots().bindFacts(new LiveActorContext.Facts() {
             public EncounterContent content(UUID encounter) { return contentCache.find(encounter); }
@@ -368,9 +370,11 @@ public final class EncounterRuntime {
             GridCell targetCell, OperationRecord.Kind kind) { return EncounterRuntime.this.operationSnapshot(operationId, parentId, encounterId, owner, source, target, tick, version, sourceCell, targetCell, kind); }
             public void sync(StateView state) { EncounterRuntime.this.sync(state); }
             public Entity resolve(UUID id) { return EncounterRuntime.this.resolve(id); }
+            public void mobTurnEnded(UUID encounter) { mobDecisions.mobTurnEnded(encounter); }
             });
         if (!persistence.recoveryFailed() && saved != null) {
             cumulativeServerTicks = saved.cumulativeServerTicks();
+            mobDecisions.restoreTurnGaps(saved.mobTurnGaps());
             projections.restore(saved.nextSessionSequence(), saved.sessionSequences());
             lifecycle.restore(saved);
             projectiles.restore(saved);
@@ -453,7 +457,7 @@ public final class EncounterRuntime {
                 .map(EncounterStateSnapshot.MergePlanState::capture).toList(),
             starts, exits, leases, projectiles.quarantines(), lifecycle.exitAuthorizations().snapshot(), persistence.checkpoints(), lifecycle.mergeBindings(), projectiles.abilities(), persistence.audits(),
             vanillaEffects.owners(),vanillaEffects.settlements(), processes.snapshot(),
-            contentCache.snapshot());
+            contentCache.snapshot(), mobDecisions.turnGaps(engine), projectiles.turnProjectileFlights());
     }
 
     private void persistNow() {
@@ -513,7 +517,9 @@ public final class EncounterRuntime {
         public void endCurrentTurn(UUID encounter, UUID operation, long version) { combat.endCurrentTurn(encounter, operation, version); }
         public void submit(LiveActorContext actor, UUID encounter, UUID operation, long version, ActionIntent intent) { actions().submit(actor, generation, encounter, operation, version, intent, false); }
     };
-    public void advanceMobTurns() { mobDecisions.advance(server, engine, mobCommands); }
+    public void advanceMobTurns() {
+        if (mobDecisions.advance(server, engine, mobCommands)) persistence.changed();
+    }
     private final MobTurnStrategies.Decisions mobDecisions = new MobTurnStrategies.Decisions(mobDecisionFacts);
     boolean maySubmitPlan(LiveActorContext actor) {
         return OperationAdmissionPolicy.evaluate(captureAdmission(actor.body(), !(actor.body() instanceof ServerPlayer))).allowed();
@@ -628,7 +634,8 @@ public final class EncounterRuntime {
         UUID controller = null;
         Vec3 center = entity.getBoundingBox().getCenter();
         for (var entry : world.regions().entrySet()) {
-            if (entry.getValue().dimension().equals(entity.level().dimension().identifier().toString())
+            if (engine.encounterIds().contains(entry.getKey())
+                && entry.getValue().dimension().equals(entity.level().dimension().identifier().toString())
                 && entry.getValue().containsPoint(center.x, center.y, center.z) && !exitedRegion(entity, entry.getKey())) {
                 controller = entry.getKey(); break;
             }

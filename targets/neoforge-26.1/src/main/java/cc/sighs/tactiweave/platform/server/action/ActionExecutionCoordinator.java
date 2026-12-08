@@ -788,6 +788,13 @@ public final class ActionExecutionCoordinator {
     public void beginStep(LivingEntity player, Execution execution) {
         if (!admitStep(player, execution)) throw new IllegalStateException("execution step rejected");
     }
+
+    public TacticalLaunchContext rangedLaunch(LivingEntity actor, Execution execution) {
+        var root = execution.root;
+        var trace = combat.rangedTrace(actor, root.target(), execution.action, false);
+        return new TacticalLaunchContext(actor.getUUID(), root.encounterId(), execution.action,
+            root.target(), trace, root.operationId(), root.intent());
+    }
     private boolean admitStep(LivingEntity player, Execution execution) {
         return admitStep(player, execution, UUID.randomUUID());
     }

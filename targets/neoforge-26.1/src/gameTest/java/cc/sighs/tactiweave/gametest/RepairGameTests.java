@@ -133,12 +133,13 @@ public final class RepairGameTests {
             new EncounterRegion.Discovery(0, 0, 0, 4, 4, 4),
             List.of(new EncounterRegion.Anchor(member, new EncounterRegion.Point(2, 2, 2))), 2, 1), Set.of(member));
         var snapshot = rules.exportSnapshot();
+        verifyMobTurnGap(helper, rules, encounter);
         var quarantine = new CombatPersistenceEnvelope.QuarantinedProjectile(UUID.randomUUID(), encounter, member,
             "restart cannot prove collision outcome");
         CombatSavedData saved = PersistenceTestAccess.saved();
         saved.update(new CombatPersistenceEnvelope(snapshot,
             20, 1, Map.of(encounter, 1L), Map.of(), Map.of(), Map.of(), Map.of(), List.of(),
-            Map.of(), Map.of(), List.of(), Map.of(arrow, quarantine), List.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), Map.of(), Map.of(), java.util.Map.of(), content));
+            Map.of(), Map.of(), List.of(), Map.of(arrow, quarantine), List.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), Map.of(), Map.of(), java.util.Map.of(), content, Map.of(), Map.of()));
         String original = saved.json();
         var rejected = EncounterRuntime.restoreForGameTest(server, saved);
         helper.assertTrue(rejected.encounterOf(member) == null, "bad metadata installed a member");
@@ -154,13 +155,14 @@ public final class RepairGameTests {
         var settings = Map.of(encounter, new CombatPersistenceEnvelope.CapturedSettings(16, 8, 2, 16, 64, false, 16));
         saved.update(new CombatPersistenceEnvelope(snapshot,
             40, 1, Map.of(encounter, 1L), settings, Map.of(), Map.of(), Map.of(), List.of(),
-            Map.of(), Map.of(), List.of(), Map.of(arrow, quarantine), List.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), Map.of(), Map.of(), java.util.Map.of(), content));
+            Map.of(), Map.of(), List.of(), Map.of(arrow, quarantine), List.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), Map.of(), Map.of(), java.util.Map.of(), content, Map.of(encounter, 4), Map.of()));
         var restored = EncounterRuntime.restoreForGameTest(server, saved);
         helper.assertTrue(encounter.equals(restored.encounterOf(member))
             && restored.state(encounter).members().containsKey(member), "valid recovery did not install member");
         helper.assertTrue(restored.projectiles().isProjectileQuarantined(arrow), "production recovery lost quarantine evidence");
         helper.assertTrue(ServerRuntime.existingEncounter(server) == live, "valid recovery replaced live service");
-        helper.assertTrue(saved.envelope().cumulativeServerTicks() == 40, "clock-only save retained an old clock");
+        helper.assertTrue(saved.envelope().cumulativeServerTicks() == 40
+            && saved.envelope().mobTurnGaps().get(encounter) == 4, "save lost clock or remaining mob turn gap");
         var tickRate = helper.getLevel().tickRateManager();
         boolean frozen = tickRate.isFrozen();
         int steps = tickRate.frozenTicksToRun();
@@ -176,6 +178,7 @@ public final class RepairGameTests {
             tickRate.tick();
             // An absent member is an availability wait, not evidence of an unknown effect.
             for (int i = 0; i < 100; i++) {
+                restored.advanceMobTurns();
                 restored.advancePersistenceClock();
                 restored.world().beforeLevelTick(helper.getLevel());
                 restored.lifecycle().tickDeadlines();
@@ -184,7 +187,9 @@ public final class RepairGameTests {
                 && restored.lifecycle().recovering(encounter), "recovery wait advanced or released the encounter");
             restored.persistIfChanged();
             helper.assertTrue(saved.envelope().recoveryAudits().isEmpty()
-                && saved.envelope().rules().closed().isEmpty(), "availability wait fabricated terminal evidence");
+                && saved.envelope().rules().closed().isEmpty()
+                && saved.envelope().mobTurnGaps().get(encounter) == 4,
+                "availability wait fabricated terminal evidence or consumed the mob turn gap");
             restored.lifecycle().stop(encounter);
             helper.assertTrue(restored.encounterOf(member) == null && !restored.lifecycle().recovering(encounter),
                 "explicit stop retained the waiting member");
@@ -252,6 +257,30 @@ public final class RepairGameTests {
                 "projection lost captured movement budget, remaining resource or escape assessment");
         } finally { projectionBuffer.release(); }
         helper.succeed();
+    }
+
+    private static void verifyMobTurnGap(GameTestHelper helper, EncounterAuthority rules, UUID encounter) {
+        var server = helper.getLevel().getServer();
+        var decisions = new cc.sighs.tactiweave.platform.server.ai.MobTurnStrategies.Decisions(
+            ServerRuntime.encounters(server).mobDecisionFacts());
+        class Commands implements cc.sighs.tactiweave.platform.server.ai.MobTurnStrategies.TurnCommands {
+            int lookups;
+            public boolean recovering(UUID id) { return false; }
+            public boolean runningIn(UUID id) { return false; }
+            public boolean controlFault(UUID actor) { return false; }
+            public net.minecraft.world.entity.Entity resolve(UUID actor) { lookups++; return null; }
+            public UUID mobOperation(UUID actor) { throw new AssertionError("no loaded actor"); }
+            public void observeMobMovement(net.minecraft.world.entity.Mob mob, UUID operation) { throw new AssertionError("no loaded actor"); }
+            public void endCurrentTurn(UUID id, UUID operation, long revision) { throw new AssertionError("no loaded actor"); }
+            public void submit(cc.sighs.tactiweave.platform.server.entity.LiveActorContext actor, UUID id, UUID operation,
+                    long revision, cc.sighs.tactiweave.domain.action.ActionIntent intent) { throw new AssertionError("no loaded actor"); }
+        }
+        var commands = new Commands();
+        decisions.mobTurnEnded(encounter);
+        for (int i = 0; i < 10; i++) decisions.advance(server, rules, commands);
+        helper.assertTrue(commands.lookups == 0, "next Mob decision was evaluated during the turn gap");
+        decisions.advance(server, rules, commands);
+        helper.assertTrue(commands.lookups == 1, "next Mob decision did not resume after the turn gap");
     }
 
     public static void playerOnlyStart(GameTestHelper helper) {

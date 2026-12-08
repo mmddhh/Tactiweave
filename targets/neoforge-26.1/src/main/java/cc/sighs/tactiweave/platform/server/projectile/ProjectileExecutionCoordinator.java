@@ -71,6 +71,7 @@ public final class ProjectileExecutionCoordinator {
         boolean isEntityInsidePausedRegion(Entity entity);
         void queueMerge(EncounterAuthority.MergePlan plan);
         Entity resolve(UUID id);
+        boolean recovering(UUID encounter);
     }
     private static final Logger LOGGER = LogUtils.getLogger();
     private final MinecraftServer server;
@@ -91,6 +92,14 @@ public final class ProjectileExecutionCoordinator {
     }
 
     private final Map<UUID, CombatPersistenceEnvelope.ProjectileAbility> projectileAbilities = new HashMap<>();
+    public static final int MAX_TURN_PROJECTILE_STEPS = 20;
+    // Saved with the target so an older flight checkpoint cannot silently repeat a contact.
+    private static final String LAST_ARROW_IMPACT = "tactiweave:last_turn_arrow_impact";
+    private final Map<UUID, CombatPersistenceEnvelope.TurnProjectileFlight> turnProjectileFlights = new HashMap<>();
+    private final Map<UUID, Long> lastTurnProjectileStep = new HashMap<>();
+
+    public Map<UUID, CombatPersistenceEnvelope.TurnProjectileFlight> turnProjectileFlights() { return Map.copyOf(turnProjectileFlights); }
+    public boolean hasTurnProjectile(UUID id) { return turnProjectileFlights.containsKey(id); }
     /** Value evidence survives departure of the owner; simulation domain is a scheduler projection. */
     private final Map<UUID, ProjectileOrigin> projectileOrigins = new HashMap<>();
     private final Map<UUID, UUID> projectileSimulationDomains = new HashMap<>();
@@ -138,6 +147,19 @@ public final class ProjectileExecutionCoordinator {
                 new CombatPersistenceEnvelope.ProjectileAbility(launch.root(), launch.invocation()));
             projectileSimulationDomains.put(arrow.getUUID(), TacticalLaunchContext.current().encounter());
             retainedProjectileHistory.add(arrow.getUUID());
+            if (launch.invocation() != null && launch.trace() != null && launch.target() != null) {
+                var state = engine.stateView(launch.encounter());
+                var flight = host.operationSnapshot(arrowOperationId(arrow.getUUID(), launch.target()), null,
+                    launch.encounter(), launch.owner(), arrow.getUUID(), launch.target(), host.clock(),
+                    state.version(), null, null, OperationRecord.Kind.ATTACK);
+                if (!engine.beginTurnProjectileAttack(projectileOrigins.get(arrow.getUUID()), flight)) {
+                    quarantineProjectile(arrow.getUUID(), launch.encounter(), launch.target(), "tactical arrow flight was not authorized");
+                    throw new IllegalStateException("tactical arrow flight was not authorized");
+                }
+                Entity target = level.getEntity(launch.target());
+                turnProjectileFlights.put(arrow.getUUID(), new CombatPersistenceEnvelope.TurnProjectileFlight(
+                    MAX_TURN_PROJECTILE_STEPS, target == null ? "" : target.getPersistentData().getStringOr(LAST_ARROW_IMPACT, "")));
+            }
         }
         persistence.changed();
     }
@@ -267,6 +289,7 @@ public final class ProjectileExecutionCoordinator {
             engine.publish(domain, operation, 0, OperationRecord.Outcome.COMPLETED,
                 selected.hit() ? "snowball hit: vanilla base damage is zero for supported target" : "snowball missed",
                 0, 0, true, trace);
+            cc.sighs.tactiweave.platform.server.damage.AttackFeedbackSender.show(contacted, !selected.hit());
         }
         ball.discard();
         host.sync(engine.stateView(domain));
@@ -279,6 +302,7 @@ public final class ProjectileExecutionCoordinator {
         Entity.RemovalReason reason = arrow.getRemovalReason();
         if (reason == Entity.RemovalReason.UNLOADED_TO_CHUNK
             || reason == Entity.RemovalReason.UNLOADED_WITH_PLAYER) return;
+        finishTurnProjectile(projectileId, OperationRecord.Outcome.UNKNOWN, "arrow removed before a terminal contact");
         UUID recorded = projectileSimulationDomains.remove(projectileId);
         PendingProjectileAttack waiting = pendingProjectileAttacks.remove(projectileId);
         if (recorded != null || waiting != null) persistence.changed();
@@ -324,6 +348,15 @@ public final class ProjectileExecutionCoordinator {
     }
 
     public void revokeEndedProjectileDomains() {
+        for (UUID id : Set.copyOf(turnProjectileFlights.keySet())) {
+            var origin = projectileOrigins.get(id);
+            var domain = liveProjectileDomain(id);
+            if (domain != null && engine.pendingOperation(domain, arrowOperationId(id, origin.launchTrace().targetId())) != null) continue;
+            finishTurnProjectile(id, OperationRecord.Outcome.UNKNOWN, "projectile authorization ended");
+            if (host.resolve(id) instanceof AbstractArrow arrow) arrow.discard();
+            else quarantineProjectile(id, origin.sourceEncounterId(), origin.launchTrace().targetId(),
+                "projectile authorization ended while arrow was unloaded");
+        }
         for (UUID projectileId : Set.copyOf(projectileSimulationDomains.keySet()))
             liveProjectileDomain(projectileId);
     }
@@ -334,6 +367,12 @@ public final class ProjectileExecutionCoordinator {
         if (!(arrow.level() instanceof ServerLevel level)) return SimulationPreparation.advance();
         UUID projectileId = arrow.getUUID();
         UUID domain = liveProjectileDomain(projectileId);
+        if (hasTurnProjectile(projectileId)) return prepareTurnProjectile(arrow, domain);
+        var origin = projectileOrigins.get(projectileId);
+        if (origin != null && origin.launchTrace() != null && projectileAbilities.containsKey(projectileId)) {
+            arrow.discard();
+            return SimulationPreparation.ended();
+        }
         if (domain == null && !host.regions().isEmpty()) {
             Vec3 start = arrow.position();
             Vec3 end = start.add(arrow.getDeltaMovement());
@@ -400,6 +439,53 @@ public final class ProjectileExecutionCoordinator {
             !canonical.equals(environment.domain(level)), false)));
     }
 
+    private SimulationPreparation prepareTurnProjectile(AbstractArrow arrow, UUID domain) {
+        UUID id = arrow.getUUID();
+        var origin = projectileOrigins.get(id);
+        if (domain != null && host.recovering(domain))
+            return new SimulationPreparation(SimulationPreparation.Status.HELD, "PROJECTILE_RECOVERY_PENDING");
+        if (java.util.Objects.equals(lastTurnProjectileStep.get(id), host.clock())) return SimulationPreparation.advance();
+        var launch = domain == null ? null : engine.resultFor(domain, origin.rootOperationId());
+        if (domain != null && launch == null && engine.pendingOperation(domain, origin.rootOperationId()) != null)
+            return new SimulationPreparation(SimulationPreparation.Status.HELD, "PROJECTILE_LAUNCH_PENDING");
+        var flight = turnProjectileFlights.get(id);
+        Entity target = arrow.level().getEntity(origin.launchTrace().targetId());
+        var region = domain == null ? null : host.regions().get(domain);
+        var end = arrow.position().add(arrow.getDeltaMovement());
+        if (launch == null || launch.outcome() != OperationRecord.Outcome.COMPLETED
+                || engine.pendingOperation(domain, arrowOperationId(id, origin.launchTrace().targetId())) == null) {
+            finishTurnProjectile(id, OperationRecord.Outcome.UNKNOWN, "projectile launch outcome unavailable");
+        } else if (flight.remainingSteps() == 0 || region == null || !region.containsPoint(end.x, end.y, end.z)
+                || !domain.equals(engine.encounterOf(origin.launchTrace().targetId()))
+                || !domain.equals(engine.encounterOf(origin.ownerId()))) {
+            finishTurnProjectile(id, OperationRecord.Outcome.REJECTED, "arrow flight ended without reaching the target");
+        } else if (target == null || !LoadedChunks.contains(arrow.level(), BlockPos.containing(end))) {
+            return new SimulationPreparation(SimulationPreparation.Status.HELD, "PROJECTILE_REGION_UNLOADED");
+        } else if (!(target instanceof LivingEntity living) || !living.isAlive()) {
+            finishTurnProjectile(id, OperationRecord.Outcome.REJECTED, "arrow target is no longer alive");
+        } else {
+            turnProjectileFlights.put(id, new CombatPersistenceEnvelope.TurnProjectileFlight(flight.remainingSteps() - 1, flight.priorImpact()));
+            lastTurnProjectileStep.put(id, host.clock());
+            persistence.changed();
+            return SimulationPreparation.advance();
+        }
+        arrow.discard();
+        return SimulationPreparation.ended();
+    }
+
+    private void finishTurnProjectile(UUID id, OperationRecord.Outcome outcome, String reason) {
+        if (turnProjectileFlights.remove(id) == null) return;
+        lastTurnProjectileStep.remove(id);
+        persistence.changed();
+        UUID encounter = liveProjectileDomain(id);
+        if (encounter == null) return;
+        UUID operation = arrowOperationId(id, projectileOrigins.get(id).launchTrace().targetId());
+        if (engine.pendingOperation(encounter, operation) != null) {
+            engine.publish(encounter, operation, engine.nextResultStep(encounter, operation), outcome, reason, 0, 0, true);
+            host.sync(engine.stateView(encounter));
+        }
+    }
+
     /** Called before the fixed-version arrow path applies block/fluid effects. */
     public boolean allowArrowBlockEffects(AbstractArrow arrow, Vec3 from, Vec3 to) {
         requireThread();
@@ -410,7 +496,9 @@ public final class ProjectileExecutionCoordinator {
         UUID encounterId = engine.canonicalEncounterId(recorded);
         EncounterRegion region = host.regions().get(encounterId);
         if (region == null) return true;
-        if (!encounterId.equals(environment.domain(level))) return false;
+        if (hasTurnProjectile(arrow.getUUID())) {
+            if (!java.util.Objects.equals(lastTurnProjectileStep.get(arrow.getUUID()), host.clock())) return false;
+        } else if (!encounterId.equals(environment.domain(level))) return false;
         if (!region.intersectsSegment(new EncounterRegion.Point(from.x, from.y, from.z),
             new EncounterRegion.Point(to.x, to.y, to.z))) return true;
         if (arrow.isOnFire()) {
@@ -447,6 +535,11 @@ public final class ProjectileExecutionCoordinator {
     }
 
     private void rejectArrowTransit(AbstractArrow arrow, UUID encounterId, String key, String reason) {
+        if (hasTurnProjectile(arrow.getUUID())) {
+            finishTurnProjectile(arrow.getUUID(), OperationRecord.Outcome.REJECTED, reason);
+            arrow.discard();
+            return;
+        }
         ProjectileOrigin origin = projectileOrigins.get(arrow.getUUID());
         UUID operationId = UUID.nameUUIDFromBytes(("dndturn:arrow-transit:" + arrow.getUUID()
             + ':' + key).getBytes(StandardCharsets.UTF_8));
@@ -466,7 +559,10 @@ public final class ProjectileExecutionCoordinator {
         if (recorded == null) return false;
         UUID encounterId = engine.canonicalEncounterId(recorded);
         if (!engine.encounterIds().contains(encounterId)) return false;
-        if (!encounterId.equals(environment.domain(level))) return true;
+        boolean turnProjectile = hasTurnProjectile(arrow.getUUID());
+        if (turnProjectile) {
+            if (!java.util.Objects.equals(lastTurnProjectileStep.get(arrow.getUUID()), host.clock())) return true;
+        } else if (!encounterId.equals(environment.domain(level))) return true;
         ProjectileOrigin origin = projectileOrigins.get(arrow.getUUID());
         if (origin == null) origin = new ProjectileOrigin(arrow.getUUID(), null, null, null,
             level.dimension().identifier().toString(), host.clock(), 0, "", "", false, false, false);
@@ -498,6 +594,10 @@ public final class ProjectileExecutionCoordinator {
         Entity owner = ownerId == null ? null : host.resolve(ownerId);
         UUID shooterDomain = ownerId == null ? null : engine.encounterOf(ownerId);
         UUID targetDomain = engine.encounterOf(target.getUUID());
+        if (turnProjectile && (!encounterId.equals(targetDomain) || !encounterId.equals(shooterDomain))) {
+            rejectArrowImpact(arrow, hit, encounterId, origin, "tactical arrow left its authorized encounter");
+            return true;
+        }
         if (!encounterId.equals(targetDomain)) {
             UUID sourceDomain = encounterId;
             host.queueMerge(engine.requestCausalMerge(sourceDomain, targetDomain));
@@ -538,12 +638,16 @@ public final class ProjectileExecutionCoordinator {
         float absorptionBefore = target.getAbsorptionAmount();
         LivingEntity equipmentOwner = owner instanceof LivingEntity living ? living : null;
         Map<EquipmentKey, EquipmentValue> equipmentBefore = equipmentSnapshot(equipmentOwner, target);
-        if (!engine.beginCausalProjectileAttack(origin, root)) return true;
+        if (turnProjectile) {
+            root = engine.pendingOperation(encounterId, operationId);
+            if (root == null) return true;
+        } else if (!engine.beginCausalProjectileAttack(origin, root)) return true;
         if (shooterDomain == null && ownerId != null) engine.preserveActionOnNextTurn(encounterId, ownerId);
         var diagnosticOrigin = origin;
-        DebugDiagnostics.log("PROJECTILE_ATTACK_ACCEPTED", () -> "op=" + root.operationId()
-            + " root=" + diagnosticOrigin.rootOperationId() + " actor=" + root.owner() + " projectile=" + root.source()
-            + " encounter=" + root.encounterId() + " target=" + root.target());
+        var attack = root;
+        DebugDiagnostics.log("PROJECTILE_ATTACK_ACCEPTED", () -> "op=" + attack.operationId()
+            + " root=" + diagnosticOrigin.rootOperationId() + " actor=" + attack.owner() + " projectile=" + attack.source()
+            + " encounter=" + attack.encounterId() + " target=" + attack.target());
         try {
             if (ownerId != null && state.members().containsKey(ownerId))
                 engine.setHostile(encounterId, ownerId, target.getUUID(), true);
@@ -582,6 +686,7 @@ public final class ProjectileExecutionCoordinator {
                     damageEvidence(arrow, state, DamageTrace.Stage.MISS, null, List.of()));
                 engine.publish(encounterId, operationId, 0, OperationRecord.Outcome.COMPLETED,
                     "arrow missed: die=" + roll.die() + " AC=" + armorClass, 0, 0, true, trace);
+                cc.sighs.tactiweave.platform.server.damage.AttackFeedbackSender.show(target, true);
                 arrow.discard();
                 host.sync(engine.stateView(encounterId));
                 return true;
@@ -596,6 +701,7 @@ public final class ProjectileExecutionCoordinator {
                     damageEvidence(arrow, state, DamageTrace.Stage.ZERO_DAMAGE, null, List.of()));
                 engine.publish(encounterId, operationId, 0, OperationRecord.Outcome.COMPLETED,
                     "arrow hit with zero tactical damage", 0, 0, true, trace);
+                cc.sighs.tactiweave.platform.server.damage.AttackFeedbackSender.show(target, false);
                 arrow.discard();
                 host.sync(engine.stateView(encounterId));
                 return true;
@@ -603,7 +709,7 @@ public final class ProjectileExecutionCoordinator {
             permitId = UUID.randomUUID();
             engine.issueOutcomePermit(new EncounterAuthority.OutcomePermit(permitId, encounterId,
                 operationId, arrow.getUUID(), Set.of(target.getUUID()),
-                Set.of(EncounterPhase.ENVIRONMENT), 1, engine.stateView(encounterId).round(), false));
+                Set.of(turnProjectile ? state.phase() : EncounterPhase.ENVIRONMENT), 1, engine.stateView(encounterId).round(), false));
             damageId = UUID.randomUUID();
             OperationRecord.Snapshot child = host.operationSnapshot(damageId, operationId,
                 encounterId, root.owner(), arrow.getUUID(), target.getUUID(), host.clock(),
@@ -612,6 +718,7 @@ public final class ProjectileExecutionCoordinator {
                 throw new IllegalStateException("arrow damage permit rejected");
             host.enterOutcome();
             try {
+                if (turnProjectile) target.getPersistentData().putString(LAST_ARROW_IMPACT, operationId.toString());
                 DamageSource source = level.damageSources().source(net.minecraft.world.damagesource.DamageTypes.ARROW,
                     arrow, owner);
                 var observation = TacticalDamageContext.hurtObserved(level, target, source,
@@ -661,6 +768,7 @@ public final class ProjectileExecutionCoordinator {
             LOGGER.error("Arrow {} tactical settlement failed", arrow.getUUID(), failure);
             return true;
         } finally {
+            if (turnProjectile) finishTurnProjectile(arrow.getUUID(), OperationRecord.Outcome.UNKNOWN, "arrow contact did not settle");
             if (permitId != null && engine.encounterIds().contains(encounterId))
                 engine.revokeEffectPermit(encounterId, permitId);
             host.flushOutcome();
@@ -681,13 +789,18 @@ public final class ProjectileExecutionCoordinator {
         return spec != null && spec.ranged();
     }
 
-    private static UUID arrowOperationId(UUID projectileId, UUID targetId) {
+    public static UUID arrowOperationId(UUID projectileId, UUID targetId) {
         return UUID.nameUUIDFromBytes(("dndturn:arrow:" + projectileId + ':' + targetId)
             .getBytes(StandardCharsets.UTF_8));
     }
 
     private void rejectArrowImpact(AbstractArrow arrow, HitResult hit, UUID encounterId,
                                    ProjectileOrigin origin, String reason) {
+        if (hasTurnProjectile(arrow.getUUID())) {
+            finishTurnProjectile(arrow.getUUID(), OperationRecord.Outcome.REJECTED, reason);
+            arrow.discard();
+            return;
+        }
         String collision = hit instanceof EntityHitResult entityHit
             ? "entity:" + entityHit.getEntity().getUUID()
             : hit.getType() + ":" + BlockPos.containing(hit.getLocation());
@@ -713,11 +826,13 @@ public final class ProjectileExecutionCoordinator {
     }
     public void restore(CombatPersistenceEnvelope saved) {
             projectileOrigins.putAll(saved.projectileOrigins());
+            turnProjectileFlights.putAll(saved.turnProjectileFlights());
             projectileSimulationDomains.putAll(saved.projectileDomains());
             quarantinedProjectiles.putAll(saved.quarantinedProjectiles());
             for (var encounter : saved.rules().encounters()) {
                 for (var operation : encounter.pending().values()) {
-                    if (operation.source() != null && saved.projectileOrigins().containsKey(operation.source()))
+                    if (operation.source() != null && saved.projectileOrigins().containsKey(operation.source())
+                            && !(hasTurnProjectile(operation.source()) && operation.parentId() == null))
                         quarantinedProjectiles.putIfAbsent(operation.source(),
                             new CombatPersistenceEnvelope.QuarantinedProjectile(operation.operationId(),
                                 encounter.id(), operation.target(), "restored executing projectile effect cannot be replayed"));
@@ -733,6 +848,29 @@ public final class ProjectileExecutionCoordinator {
                     entry.getValue().targetId(), "restored pending collision requires evidence; replay forbidden");
             }
             projectileAbilities.putAll(saved.projectileAbilities());
+    }
+
+    public Set<UUID> recoverTurnProjectiles(UUID encounter) {
+        Set<UUID> recovered = new HashSet<>();
+        for (var entry : Map.copyOf(turnProjectileFlights).entrySet()) {
+            UUID arrow = entry.getKey();
+            if (!encounter.equals(liveProjectileDomain(arrow))) continue;
+            var origin = projectileOrigins.get(arrow);
+            var launch = engine.resultFor(encounter, origin.rootOperationId());
+            Entity target = host.resolve(origin.launchTrace().targetId());
+            if (!isProjectileQuarantined(arrow) && launch != null && launch.outcome() == OperationRecord.Outcome.COMPLETED
+                    && target != null && entry.getValue().priorImpact().equals(target.getPersistentData().getStringOr(LAST_ARROW_IMPACT, ""))
+                    && host.resolve(arrow) instanceof AbstractArrow entity && !entity.isRemoved()
+                    && origin.ownerId().equals(entity.getOwner() == null ? null : entity.getOwner().getUUID())) {
+                recovered.add(arrowOperationId(arrow, origin.launchTrace().targetId()));
+            } else {
+                quarantineProjectile(arrow, encounter, origin.launchTrace().targetId(), "restored tactical arrow flight could not be verified");
+                turnProjectileFlights.remove(arrow);
+                lastTurnProjectileStep.remove(arrow);
+                persistence.changed();
+            }
+        }
+        return recovered;
     }
 
     public void auditAbilityRecovery(UUID encounter) {

@@ -385,7 +385,7 @@ public final class LocalTimeGameTests {
             java.util.Map.of(encounter, new CombatPersistenceEnvelope.CapturedSettings(16, 8, 8, 16, 64, false, 16)),
             java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.List.of(),
             java.util.Map.of(member, new CombatPersistenceEnvelope.StartReceipt(member, encounter)),
-            java.util.Map.of(departing, new CombatPersistenceEnvelope.ExitReceipt(departing, emptyOrder, 2)), java.util.List.of(), java.util.Map.of(), java.util.List.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of()));
+            java.util.Map.of(departing, new CombatPersistenceEnvelope.ExitReceipt(departing, emptyOrder, 2)), java.util.List.of(), java.util.Map.of(), java.util.List.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of()));
         var read = saved.envelope();
         PersistencePolicyChecks.verify(helper, saved);
         helper.assertTrue(read != null && read.cumulativeServerTicks() == 24100
@@ -768,6 +768,21 @@ public final class LocalTimeGameTests {
                     };
                     helper.assertTrue(trace.evidence().stage() == expectedStage,
                         "arrow trace stage mismatch: " + trace);
+                    var channel = (io.netty.channel.embedded.EmbeddedChannel) player.connection.getConnection().channel();
+                    channel.runPendingTasks();
+                    channel.flushOutbound();
+                    var feedback = new java.util.ArrayList<cc.sighs.tactiweave.platform.network.AttackFeedback>();
+                    Object packet;
+                    while ((packet = channel.readOutbound()) != null) {
+                        if (packet instanceof net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket custom
+                            && custom.payload() instanceof cc.sighs.tactiweave.platform.network.AttackFeedback label
+                            && label.target().equals(target.getUUID())) feedback.add(label);
+                        io.netty.util.ReferenceCountUtil.release(packet);
+                    }
+                    var expected = scenario == 1 || scenario == 2
+                        ? java.util.List.of(new cc.sighs.tactiweave.platform.network.AttackFeedback(target.getId(), target.getUUID(), scenario == 1))
+                        : java.util.List.of();
+                    helper.assertTrue(feedback.equals(expected), "arrow feedback mismatch: " + feedback);
                     if (scenario == 0 || scenario == 3 || scenario == 4) {
                         helper.assertTrue(trace.evidence().application() != null && attacks.getFirst().outcome() == trace.evidence().application().outcome(),
                             "arrow terminal outcome differs from numerical child");
