@@ -455,11 +455,13 @@ public final class ProjectileExecutionCoordinator {
         if (launch == null || launch.outcome() != OperationRecord.Outcome.COMPLETED
                 || engine.pendingOperation(domain, arrowOperationId(id, origin.launchTrace().targetId())) == null) {
             finishTurnProjectile(id, OperationRecord.Outcome.UNKNOWN, "projectile launch outcome unavailable");
-        } else if (flight.remainingSteps() == 0 || region == null || !region.containsPoint(end.x, end.y, end.z)
-                || !domain.equals(engine.encounterOf(origin.launchTrace().targetId()))
+        } else if (region == null || !domain.equals(engine.encounterOf(origin.launchTrace().targetId()))
                 || !domain.equals(engine.encounterOf(origin.ownerId()))) {
-            finishTurnProjectile(id, OperationRecord.Outcome.REJECTED, "arrow flight ended without reaching the target");
-        } else if (target == null || !LoadedChunks.contains(arrow.level(), BlockPos.containing(end))) {
+            finishTurnProjectile(id, OperationRecord.Outcome.REJECTED, "arrow flight lost encounter authorization");
+        } else if (flight.remainingSteps() == 0 || !region.containsPoint(arrow.getX(), arrow.getY(), arrow.getZ())) {
+            missTurnProjectile(arrow, "arrow flight ended without reaching the target");
+        } else if (target == null || (region.containsPoint(end.x, end.y, end.z)
+                && !LoadedChunks.contains(arrow.level(), BlockPos.containing(end)))) {
             return new SimulationPreparation(SimulationPreparation.Status.HELD, "PROJECTILE_REGION_UNLOADED");
         } else if (!(target instanceof LivingEntity living) || !living.isAlive()) {
             finishTurnProjectile(id, OperationRecord.Outcome.REJECTED, "arrow target is no longer alive");
@@ -486,6 +488,16 @@ public final class ProjectileExecutionCoordinator {
         }
     }
 
+    private void missTurnProjectile(AbstractArrow arrow, String reason) {
+        var origin = projectileOrigins.get(arrow.getUUID());
+        UUID encounter = liveProjectileDomain(arrow.getUUID());
+        UUID targetId = origin.launchTrace().targetId();
+        boolean pending = encounter != null && engine.pendingOperation(encounter, arrowOperationId(arrow.getUUID(), targetId)) != null;
+        finishTurnProjectile(arrow.getUUID(), OperationRecord.Outcome.COMPLETED, reason);
+        if (pending && encounter.equals(engine.encounterOf(targetId)) && arrow.level().getEntity(targetId) instanceof LivingEntity target)
+            cc.sighs.tactiweave.platform.server.damage.AttackFeedbackSender.show(target, true);
+    }
+
     /** Called before the fixed-version arrow path applies block/fluid effects. */
     public boolean allowArrowBlockEffects(AbstractArrow arrow, Vec3 from, Vec3 to) {
         requireThread();
@@ -497,8 +509,11 @@ public final class ProjectileExecutionCoordinator {
         EncounterRegion region = host.regions().get(encounterId);
         if (region == null) return true;
         if (hasTurnProjectile(arrow.getUUID())) {
-            if (!java.util.Objects.equals(lastTurnProjectileStep.get(arrow.getUUID()), host.clock())) return false;
-        } else if (!encounterId.equals(environment.domain(level))) return false;
+            // Vanilla still reports collision after this call. Suppress block callbacks before impact,
+            // including when the arrow flies next to a ledge without touching its collision shape.
+            return false;
+        }
+        if (!encounterId.equals(environment.domain(level))) return false;
         if (!region.intersectsSegment(new EncounterRegion.Point(from.x, from.y, from.z),
             new EncounterRegion.Point(to.x, to.y, to.z))) return true;
         if (arrow.isOnFire()) {
@@ -566,6 +581,18 @@ public final class ProjectileExecutionCoordinator {
         ProjectileOrigin origin = projectileOrigins.get(arrow.getUUID());
         if (origin == null) origin = new ProjectileOrigin(arrow.getUUID(), null, null, null,
             level.dimension().identifier().toString(), host.clock(), 0, "", "", false, false, false);
+        if (turnProjectile) {
+            var region = host.regions().get(encounterId);
+            var contact = hit.getLocation();
+            if (region == null || !region.containsPoint(contact.x, contact.y, contact.z)
+                    || !(hit instanceof EntityHitResult entityHit)
+                    || !entityHit.getEntity().getUUID().equals(origin.launchTrace().targetId())) {
+                missTurnProjectile(arrow, hit.getType() == HitResult.Type.BLOCK
+                    ? "arrow missed: blocked by terrain" : "arrow missed: did not reach the selected target");
+                arrow.discard();
+                return true;
+            }
+        }
         if (!(hit instanceof EntityHitResult entityHit)
             || !(entityHit.getEntity() instanceof LivingEntity target)
             || engine.encounterOf(target.getUUID()) == null) {

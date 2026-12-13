@@ -161,6 +161,7 @@ public final class EvokerAbilities {
                 return;
             }
             var direction = line.normalize();
+            cc.sighs.twclassical.mobs.server.mob.MobAttackPresentation.spell((Evoker) actor.body(), target, false);
             var candidates = new java.util.ArrayList<>(level.getEntitiesOfClass(
                 net.minecraft.world.entity.LivingEntity.class,
                 net.minecraft.world.phys.AABB.ofSize(start, length * 2 + 4, length * 2 + 4, length * 2 + 4),
@@ -246,6 +247,7 @@ public final class EvokerAbilities {
                 ? player : actor.level().getNearestPlayer(actor.body(), 32) instanceof ServerPlayer nearest ? nearest : null;
             if (owner == null) throw new IllegalStateException("Evoker summon has no owner");
             RECHARGING.apply(actor, execution.actionOperation(), SUMMON, null, RECHARGE_ROUNDS);
+            cc.sighs.twclassical.mobs.server.mob.MobAttackPresentation.spell((Evoker) actor.body(), actor.body(), true);
             int count = 0;
             var level = (net.minecraft.server.level.ServerLevel) actor.level();
             var random = service.combat().random(encounter);

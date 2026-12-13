@@ -35,6 +35,7 @@ final class MobCrossbows {
         actions.accept(actor.body(), execution, "crossbow loaded");
         try (var launch = actions.rangedLaunch(actor.body(), execution)) {
             bow.performShooting(actor.level(), actor.body(), InteractionHand.MAIN_HAND, weapon, CrossbowItem.MOB_ARROW_POWER, 1, target);
+            MobAttackPresentation.aim(actor.body(), target, true);
             var outcome = launch.spawned().size() == 1 ? OperationRecord.Outcome.COMPLETED : OperationRecord.Outcome.UNKNOWN;
             actions.finishAction(actor.body(), execution, outcome, "crossbow launch");
         }

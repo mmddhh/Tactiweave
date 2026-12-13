@@ -23,6 +23,9 @@ import static cc.sighs.tactiweave.platform.client.presentation.PresentationAdapt
 public final class BuiltinPresentation {
     public BuiltinPresentation(IEventBus modBus) {
         modBus.addListener(DicePedestalRenderer::register);
+        modBus.addListener(AttackAnimations::registerPayload);
+        modBus.addListener(AttackAnimations::registerRenderer);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(AttackAnimations::tick);
         PresentationAdapters.register(new Adapter("dndturn:humanoid", Set.of(Channel.AGE, Channel.GAIT, Channel.ATTACK, Channel.USE, Channel.HURT),
             Set.of(Port.HUMANOID_HANDS),
             (entity, renderer) -> entity instanceof Player && renderer.getClass() == AvatarRenderer.class

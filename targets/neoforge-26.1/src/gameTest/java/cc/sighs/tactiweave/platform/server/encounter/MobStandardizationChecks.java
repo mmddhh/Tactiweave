@@ -274,7 +274,7 @@ public final class MobStandardizationChecks {
         for(var pos:BlockPos.betweenClosed(base.offset(-7,-1,-7),base.offset(7,4,7)))
             level.setBlockAndUpdate(pos,pos.getY()<base.getY() || pos.getY()==base.getY()+4 ? Blocks.STONE.defaultBlockState():Blocks.AIR.defaultBlockState());
         var player=TestPlayers.survival(h);
-        player.setPos(base.getX()+.5,base.getY(),base.getZ()+.5);
+        player.setPos(base.getX()+.5,base.getY(),base.getZ()+(held ? .85 : .5));
         player.connection.resetPosition();
         // A critical arrow must leave the observation target alive until its receipt is checked.
         if (external) {
@@ -283,7 +283,11 @@ public final class MobStandardizationChecks {
         }
         Mob mob=external ? EntityType.COW.create(level,EntitySpawnReason.COMMAND) : EntityType.SKELETON.create(level,EntitySpawnReason.COMMAND);
         if(external) mob.addTag(ArcheryExtension.GROUP);
-        mob.setPos(base.getX()+2.5,base.getY(),base.getZ()+.5); mob.setNoAi(true); mob.setPersistenceRequired();
+        mob.setPos(base.getX()+2.5,base.getY()+(held ? 1 : 0),base.getZ()+(held ? .85 : .5)); mob.setNoAi(true); mob.setPersistenceRequired();
+        if (held) {
+            level.setBlockAndUpdate(base.offset(2, 0, 0), Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(base.offset(1, 1, 1), Blocks.STONE.defaultBlockState());
+        }
         mob.setItemSlot(EquipmentSlot.MAINHAND,new ItemStack(Items.BOW));
         if(held) mob.setItemSlot(EquipmentSlot.OFFHAND,new ItemStack(Items.ARROW,7));
         level.addFreshEntity(mob);
@@ -384,6 +388,13 @@ public final class MobStandardizationChecks {
             h.assertTrue(mob.getMainHandItem().getDamageValue()==0 && (!held || mob.getOffhandItem().getCount()==7),"native effect consumed equipment");
             var arrows=level.getEntitiesOfClass(net.minecraft.world.entity.projectile.arrow.AbstractArrow.class,mob.getBoundingBox().inflate(8));
             h.assertTrue(arrows.size()==1,"native launch did not create one arrow");
+            if (held) {
+                // Downhill trajectory passes within .3 blocks of the ledge, but never collides with it.
+                var arrow = arrows.getFirst();
+                arrow.setPos(base.getX()+2.35, base.getY()+2.1, base.getZ()+.85);
+                arrow.setNoGravity(true);
+                arrow.setDeltaMovement(-2.1, -1.25, 0);
+            }
             h.assertTrue(service.projectiles().hasTurnProjectile(arrows.getFirst().getUUID()), "arrow has no pending turn settlement");
             int count=results.size();
             service.actions().submit(actor,service.generation(),id,operation[0],state.version(),intent,false);

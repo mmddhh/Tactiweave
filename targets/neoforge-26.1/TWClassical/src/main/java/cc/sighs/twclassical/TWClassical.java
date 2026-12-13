@@ -44,7 +44,6 @@ public final class TWClassical {
         MovementPorts.register(new MovementPorts.Registration("twclassical:investigate_vibration", 10,
             new cc.sighs.twclassical.mobs.server.ai.WardenMovement()));
         NeoForge.EVENT_BUS.addListener(CreeperExplosion::onDetonate);
-        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.tick.ServerTickEvent.Post event) ->
-            cc.sighs.twclassical.mobs.server.mob.MobAttackPresentation.tick(event.getServer()));
+        modBus.addListener(cc.sighs.twclassical.mobs.AttackVisual::register);
     }
 }

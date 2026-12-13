@@ -129,6 +129,7 @@ public final class GhastAbilities {
                 e -> e.isAlive() && e != ghast && e.position().distanceToSqr(center) <= 36).stream()
                 .sorted(Comparator.comparing(LivingEntity::getUUID)).toList();
             if (affectedTargets.size() > 62) throw new IllegalStateException("Ghast target budget exceeded");
+            cc.sighs.twclassical.mobs.server.mob.MobAttackPresentation.fireball(ghast, target);
             var results = new java.util.ArrayList<cc.sighs.tactiweave.domain.encounter.operation.ResolvedDamageStep>();
             results.add(actions.numericalStep(ghast, execution, target, "fire", "minecraft:fireball", "combatnexus:fire", ghast.position(), 60,
                 List.of(roll.first(), roll.second()), attack, ac, roll.hit(), 6, roll.hit() ? 6 : 0,

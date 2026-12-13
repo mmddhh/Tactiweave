@@ -35,7 +35,10 @@ public final class SkeletonFamily {
             }
         });
         RangedAdapters.register(new RangedAdapters.Adapter("dndturn:skeleton_bow", actor -> actor.body() instanceof AbstractSkeleton,
-                (actor, target) -> ((AbstractSkeleton)actor.body()).performRangedAttack(target, 1.0F)));
+                (actor, target) -> {
+                    ((AbstractSkeleton) actor.body()).performRangedAttack(target, 1.0F);
+                    cc.sighs.twclassical.mobs.server.mob.MobAttackPresentation.aim(actor.body(), target, false);
+                }));
         AiDefinitions.register(GROUP, new AiDefinition(GROUP, "dndturn:shared_ground", Set.of("BOUNDED_PROPOSALS"),
                 AiDefinition.TargetPreference.VISIBLE_PLAYERS_OR_HOSTILE_ACTORS, AiDefinition.Positioning.GROUND_OPPORTUNITY,
                 AiDefinition.ResourcePreference.CONSERVATIVE, AiDefinition.RiskPreference.AUDITED_OPPORTUNITIES_ONLY,
