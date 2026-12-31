@@ -12,7 +12,14 @@ public final class DamageReceivers {
         boolean matches(LivingEntity entity);
         /** Audited perception fact used by the existing opening-advantage rule. */
         boolean unawareOf(LivingEntity receiver, LivingEntity attacker);
+        default void waterResponse(cc.sighs.dndturn.platform.server.entity.LiveActorContext victim,
+                                   cc.sighs.dndturn.domain.encounter.StateView state) {}
         default boolean supportsFacet(BodyTargets.Hit target) { return target.facet() == null; }
+        /** Returns the observed replacements when the hit preempts damage reduction and native hurt. */
+        default List<UUID> replaceHit(LivingEntity receiver, LivingEntity attacker, UUID encounter,
+                                      List<cc.sighs.dndturn.domain.mob.DamagePacket.Resolved> segments) {
+            return List.of();
+        }
         default int priority() { return 0; }
         default Set<String> overrides() { return Set.of(); }
     }

@@ -6,10 +6,10 @@ import java.util.*;
 public record PerceptionSnapshot(List<ObservedActor> actors) {
     public enum Relation { UNKNOWN, HOSTILE, ALLY, OWNER, PROTECTED, RETALIATION }
     public record Evidence(cc.sighs.dndturn.domain.action.ActionIntent.Point lastKnownPosition,
-                           long age, String sensor, double confidence, Set<Relation> relations) {
+                           long age, String sensor, double confidence, Set<Relation> relations, long sequence) {
         public Evidence {
             cc.sighs.dndturn.domain.fact.FactKey.requireId(sensor); relations = Set.copyOf(relations);
-            if (age < 0 || !Double.isFinite(confidence) || confidence < 0 || confidence > 1)
+            if (sequence < 0 || age < 0 || !Double.isFinite(confidence) || confidence < 0 || confidence > 1)
                 throw new IllegalArgumentException("perception evidence");
         }
     }

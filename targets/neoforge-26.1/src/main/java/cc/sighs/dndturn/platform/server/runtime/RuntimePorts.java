@@ -43,8 +43,8 @@ record RuntimePorts(EncounterRuntime runtime) implements
         CombatActionExecution.Host {
     public boolean supportsMovement(Mob actor) { return cc.sighs.dndturn.platform.server.ai.MovementPorts.find(actor) != null; }
 
-    public cc.sighs.dndturn.platform.server.ai.MovementPorts.Driver startMovement(Mob actor, GridCell goal) {
-        return cc.sighs.dndturn.platform.server.ai.MovementPorts.require(actor).port().start(actor, goal);
+    public cc.sighs.dndturn.platform.server.ai.MovementPorts.Driver startMovement(Mob actor, java.util.List<GridCell> route) {
+        return cc.sighs.dndturn.platform.server.ai.MovementPorts.require(actor).port().start(actor, route);
     }
 
     public long clock() { return runtime.cumulativeServerTicks; }
@@ -85,6 +85,10 @@ record RuntimePorts(EncounterRuntime runtime) implements
     public UUID recordedDomain(UUID id) { return runtime.projectiles.recordedDomain(id); }
 
     public boolean hasPendingContact(UUID id) { return runtime.projectiles.hasPendingContact(id); }
+
+    public SimulationPreparation validateFlight(net.minecraft.world.entity.Entity entity, UUID domain) {
+        return runtime.projectiles.validateFlight(entity, domain);
+    }
 
     public SimulationPreparation prepareArrowSimulation(AbstractArrow arrow) { return runtime.projectiles.prepareArrowSimulation(arrow); }
 

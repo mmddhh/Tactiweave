@@ -46,7 +46,21 @@ final class AttackExecution {
 
     AttackExecution(CombatActionExecution owner) { this.coordinator = owner; }
 
+    static boolean mobReach(LivingEntity actor, Entity target, Vec3 feet) {
+        var displacement = feet.subtract(actor.position());
+        var range = actor.getMainHandItem().get(DataComponents.ATTACK_RANGE);
+        if (range != null) {
+            // Translate the target into the attacker's current frame to use the native min/max
+            // reach, hitbox margin and Mob scale without moving either body during preview.
+            return range.isInRange(actor, target.getBoundingBox().move(displacement.reverse()), 0);
+        }
+        return cc.sighs.dndturn.platform.server.entity.BodyDistance.squared(
+                actor.getBoundingBox().move(displacement), target.getBoundingBox()) <= 1;
+    }
+
     static boolean inMeleeReach(LivingEntity actor, LivingEntity target) {
+        if (actor instanceof net.minecraft.world.entity.Mob)
+            return mobReach(actor, target, actor.position()) && actor.hasLineOfSight(target);
         BlockPos from = actor.blockPosition();
         BlockPos to = target.blockPosition();
         return from.distManhattan(to) <= 3
@@ -174,7 +188,7 @@ final class AttackExecution {
             + " encounter=" + encounterId + " actor=" + actor.getUUID() + " target=" + targetId);
         coordinator.host.swing(actor, encounterId, operationId, net.minecraft.world.InteractionHand.MAIN_HAND);
         CombatRules.RollMode rollMode = CombatRules.mode(openingAdvantage,
-            state.members().get(targetId).dodging());
+            state.members().get(targetId).dodging() || coordinator.actorStates.frightened(actor));
         var resolved = coordinator.damageResolution.resolveAttack(encounterId, target, ac, reduction, weaponDamage, rollMode, null,
             profile == null ? CombatRules.ATTACK_BONUS : profile.attackBonus(), profile);
         var damagePlan = resolved.plan();
@@ -190,7 +204,7 @@ final class AttackExecution {
             return result;
         }
         int tacticalDamage = damagePlan.damage();
-        if (tacticalDamage == 0 && !effects.observeZeroDamage()) {
+        if (tacticalDamage == 0 && resolved.segments().isEmpty() && !effects.observeZeroDamage()) {
             DamageTrace trace = attackTrace(operationId, targetId, rollMode, roll, ac,
                 baseDamage, reduction, 0, false, 0, 0,
                 resolved.evidence(coordinator.damageExecution.damageEvidence(actor, state, DamageTrace.Stage.ZERO_DAMAGE, null, List.of())));
@@ -216,10 +230,35 @@ final class AttackExecution {
         effectStarted = true;
         coordinator.outcomes.enterOutcome();
         try {
+            var replacements = receiver.replaceHit(target, actor, encounterId, resolved.segments());
+            if (!replacements.isEmpty() || tacticalDamage == 0 && !effects.observeZeroDamage()) {
+                var stage = replacements.isEmpty() ? DamageTrace.Stage.ZERO_DAMAGE : DamageTrace.Stage.REPLACED;
+                var trace = attackTrace(operationId, targetId, rollMode, roll, ac, baseDamage, reduction, tacticalDamage,
+                        false, 0, 0, resolved.evidence(coordinator.damageExecution.damageEvidence(actor, state, stage, null, List.of())));
+                String detail = replacements.isEmpty() ? "hit with zero tactical damage" : "hit replaced by " + replacements;
+                coordinator.engine.publish(encounterId, damageId, 0, OperationRecord.Outcome.COMPLETED, detail, 0, 0, true);
+                return coordinator.engine.publish(encounterId, operationId, 0, OperationRecord.Outcome.COMPLETED,
+                        detail, 0, 0, true, trace);
+            }
+            var definition = coordinator.actorStates.content().configuredMob(encounterId, actor);
+            boolean charge = definition != null && definition.passives().contains(
+                    cc.sighs.dndturn.domain.mob.MobDefinition.Trait.AQUATIC_ATTACK);
             var observed = TacticalDamageContext.hurtObserved(level, target, source, tacticalDamage,
-                effects.knockback(), damageId, coordinator,
+                !charge && effects.knockback(), damageId, coordinator,
                     new SurvivalRules(encounterId, roll.critical(), reduction, resolved.segments(), false, coordinator.damageResolution.random(encounterId)));
             boolean accepted = observed.accepted();
+            if (accepted && charge && target.isAlive()) {
+                var beforePush = target.getDeltaMovement();
+                var speed = actor.getEffect(net.minecraft.world.effect.MobEffects.SPEED);
+                var slow = actor.getEffect(net.minecraft.world.effect.MobEffects.SLOWNESS);
+                float factor = Math.clamp(.5F * (float)actor.getAttributeValue(
+                        net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED), .2F, 2F)
+                        + .25F * ((speed == null ? 0 : speed.getAmplifier() + 1) - (slow == null ? 0 : slow.getAmplifier() + 1));
+                actor.causeExtraKnockback(target, 2 * factor, target.position().subtract(actor.position()).normalize().scale(.5));
+                if (!target.getDeltaMovement().equals(beforePush))
+                    cc.sighs.dndturn.platform.server.runtime.ServerRuntime.encounters(level.getServer())
+                            .movement().noteKnockbackImpulse(target, damageId);
+            }
             if (accepted && roll.critical()) level.getChunkSource().sendToTrackingPlayersAndSelf(target,
                 new net.minecraft.network.protocol.game.ClientboundAnimatePacket(target,
                     net.minecraft.network.protocol.game.ClientboundAnimatePacket.CRITICAL_HIT));
@@ -293,7 +332,7 @@ final class AttackExecution {
         int ac = armorClass(target, defenseFacts);
         var binding = coordinator.actorStates.content().participant(state.id(), player.getUUID());
         var ranged = binding == null ? null : binding.rangedAction();
-        var mode = CombatRules.mode(opening, state.members().get(targetId).dodging()
+        var mode = CombatRules.mode(opening, state.members().get(targetId).dodging() || coordinator.actorStates.frightened(player)
                 || ranged != null && ranged.longRange() > 0 && player.distanceTo(target) > ranged.range());
         int reduction = RuleResolver.reduction(defenseFacts);
         // The launch intent captures the roll; actual projectile base damage is captured at insertion.

@@ -31,6 +31,9 @@ public final class ActorStates {
                 if (reset && resources.containsKey(used))
                     changes.add(new Resource(new ResourceKey(used), -resources.get(used), false));
             }
+            if (mob.passives().contains(MobDefinition.Trait.CHARGE)
+                    && resources.getOrDefault(MobDefinition.CHARGE_USED, 0.0) > 0 && random.nextInt(6) >= 4)
+                changes.add(new Resource(new ResourceKey(MobDefinition.CHARGE_USED), -1, false));
             for (var action : mob.actions()) {
                 int threshold = action.rechargeMin();
                 if (threshold > 0 && resources.getOrDefault(action.rechargeKey(), 0.0) > 0

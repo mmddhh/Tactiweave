@@ -138,7 +138,7 @@ public final class CharacterProjection {
                     rows.add("refresh_rule", descriptor.refreshRule());
                 });
                 if (member != null) {
-                    rows.add("action", member.action()); rows.add("reaction", member.reaction()); rows.add("movement", member.movementTicks());
+                    rows.add("action", member.action()); rows.add("bonus", member.bonus()); rows.add("reaction", member.reaction()); rows.add("movement", member.movementTicks());
                     rows.add("base_movement", context.baseMovementTicks()); rows.add("action_debt", context.pendingActionDebt());
                 }
                 if (sheet.persistent().resources().keySet().stream().anyMatch(id -> !actor.definition().resources().containsKey(id)))

@@ -284,6 +284,28 @@ public final class ClientTacticalPlan {
         return TacticalExecution.projection();
     }
 
+    /** Start steering only after the server confirms this specific plan. */
+    public static UUID submitPreview(ActionIntent intent, int targetId) {
+        var state = ClientCombatState.encounter();
+        var player = Minecraft.getInstance().player;
+        if (state == null || player == null || !player.getUUID().equals(state.current()) || running())
+            throw new IllegalStateException("no idle local turn");
+        UUID operation = UUID.randomUUID();
+        var request = new ActionProtocol.Request(state.generation(), state.encounterId(), operation, state.version(),
+                intent, intent.capability() == ActionIntent.Capability.MOVE ? null : TacticalSelection.proof,
+                player.getId(), targetId);
+        TacticalTurn.observeTurn(state.current(), state.round());
+        TacticalExecution.terminalFailure = "";
+        TacticalExecution.requested = operation;
+        phase = Phase.AWAITING_SERVER;
+        TacticalRequests.queryId = null;
+        DebugDiagnostics.log("PLAYER_SEND", () -> "op=" + operation + " encounter=" + state.encounterId()
+                + " version=" + state.version() + " " + DebugDiagnostics.intent(intent));
+        net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(request);
+        reason = "等待服务器校验鼠标落点";
+        return operation;
+    }
+
     public static UUID requested() {
         return TacticalExecution.requested();
     }

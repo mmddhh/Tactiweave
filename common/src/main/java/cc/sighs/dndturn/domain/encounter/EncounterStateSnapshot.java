@@ -40,7 +40,7 @@ public record EncounterStateSnapshot(int roundTicks,
     }
 
     public record MemberState(UUID id, int initiative, int tieBreak, long eligibleRound,
-                              int movementTicks, int movementTicksPerTurn, ActionEconomy.MovementGrant grant, boolean action, boolean reaction,
+                              int movementTicks, int movementTicksPerTurn, ActionEconomy.MovementGrant grant, boolean action, boolean bonus, boolean reaction,
                               boolean dodging, boolean disengaged,
                               boolean preserveSpentActionOnNextTurn, UUID summoner) {}
 

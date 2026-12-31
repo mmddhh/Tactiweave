@@ -84,7 +84,31 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
+        },
+        {
+          "id": "trident",
+          "kind": "ATTACK",
+          "attack_bonus": 3,
+          "damage": [
+            {
+              "dice": 0,
+              "sides": 0,
+              "flat": 8,
+              "type": "piercing"
+            }
+          ],
+          "reach": 0.0,
+          "range": 6,
+          "long_range": 0,
+          "radius": 0.0,
+          "magical": false,
+          "shape": "SINGLE",
+          "creatures": false,
+          "save_from": 0,
+          "combo": [],
+          "activation": "MAIN"
         }
       ],
       "legendary_resistance": 0,
@@ -152,7 +176,8 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 1,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
         }
       ],
       "legendary_resistance": 0,
@@ -165,7 +190,8 @@
         "sound": false
       },
       "passives": [
-        "UNDEAD_FORTITUDE"
+        "UNDEAD_FORTITUDE",
+        "INFECTION"
       ]
     },
     {
@@ -211,7 +237,8 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
         }
       ],
       "legendary_resistance": 0,
@@ -268,7 +295,8 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
         }
       ],
       "legendary_resistance": 0,
@@ -336,7 +364,23 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
+        },
+        {
+          "id": "teleport",
+          "kind": "SPECIAL",
+          "reach": 0,
+          "range": 15,
+          "long_range": 0,
+          "radius": 0,
+          "magical": false,
+          "shape": "SINGLE",
+          "creatures": false,
+          "save_from": 0,
+          "combo": [],
+          "activation": "BONUS",
+          "recharge_min": 6
         }
       ],
       "legendary_resistance": 0,
@@ -348,7 +392,10 @@
         "blind_outside": false,
         "sound": false
       },
-      "passives": []
+      "passives": [
+        "WATER_ACID",
+        "PROJECTILE_REACTION"
+      ]
     },
     {
       "id": "minecraft:slime",
@@ -413,7 +460,23 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
+        },
+        {
+          "id": "jump",
+          "kind": "SPECIAL",
+          "reach": 0,
+          "range": 4,
+          "long_range": 0,
+          "radius": 0,
+          "magical": false,
+          "shape": "SINGLE",
+          "creatures": false,
+          "save_from": 0,
+          "combo": [],
+          "activation": "JUMP",
+          "recharge_min": 1
         }
       ],
       "legendary_resistance": 0,
@@ -425,7 +488,9 @@
         "blind_outside": true,
         "sound": false
       },
-      "passives": []
+      "passives": [
+        "SPLIT"
+      ]
     },
     {
       "id": "minecraft:spider",
@@ -473,7 +538,8 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
         }
       ],
       "legendary_resistance": 0,
@@ -544,7 +610,8 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 1,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
         }
       ],
       "legendary_resistance": 0,
@@ -612,7 +679,8 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 1,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
         }
       ],
       "legendary_resistance": 0,
@@ -674,7 +742,8 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
         }
       ],
       "legendary_resistance": 0,
@@ -741,7 +810,8 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
         }
       ],
       "legendary_resistance": 0,
@@ -757,7 +827,9 @@
         "blind_outside": false,
         "sound": false
       },
-      "passives": []
+      "passives": [
+        "PHASING"
+      ]
     },
     {
       "id": "minecraft:vindicator",
@@ -800,7 +872,8 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
         }
       ],
       "legendary_resistance": 0,
@@ -866,7 +939,23 @@
           "shape": "SPHERE",
           "creatures": false,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
+        },
+        {
+          "id": "drink",
+          "kind": "SPECIAL",
+          "reach": 0,
+          "range": 0,
+          "long_range": 0,
+          "radius": 0,
+          "magical": false,
+          "shape": "SINGLE",
+          "creatures": false,
+          "save_from": 0,
+          "combo": [],
+          "activation": "MAIN",
+          "recharge_min": 5
         }
       ],
       "legendary_resistance": 0,
@@ -928,7 +1017,8 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
         }
       ],
       "legendary_resistance": 0,
@@ -941,7 +1031,8 @@
         "sound": false
       },
       "passives": [
-        "UNDEAD_FORTITUDE"
+        "UNDEAD_FORTITUDE",
+        "INFECTION"
       ]
     },
     {
@@ -992,7 +1083,8 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
         }
       ],
       "legendary_resistance": 0,
@@ -1005,7 +1097,8 @@
         "sound": false
       },
       "passives": [
-        "UNDEAD_FORTITUDE"
+        "UNDEAD_FORTITUDE",
+        "INFECTION"
       ]
     },
     {
@@ -1060,7 +1153,8 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 1,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
         }
       ],
       "legendary_resistance": 0,
@@ -1126,7 +1220,8 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 1,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
         }
       ],
       "legendary_resistance": 0,
@@ -1211,7 +1306,8 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
         }
       ],
       "legendary_resistance": 0,
@@ -1268,7 +1364,8 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
         }
       ],
       "legendary_resistance": 0,
@@ -1325,7 +1422,8 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
         }
       ],
       "legendary_resistance": 0,
@@ -1337,7 +1435,9 @@
         "blind_outside": false,
         "sound": false
       },
-      "passives": []
+      "passives": [
+        "CHARGE"
+      ]
     },
     {
       "id": "minecraft:warden",
@@ -1387,7 +1487,8 @@
           "combo": [
             "slam",
             "slam"
-          ]
+          ],
+          "activation": "MAIN"
         },
         {
           "id": "sonic_boom",
@@ -1409,7 +1510,22 @@
           "shape": "LINE",
           "creatures": false,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
+        },
+        {
+          "id": "sniff",
+          "kind": "SPECIAL",
+          "reach": 0,
+          "range": 0,
+          "long_range": 0,
+          "radius": 0,
+          "magical": false,
+          "shape": "SINGLE",
+          "creatures": false,
+          "save_from": 0,
+          "combo": [],
+          "activation": "MAIN"
         }
       ],
       "legendary_resistance": 0,
@@ -1479,7 +1595,8 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
         },
         {
           "id": "fireball_volley",
@@ -1501,7 +1618,8 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
         }
       ],
       "legendary_resistance": 0,
@@ -1513,7 +1631,9 @@
         "blind_outside": false,
         "sound": false
       },
-      "passives": []
+      "passives": [
+        "WATER_COLD"
+      ]
     },
     {
       "id": "minecraft:ghast",
@@ -1545,7 +1665,9 @@
           "damage": [
             {
               "flat": 6,
-              "type": "fire"
+              "type": "fire",
+              "dice": 0,
+              "sides": 0
             }
           ],
           "reach": 0.0,
@@ -1556,7 +1678,8 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
         },
         {
           "id": "burst",
@@ -1580,7 +1703,8 @@
           "shape": "SPHERE",
           "creatures": true,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "FOLLOW_UP"
         }
       ],
       "legendary_resistance": 0,
@@ -1658,7 +1782,23 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
+        },
+        {
+          "id": "jump",
+          "kind": "SPECIAL",
+          "reach": 0,
+          "range": 4,
+          "long_range": 0,
+          "radius": 0,
+          "magical": false,
+          "shape": "SINGLE",
+          "creatures": false,
+          "save_from": 0,
+          "combo": [],
+          "activation": "JUMP",
+          "recharge_min": 1
         }
       ],
       "legendary_resistance": 0,
@@ -1670,7 +1810,9 @@
         "blind_outside": true,
         "sound": false
       },
-      "passives": []
+      "passives": [
+        "SPLIT"
+      ]
     },
     {
       "id": "minecraft:piglin_brute",
@@ -1713,7 +1855,8 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
         }
       ],
       "legendary_resistance": 0,
@@ -1776,7 +1919,10 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN",
+          "condition": "wither",
+          "duration_rounds": 2
         }
       ],
       "legendary_resistance": 0,
@@ -1831,7 +1977,8 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
         },
         {
           "id": "crossbow",
@@ -1853,7 +2000,8 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
         }
       ],
       "legendary_resistance": 0,
@@ -1910,7 +2058,8 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
         }
       ],
       "legendary_resistance": 0,
@@ -1922,7 +2071,10 @@
         "blind_outside": false,
         "sound": false
       },
-      "passives": []
+      "passives": [
+        "TUSKS",
+        "AVOID_WARPED_FUNGUS"
+      ]
     },
     {
       "id": "minecraft:zoglin",
@@ -1967,7 +2119,8 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
         }
       ],
       "legendary_resistance": 0,
@@ -1979,7 +2132,10 @@
         "blind_outside": false,
         "sound": false
       },
-      "passives": []
+      "passives": [
+        "TUSKS",
+        "AVOID_WARPED_FUNGUS"
+      ]
     },
     {
       "id": "minecraft:endermite",
@@ -2022,7 +2178,8 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
         }
       ],
       "legendary_resistance": 0,
@@ -2083,7 +2240,8 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
         },
         {
           "id": "close",
@@ -2097,20 +2255,36 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
         },
         {
           "id": "teleport",
           "kind": "SPECIAL",
           "reach": 0.0,
-          "range": 0.0,
+          "range": 8,
           "long_range": 0,
           "radius": 0.0,
           "magical": false,
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
+        },
+        {
+          "id": "open",
+          "kind": "SPECIAL",
+          "reach": 0,
+          "range": 0,
+          "long_range": 0,
+          "radius": 0,
+          "magical": false,
+          "shape": "SINGLE",
+          "creatures": false,
+          "save_from": 0,
+          "combo": [],
+          "activation": "MAIN"
         }
       ],
       "legendary_resistance": 0,
@@ -2122,7 +2296,9 @@
         "blind_outside": false,
         "sound": false
       },
-      "passives": []
+      "passives": [
+        "SHELL"
+      ]
     },
     {
       "id": "minecraft:ender_dragon",
@@ -2185,7 +2361,8 @@
             "bite",
             "claw",
             "claw"
-          ]
+          ],
+          "activation": "MAIN"
         },
         {
           "id": "claw",
@@ -2207,7 +2384,8 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "FOLLOW_UP"
         },
         {
           "id": "tail",
@@ -2229,7 +2407,8 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
         },
         {
           "id": "acid_breath",
@@ -2254,7 +2433,8 @@
           "shape": "LINE",
           "creatures": true,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
         }
       ],
       "legendary_resistance": 3,
@@ -2266,7 +2446,9 @@
         "blind_outside": false,
         "sound": false
       },
-      "passives": []
+      "passives": [
+        "FRIGHTFUL_PRESENCE"
+      ]
     },
     {
       "id": "minecraft:wither",
@@ -2325,7 +2507,8 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
         },
         {
           "id": "wither_burst",
@@ -2355,7 +2538,8 @@
           "shape": "SPHERE",
           "creatures": true,
           "save_from": 1,
-          "combo": []
+          "combo": [],
+          "activation": "FOLLOW_UP"
         },
         {
           "id": "blue_wither_head",
@@ -2377,7 +2561,8 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
         },
         {
           "id": "blue_burst",
@@ -2407,7 +2592,8 @@
           "shape": "SPHERE",
           "creatures": true,
           "save_from": 1,
-          "combo": []
+          "combo": [],
+          "activation": "FOLLOW_UP"
         }
       ],
       "legendary_resistance": 3,
@@ -2423,7 +2609,10 @@
         "blind_outside": false,
         "sound": false
       },
-      "passives": []
+      "passives": [
+        "REGENERATION",
+        "ARROW_WARD_BELOW_HALF"
+      ]
     },
     {
       "id": "minecraft:elder_guardian",
@@ -2475,7 +2664,8 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
         },
         {
           "id": "curse",
@@ -2495,7 +2685,8 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
         }
       ],
       "legendary_resistance": 0,
@@ -2507,7 +2698,9 @@
         "blind_outside": false,
         "sound": false
       },
-      "passives": []
+      "passives": [
+        "ELDER_SPIKES"
+      ]
     },
     {
       "id": "minecraft:guardian",
@@ -2559,7 +2752,8 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
         }
       ],
       "legendary_resistance": 0,
@@ -2571,7 +2765,9 @@
         "blind_outside": false,
         "sound": false
       },
-      "passives": []
+      "passives": [
+        "SPIKES"
+      ]
     },
     {
       "id": "minecraft:evoker",
@@ -2608,7 +2804,8 @@
           "shape": "SINGLE",
           "creatures": false,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
         },
         {
           "id": "fang_line",
@@ -2630,7 +2827,8 @@
           "shape": "LINE",
           "creatures": false,
           "save_from": 0,
-          "combo": []
+          "combo": [],
+          "activation": "MAIN"
         }
       ],
       "legendary_resistance": 0,
@@ -2643,6 +2841,331 @@
         "sound": false
       },
       "passives": []
+    },
+    {
+      "id": "minecraft:breeze",
+      "version": 1,
+      "abilities": {
+        "str": 10,
+        "dex": 10,
+        "con": 10,
+        "int": 10,
+        "wis": 10,
+        "cha": 10
+      },
+      "saves": {},
+      "speeds": {
+        "ground": 30
+      },
+      "resistances": [],
+      "immunities": [],
+      "vulnerabilities": [],
+      "condition_immunities": [],
+      "traits": [],
+      "actions": [
+        {
+          "id": "wind_charge",
+          "kind": "ATTACK",
+          "reach": 0,
+          "range": 6,
+          "long_range": 0,
+          "radius": 0,
+          "magical": false,
+          "shape": "SINGLE",
+          "creatures": false,
+          "save_from": 0,
+          "combo": [],
+          "activation": "MAIN",
+          "attack_bonus": 5,
+          "damage": [
+            {
+              "flat": 3,
+              "dice": 0,
+              "sides": 0,
+              "type": "bludgeoning"
+            }
+          ]
+        },
+        {
+          "id": "jump",
+          "kind": "SPECIAL",
+          "reach": 0,
+          "range": 4,
+          "long_range": 0,
+          "radius": 0,
+          "magical": false,
+          "shape": "SINGLE",
+          "creatures": false,
+          "save_from": 0,
+          "combo": [],
+          "activation": "JUMP",
+          "recharge_min": 1
+        }
+      ],
+      "legendary_resistance": 0,
+      "nonmagical_resistances": [],
+      "senses": {
+        "darkvision": 0,
+        "blindsight": 0,
+        "truesight": 0,
+        "blind_outside": false,
+        "sound": false
+      },
+      "passives": []
+    },
+    {
+      "id": "minecraft:camel_husk",
+      "version": 1,
+      "abilities": {
+        "str": 10,
+        "dex": 10,
+        "con": 10,
+        "int": 10,
+        "wis": 10,
+        "cha": 10
+      },
+      "saves": {},
+      "speeds": {
+        "ground": 30
+      },
+      "resistances": [],
+      "immunities": [],
+      "vulnerabilities": [],
+      "condition_immunities": [],
+      "traits": [],
+      "actions": [],
+      "legendary_resistance": 0,
+      "nonmagical_resistances": [],
+      "senses": {
+        "darkvision": 0,
+        "blindsight": 0,
+        "truesight": 0,
+        "blind_outside": false,
+        "sound": false
+      },
+      "passives": [
+        "MOUNT_ONLY"
+      ]
+    },
+    {
+      "id": "minecraft:giant",
+      "version": 1,
+      "abilities": {
+        "str": 10,
+        "dex": 10,
+        "con": 10,
+        "int": 10,
+        "wis": 10,
+        "cha": 10
+      },
+      "saves": {},
+      "speeds": {
+        "ground": 30
+      },
+      "resistances": [],
+      "immunities": [],
+      "vulnerabilities": [],
+      "condition_immunities": [],
+      "traits": [],
+      "actions": [],
+      "legendary_resistance": 0,
+      "nonmagical_resistances": [],
+      "senses": {
+        "darkvision": 0,
+        "blindsight": 0,
+        "truesight": 0,
+        "blind_outside": false,
+        "sound": false
+      },
+      "passives": [
+        "NATIVE_MELEE"
+      ]
+    },
+    {
+      "id": "minecraft:illusioner",
+      "version": 1,
+      "abilities": {
+        "str": 10,
+        "dex": 10,
+        "con": 10,
+        "int": 10,
+        "wis": 10,
+        "cha": 10
+      },
+      "saves": {},
+      "speeds": {
+        "ground": 30
+      },
+      "resistances": [],
+      "immunities": [],
+      "vulnerabilities": [],
+      "condition_immunities": [],
+      "traits": [],
+      "actions": [
+        {
+          "id": "arrow",
+          "kind": "ATTACK",
+          "attack_bonus": 4,
+          "damage": [
+            {
+              "dice": 1,
+              "sides": 6,
+              "flat": 2,
+              "type": "piercing"
+            }
+          ],
+          "reach": 0.0,
+          "range": 16.0,
+          "long_range": 64,
+          "radius": 0.0,
+          "magical": false,
+          "shape": "SINGLE",
+          "creatures": false,
+          "save_from": 0,
+          "combo": [],
+          "activation": "MAIN"
+        },
+        {
+          "id": "mirror",
+          "kind": "SPECIAL",
+          "reach": 0,
+          "range": 0,
+          "long_range": 0,
+          "radius": 0,
+          "magical": false,
+          "shape": "SINGLE",
+          "creatures": false,
+          "save_from": 0,
+          "combo": [],
+          "activation": "MAIN"
+        },
+        {
+          "id": "blind",
+          "kind": "SPECIAL",
+          "reach": 0,
+          "range": 0,
+          "long_range": 0,
+          "radius": 0,
+          "magical": false,
+          "shape": "SINGLE",
+          "creatures": false,
+          "save_from": 0,
+          "combo": [],
+          "activation": "MAIN"
+        }
+      ],
+      "legendary_resistance": 0,
+      "nonmagical_resistances": [],
+      "senses": {
+        "darkvision": 0,
+        "blindsight": 0,
+        "truesight": 0,
+        "blind_outside": false,
+        "sound": false
+      },
+      "passives": []
+    },
+    {
+      "id": "minecraft:zombie_horse",
+      "version": 1,
+      "abilities": {
+        "str": 10,
+        "dex": 10,
+        "con": 10,
+        "int": 10,
+        "wis": 10,
+        "cha": 10
+      },
+      "saves": {},
+      "speeds": {
+        "ground": 30
+      },
+      "resistances": [],
+      "immunities": [],
+      "vulnerabilities": [],
+      "condition_immunities": [],
+      "traits": [],
+      "actions": [],
+      "legendary_resistance": 0,
+      "nonmagical_resistances": [],
+      "senses": {
+        "darkvision": 0,
+        "blindsight": 0,
+        "truesight": 0,
+        "blind_outside": false,
+        "sound": false
+      },
+      "passives": [
+        "MOUNT_ONLY"
+      ]
+    },
+    {
+      "id": "minecraft:zombie_nautilus",
+      "version": 1,
+      "abilities": {
+        "str": 10,
+        "dex": 10,
+        "con": 10,
+        "int": 10,
+        "wis": 10,
+        "cha": 10
+      },
+      "saves": {},
+      "speeds": {
+        "swimming": 30
+      },
+      "resistances": [],
+      "immunities": [],
+      "vulnerabilities": [],
+      "condition_immunities": [],
+      "traits": [],
+      "actions": [],
+      "legendary_resistance": 0,
+      "nonmagical_resistances": [],
+      "senses": {
+        "darkvision": 0,
+        "blindsight": 0,
+        "truesight": 0,
+        "blind_outside": false,
+        "sound": false
+      },
+      "passives": [
+        "AQUATIC_ATTACK"
+      ]
+    },
+    {
+      "id": "minecraft:zombified_piglin",
+      "version": 1,
+      "abilities": {
+        "str": 10,
+        "dex": 10,
+        "con": 10,
+        "int": 10,
+        "wis": 10,
+        "cha": 10
+      },
+      "saves": {},
+      "speeds": {
+        "ground": 30
+      },
+      "resistances": [],
+      "immunities": [],
+      "vulnerabilities": [],
+      "condition_immunities": [],
+      "traits": [],
+      "actions": [],
+      "legendary_resistance": 0,
+      "nonmagical_resistances": [],
+      "senses": {
+        "darkvision": 0,
+        "blindsight": 0,
+        "truesight": 0,
+        "blind_outside": false,
+        "sound": false
+      },
+      "passives": [
+        "NATIVE_MELEE"
+      ]
     }
   ]
 }

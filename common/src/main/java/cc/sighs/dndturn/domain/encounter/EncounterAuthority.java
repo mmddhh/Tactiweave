@@ -112,7 +112,7 @@ public final class EncounterAuthority {
         boolean preserveSpentActionOnNextTurn;
         Member(UUID id, int movementTicks) { this.id = id; this.movementBudget = movementTicks; economy = new ActionEconomy(movementTicks); }
         MemberView view() { return new MemberView(id, initiative, tieBreak, economy.movementTicks(),
-            economy.hasAction(), economy.hasReaction(), dodging, disengaged, eligibleRound); }
+            economy.hasAction(), economy.hasBonus(), economy.hasReaction(), dodging, disengaged, eligibleRound); }
     }
     static final class Encounter {
         final UUID id;
@@ -244,6 +244,14 @@ public final class EncounterAuthority {
         engine.membership.putAll(restored.membership()); engine.committedMerges.putAll(restored.committedMerges());
         engine.mergedInto.putAll(restored.mergedInto());
         return engine;
+    }
+
+    /** Restored child receipts are immutable. Interrupt only the unexecuted suffix. */
+    public void finishRestoredOperation(UUID encounterId, UUID operationId, OperationRecord.Outcome outcome, String reason) {
+        var ledger = require(encounterId).operations;
+        if (!ledger.pending.containsKey(operationId)) return;
+        int next = ledger.stepResults.getOrDefault(operationId, Map.of()).size();
+        publish(encounterId, operationId, next, outcome, reason, 0, 0, true);
     }
 
     public OperationRecord.Result resultFor(UUID encounterId, UUID operationId) {
@@ -669,20 +677,19 @@ public final class EncounterAuthority {
             && !encounter.hostile.isEmpty() ? turnScheduler.sampleInitiatives(encounter) : Map.of();
         OperationRecord.Result result = new OperationRecord.Result(snapshot, step, outcome, reason,
             movementTicks, damage, nextVersion, terminal, trace, conclusion, failure);
+        var cost = operationAdmission.operationCost(encounter, snapshot);
         boolean commitAction = snapshot.kind() != OperationRecord.Kind.PLAN
-            && operationAdmission.operationCost(encounter, snapshot).commitPoint() == ActionCost.CommitPoint.ACCEPTED_EFFECT && step == 0
+            && cost.commitPoint() == ActionCost.CommitPoint.ACCEPTED_EFFECT && step == 0
             && (outcome == OperationRecord.Outcome.ACCEPTED || outcome == OperationRecord.Outcome.COMPLETED
                 || outcome == OperationRecord.Outcome.PARTIAL || outcome == OperationRecord.Outcome.UNKNOWN);
-        boolean reactionCost = operationAdmission.operationCost(encounter, snapshot).requiresReaction();
-        if (commitAction && (member == null || (reactionCost ? !member.economy.hasReaction() : !member.economy.hasAction())))
+        if (commitAction && (member == null || !member.economy.available(cost)))
             throw new IllegalStateException("reserved action unavailable");
         if (terminal
             && encounter.operations.pending.values().stream().anyMatch(child -> operationId.equals(child.parentId())
                 && (snapshot.kind() == OperationRecord.Kind.PLAN || child.kind() == OperationRecord.Kind.TRIGGERED)))
             throw new IllegalStateException("child operation still executing");
         if (commitAction) {
-            if (reactionCost) member.economy.spendReaction();
-            else member.economy.spendAction();
+            member.economy.spend(cost);
         }
         if (member != null) member.economy.spendMovement(movementTicks);
         encounter.version = nextVersion;

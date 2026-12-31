@@ -320,11 +320,17 @@ public final class MinecraftSnapshotCapture {
         var reads = new ReadContract(Set.of(ActorFacts.ARMOR_EFFECTIVE, ActorFacts.TOUGHNESS_EFFECTIVE,
                 ActorFacts.HOLDING_SHIELD, ActorFacts.ARMOR_CLASS, ActorFacts.DAMAGE_REDUCTION));
         var captured = captureFacts(context(target), reads);
+        double ac = captured.read(reads, ActorFacts.ARMOR_CLASS);
+        if (target instanceof cc.sighs.dndturn.platform.server.damage.TacticalDamageContext.Shell shell && shell.dndturn$peek() == 0) {
+            var armor = target.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR);
+            var cover = armor == null ? null : armor.getModifier(net.minecraft.resources.Identifier.withDefaultNamespace("covered"));
+            ac = Math.max(0, ac - (cover == null ? 0 : cover.amount())) + 10;
+        }
         return new FactSlice(Map.of(
                 RuleFacts.ARMOR, captured.read(reads, ActorFacts.ARMOR_EFFECTIVE),
                 RuleFacts.TOUGHNESS, captured.read(reads, ActorFacts.TOUGHNESS_EFFECTIVE),
                 RuleFacts.SHIELD, captured.read(reads, ActorFacts.HOLDING_SHIELD),
-                RuleFacts.RESOLVED_AC, captured.read(reads, ActorFacts.ARMOR_CLASS),
+                RuleFacts.RESOLVED_AC, ac,
                 RuleFacts.RESOLVED_REDUCTION, captured.read(reads, ActorFacts.DAMAGE_REDUCTION)), Map.of());
     }
 }

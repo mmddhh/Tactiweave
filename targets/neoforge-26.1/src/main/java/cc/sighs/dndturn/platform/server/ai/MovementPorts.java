@@ -13,10 +13,12 @@ import net.minecraft.world.entity.Mob;
 public final class MovementPorts {
     public interface Port {
         boolean matches(Mob actor);
+        default boolean gripsSurface(Mob actor) { return false; }
+        default Set<UUID> sensedThroughTerrain(LiveActorContext actor, StateView state) { return Set.of(); }
         ActionIntent opportunity(LiveActorContext actor, StateView encounter, OperationRecord.Result previous);
         List<GridCell> plan(LiveActorContext actor, StateView encounter, ActionIntent intent,
                             GridCell target, Runnable probeBudget);
-        Driver start(Mob actor, GridCell destination);
+        Driver start(Mob actor, List<GridCell> route);
     }
     /** Bounded native control ownership; no tick/move/travel loop or rule-resource writer. */
     public interface Driver {
@@ -24,6 +26,9 @@ public final class MovementPorts {
         boolean done(Mob actor);
         boolean controlsVerticalMotion(Mob actor);
         int nextStepBudget(Mob actor);
+        /** Called once inside the live lease after checking the next step's movement budget. */
+        default void advance(Mob actor) {}
+        default boolean crossedObstacle() { return false; }
         void release(Mob actor);
     }
     public record Registration(String id, int version, int priority, Port port) {

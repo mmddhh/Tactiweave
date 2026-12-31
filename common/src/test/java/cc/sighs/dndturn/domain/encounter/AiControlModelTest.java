@@ -36,8 +36,10 @@ class AiControlModelTest {
             new ActorSnapshot.Revision(UUID.randomUUID(), 0, CombatRules.RULES_REVISION), new FactSlice(Map.of(), Map.of()), List.of(binding));
         return new AiDecisionContext(snapshot, d, EncounterPhase.ACTIVE, true, "minecraft:overworld",
             new PerceptionSnapshot(List.of(new PerceptionSnapshot.ObservedActor(target, visible, current, true, true, 4, 4,
-                new PerceptionSnapshot.Evidence(null, 0, "test:sensor", visible ? 1 : 0, Set.of())))),
-            hostile ? Set.of(target) : Set.of(), List.of(new AiDecisionContext.Option(target, binding, legal, tags)), null,
+                new PerceptionSnapshot.Evidence(null, 0, "test:sensor", visible ? 1 : 0, Set.of(), 0)))),
+            hostile ? Set.of(target) : Set.of(), List.of(new AiDecisionContext.Option(target, binding, legal, tags,
+                    binding.invocation(new ActionIntent.Target(ActionIntent.TargetKind.ENTITY, "minecraft:overworld",
+                            target, null, -1, 0, 0, 0)), false, 0)), null,
             new AiRuntimeState(actor, instance, 1, 0, null), null, Set.of());
     }
     private static final Set<AiAffordance> MELEE = Set.of(AiAffordance.DAMAGE, AiAffordance.MELEE);
@@ -50,7 +52,7 @@ class AiControlModelTest {
                 var c = new AiDecisionContext(original.actor(), original.definition(), EncounterPhase.CANDIDATE, true,
                     original.dimension(), new PerceptionSnapshot(List.of(new PerceptionSnapshot.ObservedActor(
                         target, true, committed, false, true, 4, 4,
-                        new PerceptionSnapshot.Evidence(null, 0, "test:sensor", 1, Set.of())))), hostile ? Set.of(target) : Set.of(),
+                        new PerceptionSnapshot.Evidence(null, 0, "test:sensor", 1, Set.of(), 0)))), hostile ? Set.of(target) : Set.of(),
                     original.options(), null, original.runtime(), original.mob(), original.depleted());
                 assertEquals(preference != AiDefinition.TargetPreference.COMMITTED_OR_HOSTILE_PLAYERS && (committed || hostile),
                     AiPlanner.decide(c) instanceof AiPlanner.Propose);

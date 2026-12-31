@@ -40,6 +40,9 @@ public final class SkeletonFamily {
         RangedAdapters.register(new RangedAdapters.Adapter("dndturn:skeleton_bow", 1, Items.BOW,
                 actor -> actor.body() instanceof AbstractSkeleton,
                 (actor, target) -> ((AbstractSkeleton)actor.body()).performRangedAttack(target, 1.0F)));
+        RangedAdapters.register(new RangedAdapters.Adapter("dndturn:illusioner_bow", 1, Items.BOW,
+                actor -> actor.body() instanceof net.minecraft.world.entity.monster.illager.Illusioner,
+                (actor, target) -> ((net.minecraft.world.entity.monster.illager.Illusioner)actor.body()).performRangedAttack(target, 1.0F)));
         AiDefinitions.register(GROUP, 1, new AiDefinition(GROUP, 1, "dndturn:shared_ground", Set.of("BOUNDED_PROPOSALS"),
                 AiDefinition.TargetPreference.VISIBLE_PLAYERS_OR_HOSTILE_ACTORS, AiDefinition.Positioning.GROUND_OPPORTUNITY,
                 AiDefinition.ResourcePreference.CONSERVATIVE, AiDefinition.RiskPreference.AUDITED_OPPORTUNITIES_ONLY,

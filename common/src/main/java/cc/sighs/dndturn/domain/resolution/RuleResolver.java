@@ -27,6 +27,8 @@ public final class RuleResolver {
             return new Resolution(Status.REJECTED, definition.cost(), "not current participant");
         if (context.stage() == ResolutionContext.Stage.PROPOSAL && definition.cost().requiresAction() && !member.action())
             return new Resolution(Status.REJECTED, definition.cost(), "action unavailable");
+        if (context.stage() == ResolutionContext.Stage.PROPOSAL && definition.cost().requiresBonus() && !member.bonus())
+            return new Resolution(Status.REJECTED, definition.cost(), "bonus action unavailable");
         if (context.stage() == ResolutionContext.Stage.PROPOSAL && definition.cost().requiresReaction() && !member.reaction())
             return new Resolution(Status.REJECTED, definition.cost(), "reaction unavailable");
         try {

@@ -84,26 +84,47 @@ final class DamageExecution {
         var level = context.level();
         UUID encounter = coordinator.engine.encounterOf(context.id());
         if (encounter == null || !(level.getEntity(target) instanceof LivingEntity living) || !living.isAlive()
-                || (actor == living || actor instanceof ServerPlayer) && action != ArrowConditions.POISON_DAMAGE
                 || DamageReceivers.server().find(living) == null)
             throw new IllegalStateException("damage source or target unavailable");
         var cause = coordinator.engine.pendingOperation(encounter, parent);
         StateView state = coordinator.engine.stateView(encounter);
-        if (cause == null || !cause.owner().equals(context.id()) || !state.members().containsKey(target)
-                || state.phase() != EncounterPhase.ACTIVE || action.damage().isEmpty() && action.saveAbility() == null)
+        boolean exposure = cause != null && state.phase() == EncounterPhase.ENVIRONMENT
+                && (cause.kind() == OperationRecord.Kind.ATTACK && target.equals(cause.target())
+                    && action == ArrowConditions.WATER_COLD
+                    && level.getEntity(cause.source()) instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.Snowball
+                || cause.kind() == OperationRecord.Kind.ENVIRONMENT && cause.parentId() != null
+                    && (action == ArrowConditions.WATER_COLD || action == ArrowConditions.WATER_ACID)
+                    && level.getEntity(cause.source()) instanceof net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownSplashPotion);
+        boolean reflected = actor instanceof ServerPlayer && !(living instanceof ServerPlayer)
+                && cause != null && state.phase() == EncounterPhase.ENVIRONMENT
+                && cause.kind() == OperationRecord.Kind.ENVIRONMENT && cause.parentId() != null
+                && level.getEntity(cause.source()) instanceof net.minecraft.world.entity.projectile.hurtingprojectile.LargeFireball ball
+                && ball.getOwner() == actor && level.getEntity(cause.owner()) instanceof LivingEntity launcher
+                && cc.sighs.dndturn.platform.server.runtime.ServerRuntime.encounters(level.getServer()).projectiles()
+                    .confirmedReturn(ball, encounter, launcher, action);
+        if (cause == null || !cause.owner().equals(context.id()) && !reflected
+                || actor instanceof ServerPlayer && action != ArrowConditions.POISON_DAMAGE && !reflected && (!exposure || living instanceof ServerPlayer)
+                || !state.members().containsKey(target)
+                || actor == living && action != ArrowConditions.POISON_DAMAGE
+                    && (cause.kind() != OperationRecord.Kind.TRIGGERED || action.activation() != MobAction.Activation.FOLLOW_UP
+                        || cause.intent().target().kind() != cc.sighs.dndturn.domain.action.ActionIntent.TargetKind.SELF)
+                || state.phase() != EncounterPhase.ACTIVE && !exposure && !(state.phase() == EncounterPhase.ENVIRONMENT
+                    && cause.kind() == OperationRecord.Kind.ENVIRONMENT && cause.parentId() != null
+                    && !cause.owner().equals(cause.source()))
+                || action.damage().isEmpty() && action.saveAbility() == null)
             throw new IllegalStateException("missing damage cause or target");
         var source = level.damageSources().source(TacticalDamageContext.DAMAGE_TYPE, actor);
         var defense = coordinator.actorStates.snapshots().defense(living);
         int ac = coordinator.attackExecution.armorClass(living, defense);
         int reduction = RuleResolver.reduction(defense);
         boolean attack = action.kind() == MobAction.Kind.ATTACK;
-        var mode = CombatRules.mode(attack && advantage, attack && (state.members().get(target).dodging()
+        var mode = CombatRules.mode(attack && advantage, attack && (state.members().get(target).dodging() || coordinator.actorStates.frightened(actor)
                 || action.longRange() > 0 && actor.distanceTo(living) > action.range()));
         UUID permit = UUID.randomUUID();
         coordinator.engine.issueOutcomePermit(new EncounterAuthority.OutcomePermit(permit, encounter, parent,
-                context.id(), Set.of(target), Set.of(EncounterPhase.ACTIVE), 1, state.round()));
+                context.id(), Set.of(target), Set.of(state.phase()), 1, state.round()));
         try {
-            var snapshot = coordinator.host.operationSnapshot(operation, parent, encounter, context.id(), context.id(),
+            var snapshot = coordinator.host.operationSnapshot(operation, parent, encounter, cause.owner(), context.id(),
                     target, coordinator.host.clock(), coordinator.engine.stateView(encounter).version(),
                     new GridCell(actor.getBlockX(), actor.getBlockY(), actor.getBlockZ()),
                     new GridCell(living.getBlockX(), living.getBlockY(), living.getBlockZ()), OperationRecord.Kind.DAMAGE);
@@ -126,6 +147,33 @@ final class DamageExecution {
             var equipment = equipmentSnapshot(actor, living);
             before = living.getHealth();
             absorption = living.getAbsorptionAmount();
+            if (roll.hit() && amount > 0 && attack && cause.kind() == OperationRecord.Kind.ENVIRONMENT
+                    && target.equals(cause.target()) && level.getEntity(cause.source()) instanceof net.minecraft.world.entity.projectile.Projectile shot) {
+                var defender = coordinator.actorStates.content().mob(encounter, living);
+                if (defender != null && shot instanceof net.minecraft.world.entity.projectile.arrow.AbstractArrow
+                        && defender.passives().contains(cc.sighs.dndturn.domain.mob.MobDefinition.Trait.ARROW_WARD_BELOW_HALF)
+                        && living.getHealth() < living.getMaxHealth() * .5F) amount = 0;
+                if (defender != null && amount > 0 && !coordinator.actorStates.incapacitated(target)
+                        && defender.passives().contains(cc.sighs.dndturn.domain.mob.MobDefinition.Trait.PROJECTILE_REACTION)) {
+                    var response = coordinator.host.operationSnapshot(UUID.randomUUID(), parent, encounter, target, target,
+                            context.id(), coordinator.host.clock(), coordinator.engine.stateView(encounter).version(),
+                            null, null, OperationRecord.Kind.INTERRUPT);
+                    if (coordinator.engine.beginOperation(response)) {
+                        coordinator.engine.publish(encounter, response.operationId(), 0, OperationRecord.Outcome.COMPLETED,
+                                "projectile cancelled by reaction", 0, 0, true);
+                        amount = 0;
+                    }
+                }
+            }
+            if (roll.hit()) {
+                var replacements = DamageReceivers.server().find(living).replaceHit(living, actor, encounter, parts);
+                if (!replacements.isEmpty()) {
+                    var evidence = resolved.evidence(damageEvidence(actor, state, DamageTrace.Stage.REPLACED, null, List.of()));
+                    var trace = attackTrace(operation, target, mode, roll, ac, base, reduction, amount, false, 0, 0, evidence);
+                    return coordinator.engine.publish(encounter, operation, 0, OperationRecord.Outcome.COMPLETED,
+                            action.id() + " replaced by " + replacements, 0, 0, true, trace);
+                }
+            }
             var attacker = coordinator.actorStates.content().mob(encounter, actor);
             boolean venom = attacker != null && attacker.passives().contains(
                     cc.sighs.dndturn.domain.mob.MobDefinition.Trait.STABILIZING_VENOM);

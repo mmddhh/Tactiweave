@@ -72,10 +72,10 @@ public final class ProjectionPublisher {
                 return new EncounterProtocol.MemberNotice(member.id(),
                     entity == null ? member.id().toString() : entity.getName().getString(),
                     member.initiative(), member.eligibleRound(), member.dodging(), member.disengaged(),
-                    member.movementTicks(), member.action(), member.reaction());
+                    member.movementTicks(), member.action(), member.bonus(), member.reaction());
             }).toList());
         roster.add(new EncounterProtocol.MemberNotice(state.environment().id(), TurnParticipant.Kind.ENVIRONMENT,
-            "环境", -1, 0, false, false, state.environmentRemaining(), false, false));
+            "环境", -1, 0, false, false, state.environmentRemaining(), false, false, false));
         projectionRevisions.put(state.id(), projectionRevision);
         for (var entry : state.members().entrySet()) {
             ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
@@ -87,7 +87,7 @@ public final class ProjectionPublisher {
                 state.id(), sessionSequences.getOrDefault(state.id(), 0L), true,
                 state.version(), state.phase(), state.round(),
                 state.current(), state.region().version(), member.movementTicks(),
-                member.action(), member.reaction(), state.environmentRemaining(),
+                member.action(), member.bonus(), member.reaction(), state.environmentRemaining(),
                 movementOperation.apply(player.getUUID()) != null,
                 movementOperation.apply(player.getUUID()) != null
                     ? movementOperation.apply(player.getUUID()) : null, roster,
@@ -104,6 +104,6 @@ public final class ProjectionPublisher {
         subscriptions.publish(player, new EncounterProtocol.EncounterState(
             generation, encounterId, sessionSequences.getOrDefault(encounterId, 0L), false,
             version, EncounterPhase.ENDED,
-            0, null, 0, 0, false, false, 0, false, null, List.of(), 0, false, revision));
+            0, null, 0, 0, false, false, false, 0, false, null, List.of(), 0, false, revision));
     }
 }

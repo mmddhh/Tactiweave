@@ -24,7 +24,38 @@ public final class EncounterContentCache {
 
     private final Map<UUID, EncounterContent> byEncounter = new HashMap<>();
 
-    public void release(UUID encounter) { byEncounter.remove(encounter); }
+    private static final String CONTINUITY = "dndturn:participant";
+    // Runtime instance evidence is deliberately absent from the persisted content snapshot.
+    private final Map<UUID, UUID> instances = new HashMap<>();
+
+    public void release(UUID encounter) {
+        var old = byEncounter.remove(encounter);
+        if (old != null) old.participants().values().forEach(p -> instances.remove(p.continuity()));
+    }
+
+    private void bind(ParticipantContent member, Entity entity) {
+        entity.getPersistentData().putString(CONTINUITY, member.continuity().toString());
+        instances.put(member.continuity(), new LiveActorContext((net.minecraft.world.entity.LivingEntity)entity).instance());
+    }
+
+    public void bindRestored(UUID encounter, net.minecraft.world.entity.LivingEntity entity) {
+        var member = participant(encounter, entity.getUUID());
+        if (!continuous(member, entity)) throw new IllegalStateException("participant identity changed");
+        instances.putIfAbsent(member.continuity(), new LiveActorContext(entity).instance());
+    }
+
+    private static boolean continuous(ParticipantContent member, Entity entity) {
+        return member != null && member.actor().equals(entity.getUUID())
+                && member.entityType().equals(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString())
+                && member.dimension().equals(entity.level().dimension().identifier().toString())
+                && member.continuity().toString().equals(entity.getPersistentData().getStringOr(CONTINUITY, ""));
+    }
+
+    public boolean bound(UUID encounter, LiveActorContext current, UUID continuity) {
+        var member = participant(encounter, current.id());
+        return continuous(member, current.body()) && member.continuity().equals(continuity)
+                && current.instance().equals(instances.get(continuity));
+    }
 
     public boolean admit(UUID encounterId, Entity entity, ActorStateAuthority actors, java.util.function.IntPredicate join) {
         var prepared = prepare(encounterId, entity, actors);
@@ -32,12 +63,15 @@ public final class EncounterContentCache {
         int budget = member.mob() == null ? 30
                 : member.mob().speedTicks().values().stream().mapToInt(Integer::intValue).max().orElse(0);
         if (!join.test(budget)) return false;
+        bind(member, entity);
         byEncounter.put(encounterId, prepared);
         return true;
     }
 
     public void capture(UUID encounterId, Entity entity, ActorStateAuthority actors) {
-        byEncounter.put(encounterId, prepare(encounterId, entity, actors));
+        var prepared = prepare(encounterId, entity, actors);
+        bind(prepared.require(entity.getUUID()), entity);
+        byEncounter.put(encounterId, prepared);
     }
 
     private EncounterContent prepare(UUID encounterId, Entity entity, ActorStateAuthority actors) {
@@ -60,7 +94,9 @@ public final class EncounterContentCache {
         var characterRace = character.created() ? content.races().get(character.progression().raceId()) : null;
         if (character.created() && (characterClass == null || characterRace == null))
             throw new IllegalStateException("character content is not present in the encounter snapshot");
-        var participant = new ParticipantContent(actor, definition.id(), definition.version(), character,
+        var participant = new ParticipantContent(actor, UUID.randomUUID(),
+                BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString(),
+                entity.level().dimension().identifier().toString(), content.revision(), definition.id(), definition.version(), character,
                 characterClass, characterRace, character.created()
                     ? content.creation().profession(character.progression().classId().replaceFirst("^dndturn:", "")) : null,
                 entity instanceof Mob && content.mobs().containsKey(
@@ -73,7 +109,7 @@ public final class EncounterContentCache {
 
     public boolean matchesMember(UUID encounter, net.minecraft.world.entity.LivingEntity body, ActorStateAuthority actors) {
         var captured = participant(encounter, body.getUUID());
-        if (captured == null) return false;
+        if (!continuous(captured, body)) return false;
         var definition = ActorDefinitions.capture(actors.context(body));
         return definition.id().equals(captured.definitionId()) && definition.version() == captured.definitionVersion()
                 && captured.character().equals(actors.state(body.getUUID()).persistent().character())
@@ -137,7 +173,7 @@ public final class EncounterContentCache {
     public Map<UUID, EncounterContent> snapshot() { return Map.copyOf(byEncounter); }
 
     public void restore(Map<UUID, EncounterContent> values) {
-        byEncounter.clear();
+        clear();
         byEncounter.putAll(values);
     }
 
@@ -145,14 +181,14 @@ public final class EncounterContentCache {
         var current = byEncounter.get(encounter);
         if (current == null || !current.participants().containsKey(actor)) return;
         var remaining = new LinkedHashMap<>(current.participants());
-        remaining.remove(actor);
+        instances.remove(remaining.remove(actor).continuity());
         if (remaining.isEmpty()) byEncounter.remove(encounter);
         else byEncounter.put(encounter, new EncounterContent(encounter.toString(), current.content(), remaining));
     }
 
     public void retain(Set<UUID> encounters) {
-        byEncounter.keySet().retainAll(encounters);
+        for (var id : Set.copyOf(byEncounter.keySet())) if (!encounters.contains(id)) release(id);
     }
 
-    public void clear() { byEncounter.clear(); }
+    public void clear() { byEncounter.clear(); instances.clear(); }
 }

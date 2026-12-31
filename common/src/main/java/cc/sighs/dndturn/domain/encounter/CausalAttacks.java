@@ -85,8 +85,12 @@ final class CausalAttacks {
             return false;
         }
         var launch = encounter.operations.finalResults.get(origin.rootOperationId());
+        boolean mobShot = launch != null && !origin.ownerWasPlayer()
+                && launch.snapshot().kind() == OperationRecord.Kind.ATTACK
+                && encounter.members.containsKey(origin.ownerId()) && launch.snapshot().parentId() != null;
         if (!origin.launchVerified() || launch == null || launch.outcome() != OperationRecord.Outcome.COMPLETED
-            || launch.snapshot().kind() != OperationRecord.Kind.USE_ITEM
+                && !(mobShot && launch.outcome() == OperationRecord.Outcome.PARTIAL)
+            || !mobShot && launch.snapshot().kind() != OperationRecord.Kind.USE_ITEM
             || !Objects.equals(origin.ownerId(),launch.snapshot().owner())
             || !Objects.equals(snapshot.owner(),origin.ownerId())
             || !Objects.equals(snapshot.source(),origin.projectileId())

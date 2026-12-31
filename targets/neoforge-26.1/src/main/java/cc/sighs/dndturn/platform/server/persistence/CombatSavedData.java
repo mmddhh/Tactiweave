@@ -90,6 +90,7 @@ public final class CombatSavedData extends SavedData {
         metadata.put("processes", envelope.processes());
         metadata.put("encounterContent", envelope.encounterContent());
         metadata.put("mergeBindings", envelope.mergeBindings());
+        metadata.put("knowledge", envelope.knowledge());
         metadata.put("projectileAbilities", envelope.projectileAbilities());
         metadata.put("recoveryAudits", envelope.recoveryAudits());
         metadata.put("participantEffects", envelope.participantEffects());

@@ -56,7 +56,7 @@ final class ProjectileSources {
             if (owner == null || !launch.owner().equals(owner.getUUID())) throw new IllegalStateException("launch owner mismatch");
             TacticalLaunchContext.observe(arrow);
             if (launch.invocation() != null) projectileAbilities.put(arrow.getUUID(),
-                new CombatPersistenceEnvelope.ProjectileAbility(launch.root(), launch.invocation()));
+                new CombatPersistenceEnvelope.ProjectileAbility(launch.root(), launch.invocation(), null));
             coordinator.projectileDomains.projectileSimulationDomains.put(arrow.getUUID(), TacticalLaunchContext.current().encounter());
             retainedProjectileHistory.add(arrow.getUUID());
         }
@@ -69,7 +69,7 @@ final class ProjectileSources {
         projectileOrigins.put(ball.getUUID(), new ProjectileOrigin(ball.getUUID(), launch.owner(), launch.operation(), launch.encounter(),
             ball.level().dimension().identifier().toString(), coordinator.host.clock(), 0, "minecraft:snowball", "minecraft:snowball", true, true, false, launch.trace()));
         if (launch.invocation() != null) projectileAbilities.put(ball.getUUID(),
-            new CombatPersistenceEnvelope.ProjectileAbility(launch.root(), launch.invocation()));
+            new CombatPersistenceEnvelope.ProjectileAbility(launch.root(), launch.invocation(), null));
         coordinator.projectileDomains.projectileSimulationDomains.put(ball.getUUID(), launch.encounter());
         retainedProjectileHistory.add(ball.getUUID());
         coordinator.persistence.changed();
@@ -84,7 +84,7 @@ final class ProjectileSources {
                 ((net.minecraft.world.entity.projectile.throwableitemprojectile.ThrowableItemProjectile)projectile).getItem().getItem()).toString();
         projectileOrigins.put(projectile.getUUID(),new ProjectileOrigin(projectile.getUUID(),launch.owner(),launch.operation(),launch.encounter(),
             projectile.level().dimension().identifier().toString(),coordinator.host.clock(),0,item,item,true,true,false,null));
-        projectileAbilities.put(projectile.getUUID(),new CombatPersistenceEnvelope.ProjectileAbility(launch.root(),launch.invocation()));
+        projectileAbilities.put(projectile.getUUID(),new CombatPersistenceEnvelope.ProjectileAbility(launch.root(),launch.invocation(), null));
         coordinator.projectileDomains.projectileSimulationDomains.put(projectile.getUUID(),launch.encounter()); retainedProjectileHistory.add(projectile.getUUID());
         coordinator.persistence.changed();
     }

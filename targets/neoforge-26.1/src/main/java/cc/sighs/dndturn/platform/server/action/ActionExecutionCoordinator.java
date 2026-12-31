@@ -141,6 +141,27 @@ public final class ActionExecutionCoordinator {
         RuntimeException releaseCause;
         ActionFailure.Details failure = ActionFailure.Details.NONE;
         Vec3 previous;
+        private Vec3 heading;
+        private double forwardDistance;
+
+        void observeApproach(Vec3 feet) {
+            var delta = feet.subtract(previous).multiply(1, 0, 1);
+            previous = feet;
+            if (delta.lengthSqr() < 1e-6) return;
+            if (delta.lengthSqr() > 1 || heading != null && heading.dot(delta.normalize()) < .95) {
+                heading = null;
+                forwardDistance = 0;
+            }
+            if (delta.lengthSqr() > 1) return;
+            if (heading == null) heading = delta.normalize();
+            forwardDistance += heading.dot(delta);
+        }
+
+        public boolean advancedToward(LivingEntity target, double distance) {
+            return heading != null && forwardDistance >= distance
+                    && heading.dot(target.position().subtract(previous).multiply(1, 0, 1).normalize()) >= .9;
+        }
+
         Execution(OperationRecord.Snapshot root, List<GridCell> path, GridCell targetCell, String blockState, Vec3 position, UUID ownerInstance) {
             this.behavior = cc.sighs.dndturn.platform.server.action.AbilityExecutors.resolve(root.intent());
             this.root = root; this.path = List.copyOf(path); this.targetCell = targetCell;

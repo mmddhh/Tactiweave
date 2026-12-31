@@ -40,9 +40,15 @@ public final class ArrowConditions extends MinecraftAbilityAdapter {
     private static final EffectDefinition SLOW = effect("slowed", false);
     private static final EffectDefinition POISON = effect("poisoned", true);
     private static final EffectDefinition WEAKNESS = effect("weakness", true);
+    public static final MobAction WATER_COLD = exposure("water_cold", new DamageComponent(0, 0, 3, DamageType.COLD));
+    public static final MobAction WATER_ACID = exposure("water_acid", new DamageComponent(1, 10, 0, DamageType.ACID));
+    private static MobAction exposure(String id, DamageComponent component) {
+        return new MobAction(id, MobAction.Kind.SPECIAL, 0, 0, 0, 0, List.of(component), null, 0, false, null, 0,
+                0, 0, null, 0, false, 0, MobAction.Shape.SINGLE, false, List.of(), MobAction.Activation.FOLLOW_UP);
+    }
     static final MobAction POISON_DAMAGE = new MobAction("arrow_poison", MobAction.Kind.SPECIAL, 0, 0, 0, 0,
             List.of(new DamageComponent(1, 4, 0, DamageType.POISON)), null, 0, false, null, 0,
-            0, 0, null, 0, false, 0, MobAction.Shape.SINGLE, false, List.of());
+            0, 0, null, 0, false, 0, MobAction.Shape.SINGLE, false, List.of(), MobAction.Activation.FOLLOW_UP);
 
     private static EffectDefinition effect(String name, boolean triggered) {
         return new EffectDefinition("dndturn:arrow_" + name, 1, EffectDefinition.Clock.TURN_START,

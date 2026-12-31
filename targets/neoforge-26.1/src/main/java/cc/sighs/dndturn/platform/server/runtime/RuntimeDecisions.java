@@ -23,6 +23,10 @@ final class RuntimeDecisions {
         }
         public MinecraftSnapshotCapture snapshots() { return coordinator.actorStates.snapshots(); }
         public long actorRevision(UUID actor) { return coordinator.actorStates.state(actor).revision(); }
+        public UUID continuity(UUID encounter, UUID actor) {
+            var member = coordinator.actorStates.content().participant(encounter, actor);
+            return member == null ? null : member.continuity();
+        }
         public long planClock() { return coordinator.cumulativeServerTicks; }
         public boolean takeAbilityWork(UUID actor, UUID encounter, AbilityWorkBudget.Work work) {
             return coordinator.takeAbilityWork(actor, encounter, work);
@@ -44,7 +48,9 @@ final class RuntimeDecisions {
 
     void heard(LivingEntity source, net.minecraft.world.phys.Vec3 origin, int radius) {
         UUID id = coordinator.engine.encounterOf(source.getUUID());
-        if (id != null && !coordinator.closing) mobDecisions.heard(coordinator.engine.stateView(id), source, origin, radius);
+        if (id != null && !coordinator.closing && !coordinator.lifecycle.recovering(id)
+                && mobDecisions.heard(coordinator.engine.stateView(id), source, origin, radius))
+            coordinator.persistence.changed();
     }
 
     void advanceMobTurns() { mobDecisions.advance(coordinator.server, coordinator.engine, mobCommands); }

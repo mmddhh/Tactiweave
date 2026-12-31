@@ -16,13 +16,26 @@ function summon(spec) {
     if (spec.water) {
         AutoJS.command("fill 1 -58 -2 10 -55 2 minecraft:water");
     }
+    if (spec.id === "minecraft:zombie_nautilus")
+        AutoJS.command("fill -1 -58 -2 0 -55 2 minecraft:water");
     var yaw = -Math.PI/2;
     var mob = AutoJS.summon(spec.id, 0.5 - Math.sin(yaw) * spec.distance, spec.hover ? -57 : -58,
             0.5 + Math.cos(yaw) * spec.distance);
     if (!mob) throw Error("native summon failed for " + spec.id);
     mob.setPersistenceRequired();
+    if (spec.split) mob.setSize(4, true);
+    if (spec.tail) mob.setYRot(90);
     if (spec.hover) mob.setNoGravity(true);
+    if (spec.drink) mob.setHealth(mob.getMaxHealth() * .4);
     if (spec.dose) player.setHealth(8);
+    if (spec.spear) {
+        mob.setItemSlot(Java.loadClass("net.minecraft.world.entity.EquipmentSlot").MAINHAND,
+                new (Java.loadClass("net.minecraft.world.item.ItemStack"))(Java.loadClass("net.minecraft.world.item.Items").GOLDEN_SPEAR));
+    }
+    if (spec.trident) {
+        mob.setItemSlot(Java.loadClass("net.minecraft.world.entity.EquipmentSlot").MAINHAND,
+                new (Java.loadClass("net.minecraft.world.item.ItemStack"))(Java.loadClass("net.minecraft.world.item.Items").TRIDENT));
+    }
     if (spec.bow) {
         AutoJS.command("difficulty hard");
         var slot = Java.loadClass("net.minecraft.world.entity.EquipmentSlot");
@@ -46,7 +59,7 @@ function clearScenarioConditions() {
     var Remove = Java.loadClass("cc.sighs.dndturn.domain.actor.ActorStates$Remove");
     var changes = new (Java.loadClass("java.util.ArrayList"))();
     var selected = ["dndturn:paralyzing_venom", "dndturn:arrow_slowed", "dndturn:arrow_poisoned",
-        "dndturn:arrow_weakness"];
+        "dndturn:arrow_weakness", "dndturn:frightened", "dndturn:presence_immunity"];
     while (effects.hasNext()) {
         var effect = effects.next();
         if (selected.indexOf(String(effect.definition().id())) >= 0) changes.add(new Remove(effect.id()));

@@ -38,6 +38,7 @@ public final class WorldSimulationCoordinator implements RegionalScheduledTicks.
         UUID recordedDomain(UUID id);
         boolean hasPendingContact(UUID id);
         SimulationPreparation prepareArrowSimulation(AbstractArrow arrow);
+        SimulationPreparation validateFlight(Entity entity, UUID domain);
         UUID liveProjectileDomain(UUID id);
         void quarantineProjectile(UUID projectile, UUID encounter, UUID target, String reason);
     }
@@ -306,11 +307,13 @@ public final class WorldSimulationCoordinator implements RegionalScheduledTicks.
         if (entity instanceof AbstractArrow arrow) return projectiles.prepareArrowSimulation(arrow);
         if (MinecraftProjectiles.supported(entity) && (projectiles.origin(entity.getUUID()) != null)) {
             UUID domain=projectiles.liveProjectileDomain(entity.getUUID());
-            if (domain==null) return SimulationPreparation.advance();
+            if (domain==null) return projectiles.validateFlight(entity, null);
             // No mutation in policy; domain reconciliation above remains owned here.
             if (!SimulationPolicy.entity(new SimulationPolicy.EntityFacts(false, true,
                 !domain.equals(environment.domain(entity.level())), false)).allowed())
                 return new SimulationPreparation(SimulationPreparation.Status.HELD, "ENVIRONMENT_STEP_REQUIRED");
+            var flight = projectiles.validateFlight(entity, domain);
+            if (flight.skipsNativeTick()) return flight;
             var box=entity.getBoundingBox().expandTowards(entity.getDeltaMovement()).inflate(.1);
             if (box.getSize()>8) { projectiles.quarantineProjectile(entity.getUUID(),domain,null,"item projectile sweep exceeds budget"); return SimulationPreparation.quarantined(); }
             for (var pos:BlockPos.betweenClosed(box)) {

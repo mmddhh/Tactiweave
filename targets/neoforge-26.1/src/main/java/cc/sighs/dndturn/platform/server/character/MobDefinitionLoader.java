@@ -88,7 +88,8 @@ final class MobDefinitionLoader {
             json.has("summon_count") ? json.get("summon_count").getAsInt() : 0,
             json.get("magical").getAsBoolean(), CharacterContentLoader.integer(json, "save_from", file),
             MobAction.Shape.valueOf(CharacterContentLoader.string(json, "shape", file)),
-            json.get("creatures").getAsBoolean(), strings(json, "combo", file));
+            json.get("creatures").getAsBoolean(), strings(json, "combo", file),
+            MobAction.Activation.valueOf(CharacterContentLoader.string(json, "activation", file)));
     }
 
     private static Set<DamageType> damageTypes(JsonObject json, String key) {

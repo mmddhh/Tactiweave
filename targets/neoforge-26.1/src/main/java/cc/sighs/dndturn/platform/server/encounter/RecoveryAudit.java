@@ -96,6 +96,8 @@ final class RecoveryAudit {
             if (!regionLoaded || !allMembersPresent) continue;
             if (!state.members().keySet().stream().allMatch(id -> coordinator.actorStates.content()
                     .matchesMember(encounterId, (LivingEntity) level.getEntity(id), coordinator.actorStates))) continue;
+            for (var id : state.members().keySet())
+                coordinator.actorStates.content().bindRestored(encounterId, (LivingEntity)level.getEntity(id));
             var binding = coordinator.mergeMigration.mergeBindings.get(encounterId);
             if (binding != null && binding.phase() != CombatPersistenceEnvelope.MergePhase.BOUND
                 && binding.sources().stream().allMatch(id -> coordinator.engine.canonicalEncounterId(id).equals(encounterId))) {
@@ -115,7 +117,11 @@ final class RecoveryAudit {
                     "participant effect/native save order mismatch; prior settlement is not replayed");
                 unknown++;
             }
-            unknown += coordinator.projectiles.reconcilePending(encounterId);
+            // These contacts have durable quarantine records, revoked scheduling and a terminal
+            // UNKNOWN receipt. They cannot run again or spend any participant's resources.
+            int isolated = coordinator.projectiles.reconcilePending(encounterId);
+            if (isolated > 0) EncounterLifecycleCoordinator.LOGGER.warn(
+                    "Restored encounter {} isolated {} pending projectile contacts", encounterId, isolated);
             if (unknown > 0) {
                 EncounterLifecycleCoordinator.LOGGER.warn("Restored encounter {} released: membersPresent={} unknownOperations={}",
                     encounterId, allMembersPresent, unknown);
@@ -154,7 +160,7 @@ final class RecoveryAudit {
         operations.add(evidence.operation());
         for (UUID operation : operations) {
             if (coordinator.engine.pendingOperation(encounterId, operation) == null) continue;
-            try { coordinator.engine.publish(encounterId, operation, 0, outcome, reason, 0, 0, true); }
+            try { coordinator.engine.finishRestoredOperation(encounterId, operation, outcome, reason); }
             catch (RuntimeException failure) {
                 DebugDiagnostics.log("RESTORED_TERMINAL_FAILED", () -> "op=" + operation
                     + " outcome=" + outcome + " reason=" + failure.getMessage());

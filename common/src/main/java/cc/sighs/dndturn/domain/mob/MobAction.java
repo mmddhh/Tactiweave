@@ -9,7 +9,8 @@ public record MobAction(String id, Kind kind, int attackBonus, double reach, dou
                         List<DamageComponent> damage, Ability saveAbility, int saveDc,
                         boolean halfOnSave, String condition, int durationRounds,
                         double radius, int rechargeMin, String summonId, int summonCount,
-                        boolean magical, int saveFrom, Shape shape, boolean creatures, List<String> combo) {
+                        boolean magical, int saveFrom, Shape shape, boolean creatures, List<String> combo, Activation activation) {
+    public enum Activation { MAIN, BONUS, JUMP, FOLLOW_UP }
     public enum Shape { SINGLE, SPHERE, LINE }
     public enum Kind { ATTACK, SAVE_AREA, SUMMON, CHANNEL, SPECIAL }
 
@@ -17,6 +18,9 @@ public record MobAction(String id, Kind kind, int attackBonus, double reach, dou
         Objects.requireNonNull(id);
         Objects.requireNonNull(kind);
         Objects.requireNonNull(shape);
+        Objects.requireNonNull(activation);
+        if (activation == Activation.JUMP && (!id.equals("jump") || kind != Kind.SPECIAL || rechargeMin != 1))
+            throw new IllegalArgumentException("jump must have an independent once-per-turn charge");
         combo = List.copyOf(combo);
         if (combo.size() > 20 || saveFrom < 0 || saveFrom > damage.size()
                 || (saveAbility == null) != (saveDc == 0)) throw new IllegalArgumentException("mob action components");

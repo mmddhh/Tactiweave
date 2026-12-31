@@ -249,36 +249,36 @@ public final class EncounterProtocol {
     public record EncounterState(UUID generation, UUID encounterId, long sessionSequence,
                                  boolean active, long version,
                                  EncounterPhase phase, long round, UUID current, long regionVersion,
-                                 int movementTicks, boolean action, boolean reaction,
+                                 int movementTicks, boolean action, boolean bonus, boolean reaction,
                                  int environmentRemaining, boolean moving, UUID movementOperationId, List<MemberNotice> members, int resultCount, boolean interactive,
                                  long projectionRevision, int movementTicksPerTurn, ExitNotice exit, List<EffectNotice> effects)
         implements CustomPacketPayload {
         public EncounterState(UUID generation, UUID encounterId, long sessionSequence,
                               boolean active, long version, EncounterPhase phase, long round, UUID current,
-                              long regionVersion, int movementTicks, boolean action, boolean reaction,
+                              long regionVersion, int movementTicks, boolean action, boolean bonus, boolean reaction,
                               int environmentRemaining, boolean moving, UUID movementOperationId,
                               List<MemberNotice> members, int resultCount, boolean interactive, long projectionRevision,
                               int movementTicksPerTurn) {
             this(generation, encounterId, sessionSequence, active, version, phase, round, current,
-                regionVersion, movementTicks, action, reaction, environmentRemaining, moving,
+                regionVersion, movementTicks, action, bonus, reaction, environmentRemaining, moving,
                 movementOperationId, members, resultCount, interactive, projectionRevision, movementTicksPerTurn, null, List.of());
         }
         public EncounterState(UUID generation, UUID encounterId, long sessionSequence,
                               boolean active, long version, EncounterPhase phase, long round, UUID current,
-                              long regionVersion, int movementTicks, boolean action, boolean reaction,
+                              long regionVersion, int movementTicks, boolean action, boolean bonus, boolean reaction,
                               int environmentRemaining, boolean moving, UUID movementOperationId,
                               List<MemberNotice> members, int resultCount, boolean interactive, long projectionRevision) {
             this(generation, encounterId, sessionSequence, active, version, phase, round, current,
-                regionVersion, movementTicks, action, reaction, environmentRemaining, moving,
+                regionVersion, movementTicks, action, bonus, reaction, environmentRemaining, moving,
                 movementOperationId, members, resultCount, interactive, projectionRevision, 0);
         }
         public EncounterState(UUID generation, UUID encounterId, long sessionSequence,
                               boolean active, long version, int phase, long round, UUID current,
-                              long regionVersion, int movementTicks, boolean action, boolean reaction,
+                              long regionVersion, int movementTicks, boolean action, boolean bonus, boolean reaction,
                               int environmentRemaining, boolean moving, UUID movementOperationId,
                               List<MemberNotice> members, int resultCount, boolean interactive) {
             this(generation, encounterId, sessionSequence, active, version, EncounterPhase.fromCode(phase), round, current,
-                regionVersion, movementTicks, action, reaction, environmentRemaining, moving,
+                regionVersion, movementTicks, action, bonus, reaction, environmentRemaining, moving,
                 movementOperationId, members, resultCount, interactive, 0);
         }
         public EncounterState {
@@ -290,28 +290,28 @@ public final class EncounterProtocol {
         }
         public EncounterState(UUID generation, UUID encounterId, long sessionSequence,
                               boolean active, long version, int phase, long round, UUID current,
-                              long regionVersion, int movementTicks, boolean action, boolean reaction,
+                              long regionVersion, int movementTicks, boolean action, boolean bonus, boolean reaction,
                               int environmentRemaining, boolean moving, UUID movementOperationId,
                               List<MemberNotice> members) {
             this(generation, encounterId, sessionSequence, active, version, phase, round, current,
-                regionVersion, movementTicks, action, reaction, environmentRemaining, moving,
+                regionVersion, movementTicks, action, bonus, reaction, environmentRemaining, moving,
                 movementOperationId, members, 0, false);
         }
         public EncounterState(UUID generation, UUID encounterId, long sessionSequence,
                               boolean active, long version, int phase, long round, UUID current,
-                              long regionVersion, int movementTicks, boolean action, boolean reaction,
+                              long regionVersion, int movementTicks, boolean action, boolean bonus, boolean reaction,
                               int environmentRemaining, boolean moving, UUID movementOperationId) {
             this(generation, encounterId, sessionSequence, active, version, phase, round, current,
-                regionVersion, movementTicks, action, reaction, environmentRemaining, moving,
+                regionVersion, movementTicks, action, bonus, reaction, environmentRemaining, moving,
                 movementOperationId, List.of(), 0, false);
         }
         public EncounterState(UUID generation, UUID encounterId, long sessionSequence,
                               boolean active, long version, int phase, long round, UUID current,
-                              long regionVersion, int movementTicks, boolean action, boolean reaction,
+                              long regionVersion, int movementTicks, boolean action, boolean bonus, boolean reaction,
                               int environmentRemaining, boolean moving, UUID movementOperationId,
                               List<MemberNotice> members, int resultCount) {
             this(generation, encounterId, sessionSequence, active, version, phase, round, current,
-                regionVersion, movementTicks, action, reaction, environmentRemaining, moving,
+                regionVersion, movementTicks, action, bonus, reaction, environmentRemaining, moving,
                 movementOperationId, members, resultCount, false);
         }
         public static final Type<EncounterState> TYPE = new Type<>(
@@ -332,6 +332,7 @@ public final class EncounterProtocol {
                 buffer.writeInt(state.movementTicks());
                 buffer.writeInt(state.movementTicksPerTurn());
                 buffer.writeBoolean(state.action());
+                buffer.writeBoolean(state.bonus());
                 buffer.writeBoolean(state.reaction());
                 buffer.writeInt(state.environmentRemaining());
                 buffer.writeBoolean(state.moving());
@@ -362,6 +363,7 @@ public final class EncounterProtocol {
                     buffer.writeBoolean(member.disengaged());
                     buffer.writeInt(member.movementTicks());
                     buffer.writeBoolean(member.action());
+                    buffer.writeBoolean(member.bonus());
                     buffer.writeBoolean(member.reaction());
                 }
             }, buffer -> {
@@ -378,6 +380,7 @@ public final class EncounterProtocol {
                 int movementTicks = buffer.readInt();
                 int movementTicksPerTurn = buffer.readInt();
                 boolean action = buffer.readBoolean();
+                boolean bonus = buffer.readBoolean();
                 boolean reaction = buffer.readBoolean();
                 int environmentRemaining = buffer.readInt();
                 boolean moving = buffer.readBoolean();
@@ -399,9 +402,9 @@ public final class EncounterProtocol {
                 for (int i = 0; i < size; i++) members.add(new MemberNotice(readUuid(buffer), participantKind(buffer),
                     ByteBufCodecs.STRING_UTF8.decode(buffer), buffer.readInt(), buffer.readLong(),
                     buffer.readBoolean(), buffer.readBoolean(), buffer.readInt(),
-                    buffer.readBoolean(), buffer.readBoolean()));
+                    buffer.readBoolean(), buffer.readBoolean(), buffer.readBoolean()));
                 return new EncounterState(generation, encounterId, sessionSequence, active, version,
-                    phase, round, current, regionVersion, movementTicks, action, reaction,
+                    phase, round, current, regionVersion, movementTicks, action, bonus, reaction,
                     environmentRemaining, moving, movementOperationId, members, resultCount, interactive, projectionRevision, movementTicksPerTurn, exit, effects);
             });
 
@@ -411,14 +414,14 @@ public final class EncounterProtocol {
     /** Ordered by authoritative initiative, including members eligible next round. */
     public record MemberNotice(UUID id, TurnParticipant.Kind kind, String name, int initiative, long eligibleRound,
                                boolean dodging, boolean disengaged, int movementTicks,
-                               boolean action, boolean reaction) {
+                               boolean action, boolean bonus, boolean reaction) {
         public MemberNotice(UUID id, String name, int initiative, long eligibleRound, boolean dodging,
-                            boolean disengaged, int movementTicks, boolean action, boolean reaction) {
-            this(id, TurnParticipant.Kind.ENTITY, name, initiative, eligibleRound, dodging, disengaged, movementTicks, action, reaction);
+                            boolean disengaged, int movementTicks, boolean action, boolean bonus, boolean reaction) {
+            this(id, TurnParticipant.Kind.ENTITY, name, initiative, eligibleRound, dodging, disengaged, movementTicks, action, bonus, reaction);
         }
         public MemberNotice {
             java.util.Objects.requireNonNull(id); java.util.Objects.requireNonNull(kind);
-            if (kind == TurnParticipant.Kind.ENVIRONMENT && (initiative != -1 || action || reaction || dodging || disengaged))
+            if (kind == TurnParticipant.Kind.ENVIRONMENT && (initiative != -1 || action || bonus || reaction || dodging || disengaged))
                 throw new IllegalArgumentException("invalid environment participant");
         }
     }

@@ -55,7 +55,24 @@ public final class DiscoveryCursorChecks {
                 List.of(new EncounterRegion.Anchor(actor.getUUID(),new EncounterRegion.Point(base.getX(),151,0))),24,1);
             engine.beginCandidate(id,region,entities.stream().map(Entity::getUUID).collect(java.util.stream.Collectors.toSet()),new RoundTime(30));
             var service = ServerRuntime.encounters(level.getServer());
-            var decisions = new MobTurnStrategies.Decisions(service.mobDecisionFacts());
+            // The isolated authority is absent from the live encounter cache, which prunes
+            // foreign encounters each tick. Give this scan its own stable participant identity.
+            var runtime = service.mobDecisionFacts();
+            var token = UUID.randomUUID();
+            var decisions = new MobTurnStrategies.Decisions(new MobTurnStrategies.Facts() {
+                public UUID continuity(UUID encounter, UUID member) {
+                    return encounter.equals(id) && member.equals(actor.getUUID()) ? token : null;
+                }
+                public cc.sighs.dndturn.domain.mob.MobDefinition definition(UUID encounter, net.minecraft.world.entity.Mob body) {
+                    return runtime.definition(encounter, body);
+                }
+                public cc.sighs.dndturn.platform.server.actor.MinecraftSnapshotCapture snapshots() { return runtime.snapshots(); }
+                public long actorRevision(UUID member) { return runtime.actorRevision(member); }
+                public long planClock() { return runtime.planClock(); }
+                public boolean takeAbilityWork(UUID member, UUID encounter, AbilityWorkBudget.Work work) {
+                    return runtime.takeAbilityWork(member, encounter, work);
+                }
+            });
             long before = service.abilityWorkCounts().get(AbilityWorkBudget.Work.CANDIDATE).consumed();
             // Source capture is now once per decision, so 80 targets no longer waste >1024 work.
             // Model earlier work by the same actor to retain the real cross-tick exhaustion test.

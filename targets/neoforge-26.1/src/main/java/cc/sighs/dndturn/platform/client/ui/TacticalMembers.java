@@ -83,7 +83,7 @@ final class TacticalMembers {
                 + (member.eligibleRound() > state.round() ? " · 下轮行动" : "");
             TacticalBindings.values.put(member.id() + ":detail", member.name() + " · 先攻 " + member.initiative()
                 + " · 动作 " + (member.action() ? 1 : 0) + " · 移动 " + member.movementTicks()
-                + " · 反应 " + (member.reaction() ? 1 : 0) + flags);
+                + " · 附赠 " + (member.bonus() ? 1 : 0) + " · 反应 " + (member.reaction() ? 1 : 0) + flags);
             String label = member.name();
             if (member.kind() == TurnParticipant.Kind.ENVIRONMENT)
                 TacticalBindings.values.put(member.id() + ":detail", member.name() + " · 先攻 -1 · 剩余步骤 " + state.environmentRemaining());

@@ -25,3 +25,37 @@ function status() {
     return !result ? null : {id:String(result.operationId()), kind:String(result.kind()), replay:result.replay(),
         accepted:result.accepted(), reason:String(result.reason()), code:String(result.code())};
 }
+
+function march(x) {
+    var action = Java.loadClass("cc.sighs.dndturn.domain.action.ActionIntent");
+    var target = Java.loadClass("cc.sighs.dndturn.domain.action.ActionIntent$Target");
+    var kinds = Java.loadClass("cc.sighs.dndturn.domain.action.ActionIntent$TargetKind");
+    var capability = Java.loadClass("cc.sighs.dndturn.domain.action.ActionIntent$Capability");
+    var grant = Java.loadClass("cc.sighs.dndturn.domain.ability.GrantEvidence");
+    var cell = Java.loadClass("cc.sighs.dndturn.domain.spatial.GridCell");
+    var point = Java.loadClass("cc.sighs.dndturn.domain.action.ActionIntent$Point");
+    var approach = Java.loadClass("cc.sighs.dndturn.domain.action.ActionIntent$Approach");
+    var plan = Java.loadClass("cc.sighs.dndturn.platform.client.action.ClientTacticalPlan");
+    var goal = new target(kinds.GROUND, String(mc.level.dimension().identifier()), null,
+            new cell(x,-58,0), -1,0,0,0);
+    var intent = new action("dndturn:move",1,capability.MOVE,goal,grant.basic());
+    var aim = new approach(UUID.randomUUID(), 0, new point(x+.5,-58,.5));
+    return String(plan.submitPreview(intent.withApproach(aim), -1));
+}
+function roster() {
+    var result = projection(), state = view.encounter();
+    result.order = [];
+    result.focused = mc.isWindowActive();
+    result.plan = String(Java.loadClass("cc.sighs.dndturn.platform.client.action.ClientTacticalPlan").phase());
+    result.x = mc.player.getX();
+    if (!state) return result;
+    result.moving = state.moving();
+    result.phase = String(state.phase());
+    var it = state.members().iterator();
+    while (it.hasNext()) {
+        var member = it.next();
+        result.order.push({id:String(member.id()), kind:String(member.kind()), initiative:member.initiative(),
+            movement:member.movementTicks(), action:member.action(), bonus:member.bonus(), reaction:member.reaction()});
+    }
+    return result;
+}

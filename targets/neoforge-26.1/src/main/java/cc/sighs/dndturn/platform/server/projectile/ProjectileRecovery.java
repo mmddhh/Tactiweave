@@ -89,22 +89,32 @@ final class ProjectileRecovery {
 
     int reconcilePending(UUID encounterId) {
         int unknown = 0;
-            for (var entry : Map.copyOf(pendingProjectileAttacks).entrySet()) {
-                UUID projectileId = entry.getKey();
-                UUID domain = coordinator.projectileDomains.projectileSimulationDomains.get(projectileId);
-                if (domain == null || !coordinator.engine.canonicalEncounterId(domain).equals(encounterId)) continue;
-                ProjectileOrigin origin = coordinator.projectileSources.projectileOrigins.get(projectileId);
-                {
-                    UUID owner = origin == null || origin.ownerId() == null
-                        ? projectileId : origin.ownerId();
-                    coordinator.engine.recordRestoredUnknown(encounterId,
-                        ArrowCollisions.arrowOperationId(projectileId, entry.getValue().targetId()), owner,
-                        projectileId, entry.getValue().targetId(), coordinator.host.clock(),
-                        "pending collision effects cannot be reconciled after restart; not replayed");
-                    pendingProjectileAttacks.remove(projectileId);
-                    unknown++;
-                }
+        for (var entry : Map.copyOf(pendingProjectileAttacks).entrySet()) {
+            UUID projectileId = entry.getKey();
+            UUID target = entry.getValue().targetId();
+            // Before the merge the scheduler can be in A while the contact belongs to B.
+            // The receipt must be filed in the target's ledger, as on live projectile removal.
+            UUID ledger = coordinator.engine.encounterOf(target);
+            if (ledger == null) {
+                ledger = coordinator.engine.canonicalEncounterId(entry.getValue().sourceEncounterId());
+                target = null;
             }
+            if (!encounterId.equals(ledger)) continue;
+            var origin = coordinator.projectileSources.projectileOrigins.get(projectileId);
+            UUID owner = origin == null || origin.ownerId() == null ? projectileId : origin.ownerId();
+            UUID operation = ArrowCollisions.arrowOperationId(projectileId, entry.getValue().targetId());
+            var settled = coordinator.engine.resultFor(encounterId, operation);
+            if (settled == null) {
+                coordinator.engine.recordRestoredUnknown(encounterId, operation, owner, projectileId, target,
+                        coordinator.host.clock(), "pending collision effects cannot be reconciled after restart; not replayed");
+                unknown++;
+            } else if (!projectileId.equals(settled.snapshot().source())
+                    || !entry.getValue().targetId().equals(settled.snapshot().target())) {
+                throw new IllegalStateException("pending projectile receipt conflicts with contact");
+            }
+            pendingProjectileAttacks.remove(projectileId);
+            coordinator.persistence.changed();
+        }
         return unknown;
     }
 

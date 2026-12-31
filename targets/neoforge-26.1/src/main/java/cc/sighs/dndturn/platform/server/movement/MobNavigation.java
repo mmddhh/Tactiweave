@@ -22,7 +22,7 @@ final class MobNavigation {
 
     MobNavigation(MovementExecutionCoordinator owner) { this.coordinator = owner; }
 
-    void beginMobPlanMovement(Mob mob, OperationRecord.Snapshot root, UUID operation, GridCell goal) {
+    void beginMobPlanMovement(Mob mob, OperationRecord.Snapshot root, UUID operation, java.util.List<GridCell> route) {
         if (!(mob.level() instanceof ServerLevel level) || !level.getServer().isSameThread()
                 || level.getEntity(mob.getUUID()) != mob || !mob.isAlive())
             throw new IllegalStateException("actor is not the current loaded server instance");
@@ -33,13 +33,13 @@ final class MobNavigation {
             || !coordinator.host.supportsMovement(mob))
             throw new IllegalStateException("Mob ground movement port unavailable");
         var snapshot = new OperationRecord.Snapshot(operation, root.operationId(), root.encounterId(), mob.getUUID(), mob.getUUID(),
-            null, coordinator.host.clock(), coordinator.engine.stateView(root.encounterId()).version(), root.sourceCell(), goal,
+            null, coordinator.host.clock(), coordinator.engine.stateView(root.encounterId()).version(), root.sourceCell(), route.getLast(),
             OperationRecord.Kind.MOVE, coordinator.generation);
         if (!coordinator.engine.beginPlanStep(snapshot)) throw new IllegalStateException("Mob plan movement rejected");
         var lease = new MobMoveLease(root.encounterId(), operation, mob);
         mobMoves.put(mob.getUUID(), lease);
         try {
-            lease.driver = Objects.requireNonNull(coordinator.host.startMovement(mob, goal), "movement driver");
+            lease.driver = Objects.requireNonNull(coordinator.host.startMovement(mob, route), "movement driver");
             lease.pathStarted = true;
         } catch (RuntimeException failure) {
             closeMobMove(lease, "movement port could not start");
@@ -130,7 +130,7 @@ final class MobNavigation {
         boolean active = navigationOwned && force == null
             && (horizontal || vertical || jumped || ((waterBefore || mob.isInWater()) && mob.isJumping()));
         if (force != null) force.classifiedTick = coordinator.host.clock();
-        int cost = active ? MovementSettlement.observedMoveCost(waterBefore || mob.isInWater(), jumped) : 0;
+        int cost = active ? MovementSettlement.observedMoveCost(waterBefore || mob.isInWater() || lease.driver.crossedObstacle(), jumped) : 0;
         if (cost >= 2 && lease.underreserveNextExpensiveStepForGameTest
             && lease.authorizedCost < cost)
             lease.underreserveNextExpensiveStepForGameTest = false;
@@ -214,6 +214,7 @@ final class MobNavigation {
             if (lease.underreserveNextExpensiveStepForGameTest && possibleCost >= 2) {
                 lease.authorizedCost = 1;
             }
+            lease.driver.advance(mob);
         }
     }
 

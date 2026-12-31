@@ -133,7 +133,7 @@ public final class RepairGameTests {
         CombatSavedData saved = PersistenceTestAccess.saved();
         saved.update(new CombatPersistenceEnvelope(snapshot,
             20, 1, Map.of(encounter, 1L), Map.of(), Map.of(), Map.of(), Map.of(), List.of(),
-            Map.of(), Map.of(), List.of(), Map.of(arrow, quarantine), List.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), Map.of(), Map.of(), java.util.Map.of(), java.util.Map.of()));
+            Map.of(), Map.of(), List.of(), Map.of(arrow, quarantine), List.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), Map.of(), Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of()));
         String original = saved.json();
         var server = helper.getLevel().getServer();
         var live = ServerRuntime.encounters(server);
@@ -150,13 +150,15 @@ public final class RepairGameTests {
             "isolated recovery replaced or changed live service");
         var settings = Map.of(encounter, new CombatPersistenceEnvelope.CapturedSettings(16, 8, 2, 16, 64, false, 16));
         var participant = new cc.sighs.dndturn.platform.server.character.ParticipantContent(
-                member, "minecraft:player", 1, cc.sighs.dndturn.domain.character.CharacterState.empty(),
+                member, UUID.randomUUID(), "minecraft:player", "minecraft:overworld",
+                live.actorStates().catalog().current().revision(), "minecraft:player", 1,
+                cc.sighs.dndturn.domain.character.CharacterState.empty(),
                 null, null, null, false, null);
         var binding = new cc.sighs.dndturn.platform.server.character.EncounterContent(encounter.toString(),
                 live.actorStates().catalog().current(), Map.of(member, participant));
         saved.update(new CombatPersistenceEnvelope(snapshot,
             40, 1, Map.of(encounter, 1L), settings, Map.of(), Map.of(), Map.of(), List.of(),
-            Map.of(), Map.of(), List.of(), Map.of(arrow, quarantine), List.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), Map.of(), Map.of(), java.util.Map.of(), Map.of(encounter, binding)));
+            Map.of(), Map.of(), List.of(), Map.of(arrow, quarantine), List.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), Map.of(), Map.of(), java.util.Map.of(), Map.of(encounter, binding), java.util.Map.of()));
         var restored = EncounterRuntime.restoreForGameTest(server, saved);
         helper.assertTrue(encounter.equals(restored.encounterOf(member))
             && restored.state(encounter).members().containsKey(member), "valid recovery did not install member");
@@ -226,7 +228,7 @@ public final class RepairGameTests {
         } finally { statusBuffer.release(); }
         // A non-default server budget must survive the wire; clients cannot assume 28 or a local peak.
         var projection = new EncounterProtocol.EncounterState(UUID.randomUUID(), encounter, 3, true, 7,
-            EncounterPhase.ACTIVE, 2, member, 1, 18, true, true, 20, false, null,
+            EncounterPhase.ACTIVE, 2, member, 1, 18, true, false, true, 20, false, null,
             List.of(), 0, true, 9, 36, new EncounterProtocol.ExitNotice(ActionFailure.Code.EXIT_TOO_CLOSE, 12.5, 20),
             List.of(new EncounterProtocol.EffectNotice("minecraft:speed", 2, 60, 2, false, "MANAGED"),
                 new EncounterProtocol.EffectNotice("minecraft:instant_health", 1, 0, 1, true, "MANAGED")));

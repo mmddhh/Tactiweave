@@ -416,7 +416,7 @@ public final class LocalTimeGameTests {
             java.util.Map.of(encounter, new CombatPersistenceEnvelope.CapturedSettings(16, 8, 8, 16, 64, false, 16)),
             java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.List.of(),
             java.util.Map.of(member, new CombatPersistenceEnvelope.StartReceipt(member, encounter)),
-            java.util.Map.of(departing, new CombatPersistenceEnvelope.ExitReceipt(departing, emptyOrder, 2)), java.util.List.of(), java.util.Map.of(), java.util.List.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of()));
+            java.util.Map.of(departing, new CombatPersistenceEnvelope.ExitReceipt(departing, emptyOrder, 2)), java.util.List.of(), java.util.Map.of(), java.util.List.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of()));
         var read = saved.envelope();
         PersistencePolicyChecks.verify(helper, saved);
         helper.assertTrue(read != null && read.cumulativeServerTicks() == 24100
@@ -1606,19 +1606,24 @@ public final class LocalTimeGameTests {
             int resultCount;
             boolean completed;
 
+            final java.util.Set<Long> forced = new java.util.HashSet<>();
+
             void release() {
                 if (encounterId != null) service.lifecycle().stop(encounterId);
-                if (playerPos != null)
-                    for (int chunkX = (playerPos.getX() - 36) >> 4;
-                         chunkX <= (playerPos.getX() + 36) >> 4; chunkX++)
-                        for (int chunkZ = (playerPos.getZ() - 36) >> 4;
-                             chunkZ <= (playerPos.getZ() + 36) >> 4; chunkZ++)
-                            helper.getLevel().setChunkForced(chunkX, chunkZ, false);
+                if (zombie != null) zombie.discard();
+                if (player != null) player.discard();
+                for (long key : forced) {
+                    var chunk = net.minecraft.world.level.ChunkPos.unpack(key);
+                    helper.getLevel().setChunkForced(chunk.x(), chunk.z(), false);
+                }
+                forced.clear();
             }
         }
         WaterProbe probe = new WaterProbe();
         helper.runAtTickTime(50, () -> {
-            int arenaX = 0;
+            // A previous batch can leave a player at the shared structure. Keep this
+            // two-member initiative and the whole water step in an isolated chunk.
+            int arenaX = 24001 - Math.floorMod(helper.absolutePos(new BlockPos(24000, 181, 1)).getX(), 16);
             int arenaY = 181;
             probe.player = TestPlayers.survival(helper);
             probe.playerPos = helper.absolutePos(new BlockPos(arenaX + 1, arenaY, 1));
@@ -1629,9 +1634,11 @@ public final class LocalTimeGameTests {
                 for (int chunkZ = (probe.playerPos.getZ() - 36) >> 4;
                      chunkZ <= (probe.playerPos.getZ() + 36) >> 4; chunkZ++) {
                     helper.getLevel().getChunk(chunkX, chunkZ);
-                    helper.getLevel().setChunkForced(chunkX, chunkZ, true);
+                    if (helper.getLevel().setChunkForced(chunkX, chunkZ, true))
+                        probe.forced.add(net.minecraft.world.level.ChunkPos.pack(chunkX, chunkZ));
                 }
             try {
+                helper.getLevel().waitForEntities(net.minecraft.world.level.ChunkPos.containing(probe.playerPos), 1);
                 for (int x = arenaX; x <= arenaX + 7; x++) for (int z = 0; z <= 4; z++) {
                     helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(x, arenaY - 1, z)),
                         Blocks.STONE.defaultBlockState());
@@ -1646,6 +1653,8 @@ public final class LocalTimeGameTests {
                 probe.service = ServerRuntime.encounters(helper.getLevel().getServer());
                 var state = candidateOpener(helper, probe.player, probe.zombie);
                 probe.encounterId = state.id();
+                helper.assertTrue(state.members().keySet().equals(java.util.Set.of(probe.player.getUUID(), probe.zombie.getUUID())),
+                        "water step arena has unrelated participants: " + state.members().keySet());
                 if (!probe.player.getUUID().equals(state.current())) {
                     probe.service.combat().endCurrentTurn(state.id(), UUID.randomUUID(), state.version());
                     state = probe.service.state(state.id());
@@ -1684,6 +1693,11 @@ public final class LocalTimeGameTests {
                                     + results.stream().map(OperationRecord.Result::reason).toList()
                                     + " phase=" + probe.service.state(probe.encounterId).phase()
                                     + " current=" + probe.service.state(probe.encounterId).current()
+                                    + " player=" + probe.player.getUUID() + "@" + probe.player.position()
+                                    + " mob=" + probe.zombie.getUUID() + "@" + probe.zombie.position()
+                                    + " visible=" + probe.zombie.hasLineOfSight(probe.player)
+                                    + " currentTarget=" + (probe.zombie.getTarget() == probe.player)
+                                    + " turn=" + probe.service.state(probe.encounterId).members().get(probe.zombie.getUUID())
                                     + " water=" + probe.zombie.isInWater()
                                     + " leased=" + probe.service.movement().hasMobMoveLease(probe.zombie.getUUID())
                                     + " bodyTicks=" + probe.zombie.tickCount);

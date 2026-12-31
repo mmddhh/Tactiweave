@@ -38,7 +38,8 @@ public record CombatPersistenceEnvelope(EncounterStateSnapshot rules,
                                         Map<UUID, VanillaEffectSettlementState.Owner> participantEffects,
                                         Map<UUID, VanillaEffectSettlementState.Settlement> turnSettlements,
                                         Map<UUID, ProcessState> processes,
-                                        Map<UUID, EncounterContent> encounterContent) {
+                                        Map<UUID, EncounterContent> encounterContent,
+                                        Map<UUID, cc.sighs.dndturn.platform.server.ai.MobTurnStrategies.Knowledge> knowledge) {
 
     public CombatPersistenceEnvelope {
         if (cumulativeServerTicks < 0 || nextSessionSequence < 0)
@@ -63,6 +64,13 @@ public record CombatPersistenceEnvelope(EncounterStateSnapshot rules,
         turnSettlements = Map.copyOf(turnSettlements);
         processes = Map.copyOf(processes);
         encounterContent = Map.copyOf(encounterContent);
+        knowledge = Map.copyOf(knowledge);
+        if (knowledge.size() > 4096) throw new IllegalArgumentException("AI memory bound");
+        for (var entry : knowledge.entrySet()) {
+            boolean valid = encounterContent.values().stream().map(c -> c.participants().get(entry.getKey()))
+                    .anyMatch(member -> member != null && member.continuity().equals(entry.getValue().continuity()));
+            if (!valid) throw new IllegalArgumentException("unbound perception memory");
+        }
         if (processes.size() > 16384 || processes.entrySet().stream().anyMatch(e -> !e.getKey().equals(e.getValue().id())))
             throw new IllegalArgumentException("process checkpoint bounds");
         if (exitAuthorizations.stream().map(ExitAuthorizations.Grant::owner).distinct().count() != exitAuthorizations.size())
@@ -99,7 +107,17 @@ public record CombatPersistenceEnvelope(EncounterStateSnapshot rules,
             if (tick < 0 || reason.length() > 512) throw new IllegalArgumentException("recovery audit");
         }
     }
-    public record ProjectileAbility(UUID root, ActionIntent invocation) {
+    public record MobShot(UUID continuity, UUID ownerContinuity, UUID target, UUID targetContinuity, String action, UUID deflection) {
+        public MobShot {
+            Objects.requireNonNull(continuity);
+            Objects.requireNonNull(ownerContinuity);
+            Objects.requireNonNull(target);
+            Objects.requireNonNull(targetContinuity);
+            if (deflection != null && !"fireball".equals(action)) throw new IllegalArgumentException("invalid deflection");
+            if (action.isBlank() || action.length() > 100) throw new IllegalArgumentException("invalid projectile action");
+        }
+    }
+    public record ProjectileAbility(UUID root, ActionIntent invocation, MobShot shot) {
         public ProjectileAbility { Objects.requireNonNull(root); Objects.requireNonNull(invocation); }
     }
     public enum MergePhase { PREPARED, RULES_COMMITTED, BOUND }

@@ -4,14 +4,12 @@ import cc.sighs.dndturn.domain.action.ActionIntent;
 import cc.sighs.dndturn.domain.spatial.GridCell;
 import cc.sighs.dndturn.platform.client.input.ClientControl;
 import cc.sighs.dndturn.platform.client.state.ClientCombatState;
-import cc.sighs.dndturn.platform.diagnostics.DebugDiagnostics;
 import cc.sighs.dndturn.platform.network.ActionProtocol;
 import cc.sighs.dndturn.platform.spatial.PreviewPathfinder;
 import cc.sighs.dndturn.platform.spatial.ProjectileProfiles;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import cc.sighs.dndturn.platform.client.action.ClientTacticalPlan.*;
 
 final class TacticalPreview {
@@ -106,14 +104,7 @@ final class TacticalPreview {
         pendingClick=null;
         var result=localPreview.snapshot(); var state=ClientCombatState.encounter();
         if (result==null || result.intent()==null || state==null) { ClientTacticalPlan.reason=result==null?"本地路径不可用":result.reason(); return; }
-        TacticalExecution.terminalFailure="";
-        TacticalExecution.requested=UUID.randomUUID(); ClientTacticalPlan.phase=Phase.AWAITING_SERVER; TacticalRequests.queryId=null;
-        DebugDiagnostics.log("PLAYER_SEND", () -> "op=" + TacticalExecution.requested + " encounter=" + state.encounterId()
-            + " version=" + state.version() + " " + DebugDiagnostics.intent(result.intent()));
-        ClientPacketDistributor.sendToServer(new ActionProtocol.Request(state.generation(),state.encounterId(),TacticalExecution.requested,state.version(),result.intent(),
-                result.intent().capability() == ActionIntent.Capability.MOVE ? null : TacticalSelection.proof,
-                Minecraft.getInstance().player.getId(), hoverEntityInstance == null ? -1 : hoverEntityInstance.getId()));
-        ClientTacticalPlan.reason="等待服务器校验鼠标落点";
+        ClientTacticalPlan.submitPreview(result.intent(), hoverEntityInstance == null ? -1 : hoverEntityInstance.getId());
     }
 
     static void updatePreview() {

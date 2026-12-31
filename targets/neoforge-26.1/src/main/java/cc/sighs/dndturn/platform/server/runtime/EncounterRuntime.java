@@ -62,7 +62,7 @@ public final class EncounterRuntime {
     final RuntimeCheckpoints runtimeCheckpoints = new RuntimeCheckpoints(this);
     private final RuntimeActions runtimeActions = new RuntimeActions(this);
     final RuntimeWorld runtimeWorld = new RuntimeWorld(this);
-    private final RuntimeDecisions runtimeDecisions = new RuntimeDecisions(this);
+    final RuntimeDecisions runtimeDecisions = new RuntimeDecisions(this);
     final RuntimeProjections runtimeProjections = new RuntimeProjections(this);
 
     public WorldOutcomeHost worldOutcomes() {
@@ -221,6 +221,7 @@ public final class EncounterRuntime {
             movement.restoreLeaseEvidence(saved.leases());
             vanillaEffects.restore(saved.participantEffects(),saved.turnSettlements());
             actorStates.content().restore(saved.encounterContent());
+            runtimeDecisions.mobDecisions.restore(saved.knowledge());
 
         }
         if (!persistence.recoveryFailed()) for (UUID encounterId : engine.encounterIds()) {

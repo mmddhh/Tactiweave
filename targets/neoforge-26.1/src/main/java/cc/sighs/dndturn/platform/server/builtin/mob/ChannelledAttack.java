@@ -84,7 +84,12 @@ final class ChannelledAttack extends MinecraftAbilityAdapter {
     static void begin(LiveActorContext actor, LivingEntity target, ActionExecutionCoordinator.Execution execution,
                       MobAction action) {
         var states = ServerRuntime.encounters(actor.level().getServer()).actorStates();
-        var focus = new EffectInstance.Focus(actor.instance(), target.getUUID(), new LiveActorContext(target).instance(), action.id());
+        var encounter = execution.snapshot().encounterId();
+        var owner = states.content().participant(encounter, actor.id());
+        var victim = states.content().participant(encounter, target.getUUID());
+        var focus = new EffectInstance.Focus(actor.instance(), owner.continuity(), target.getUUID(),
+                new LiveActorContext(target).instance(), victim.continuity(), action.id(), owner.contentRevision(),
+                execution.snapshot().intent().behaviorVersion());
         long revision = states.state(actor.id()).revision();
         UUID step = execution.actionOperation();
         var effect = new EffectInstance(UUID.randomUUID(), step, FOCUS, 1, 2, revision + 1, 1, actor.id(),
@@ -124,9 +129,13 @@ final class ChannelledAttack extends MinecraftAbilityAdapter {
                 .filter(a -> a.kind() == MobAction.Kind.CHANNEL && a.id().equals(focus.action())).findFirst().orElseThrow();
         states.command(actor, new ActorStates.Command(UUID.randomUUID(), actor.id(), state.revision(),
                 List.of(new ActorStates.Remove(effect.id())), context.operation().operationId()));
-        if (!focus.ownerInstance().equals(actor.instance())
+        var content = states.content();
+        if (!content.bound(encounter, actor, focus.ownerContinuity())
+                || !content.participant(encounter, actor.id()).contentRevision().equals(focus.contentRevision())
+                || focus.abilityVersion() != 1 || !actor.id().equals(effect.sourceActor())
+                || !ContentMobActions.ACTION.equals(effect.sourceAbility())
                 || !(actor.level().getEntity(focus.target()) instanceof LivingEntity target) || !target.isAlive()
-                || !focus.targetInstance().equals(new LiveActorContext(target).instance())
+                || !content.bound(encounter, new LiveActorContext(target), focus.targetContinuity())
                 || !encounter.equals(runtime.encounterOf(focus.target()))
                 || !(context.engine().isHostile(encounter, actor.id(), focus.target())
                     || context.engine().isHostile(encounter, focus.target(), actor.id()))

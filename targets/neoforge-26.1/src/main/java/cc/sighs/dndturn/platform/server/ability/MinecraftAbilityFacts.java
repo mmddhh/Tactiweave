@@ -12,8 +12,11 @@ import net.minecraft.world.phys.Vec3;
 
 /** Read-only native compatibility capture, independent of executor registration and rule definitions. */
 public interface MinecraftAbilityFacts {
-    /** Explicit opt-in: the adapter must evaluate facet geometry, target facts and reach. */
+    /** Signed estimate of additional targets from the bounded visible sample. */
+    default int areaBenefit(LiveActorContext actor, ActionIntent intent,
+                            List<cc.sighs.dndturn.domain.ai.PerceptionSnapshot.ObservedActor> visible) { return 0; }
     default boolean supportsPersistentSource() { return false; }
+    /** Explicit opt-in: the adapter must evaluate facet geometry, target facts and reach. */
     default boolean supportsBodyFacet() { return false; }
     GrantEvidence source(LiveActorContext actor, ActionIntent.Hand hand);
     default List<GrantEvidence> sources(LiveActorContext actor) {
@@ -32,6 +35,10 @@ public interface MinecraftAbilityFacts {
         if (values.size() > 16 || new HashSet<>(values).size() != values.size())
             throw new IllegalStateException("grant enumeration exceeds contract");
         return values;
+    }
+    default List<ActionIntent> candidates(LiveActorContext actor,
+            cc.sighs.dndturn.domain.ability.AbilityBinding binding, ActionIntent.Target target) {
+        return List.of(binding.invocation(target));
     }
     String unavailable(LiveActorContext actor, ActionIntent intent, StateView state);
     boolean canExecute(LiveActorContext actor, ActionIntent intent, Vec3 feet);

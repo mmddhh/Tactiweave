@@ -79,6 +79,7 @@ final class PlanProgress {
                     throw ActionFailure.source("preview movement dependencies changed");
                 if (player instanceof Mob mob) {
                     coordinator.movement.observeMobPlanMovement(mob, execution.movement);
+                    execution.observeApproach(mob.position());
                     var movementResult = coordinator.engine.resultFor(execution.root.encounterId(), execution.movement);
                     if (movementResult != null && movementResult.outcome() == OperationRecord.Outcome.UNKNOWN) {
                         coordinator.actionSettlement.finish(player, execution, OperationRecord.Outcome.UNKNOWN, movementResult.reason());

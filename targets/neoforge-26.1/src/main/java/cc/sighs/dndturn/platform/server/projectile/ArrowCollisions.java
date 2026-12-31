@@ -50,6 +50,12 @@ final class ArrowCollisions {
         ProjectileOrigin origin = coordinator.projectileSources.projectileOrigins.get(arrow.getUUID());
         if (origin == null) origin = new ProjectileOrigin(arrow.getUUID(), null, null, null,
             level.dimension().identifier().toString(), coordinator.host.clock(), 0, "", "", false, false, false);
+        if (hit instanceof EntityHitResult impact
+                && impact.getEntity() instanceof net.minecraft.world.entity.projectile.hurtingprojectile.LargeFireball fireball
+                && origin.launchVerified() && origin.ownerWasPlayer() && origin.rootOperationId() != null
+                && ammoSupported(origin.ammoId()) && weaponSupported(origin.weaponId())
+                && !origin.weaponEnchanted() && !arrow.isOnFire() && arrow.getPierceLevel() == 0
+                && coordinator.deflect(arrow, origin, fireball, encounterId)) return true;
         if (!(hit instanceof EntityHitResult entityHit)
             || !(entityHit.getEntity() instanceof LivingEntity target)
             || coordinator.engine.encounterOf(target.getUUID()) == null) {
@@ -128,6 +134,17 @@ final class ArrowCollisions {
         try {
             if (ownerId != null && state.members().containsKey(ownerId))
                 coordinator.engine.setHostile(encounterId, ownerId, target.getUUID(), true);
+            var definition = coordinator.actorStates.content().mob(encounterId, target);
+            if (definition != null && definition.passives().contains(cc.sighs.dndturn.domain.mob.MobDefinition.Trait.SHELL)
+                    && target instanceof cc.sighs.dndturn.platform.server.damage.TacticalDamageContext.Shell shell
+                    && shell.dndturn$peek() == 0 && arrow instanceof net.minecraft.world.entity.projectile.arrow.Arrow) {
+                var direction = net.minecraft.world.entity.projectile.ProjectileDeflection.REVERSE;
+                direction.deflect(arrow, target, arrow.getRandom());
+                coordinator.engine.publish(encounterId, operationId, 0, OperationRecord.Outcome.COMPLETED,
+                        "arrow deflected by closed shell", 0, 0, true);
+                coordinator.host.sync(coordinator.engine.stateView(encounterId));
+                return true;
+            }
             var defenseFacts = coordinator.actorStates.snapshots().defense(target);
             int armorClass = PlayerArmorRules.armorClass(target,
                 coordinator.actorStates.state(target.getUUID()).persistent().character());
@@ -137,7 +154,8 @@ final class ArrowCollisions {
                 throw new IllegalStateException("unsupported target toughness");
             int reduction = RuleResolver.reduction(defenseFacts);
             CombatRules.RollMode mode = CombatRules.mode(openingAdvantage,
-                state.members().get(target.getUUID()).dodging());
+                state.members().get(target.getUUID()).dodging()
+                        || owner instanceof LivingEntity shooter && coordinator.actorStates.frightened(shooter));
             DamageTrace launchTrace = origin.launchTrace();
             if (launchTrace != null) { mode = launchTrace.rollMode(); armorClass = launchTrace.targetArmorClass(); reduction = launchTrace.toughnessReduction(); }
             AttackProfile profile;
@@ -168,6 +186,22 @@ final class ArrowCollisions {
                 return true;
             }
             int tacticalDamage = damagePlan.damage();
+            if (definition != null && tacticalDamage > 0) {
+                var traits = definition.passives();
+                if (traits.contains(cc.sighs.dndturn.domain.mob.MobDefinition.Trait.ARROW_WARD_BELOW_HALF)
+                        && target.getHealth() < target.getMaxHealth() * .5F) tacticalDamage = 0;
+                if (traits.contains(cc.sighs.dndturn.domain.mob.MobDefinition.Trait.PROJECTILE_REACTION)
+                        && !coordinator.actorStates.incapacitated(target.getUUID())) {
+                    var reaction = coordinator.host.operationSnapshot(UUID.randomUUID(), operationId, encounterId,
+                            target.getUUID(), target.getUUID(), root.owner(), coordinator.host.clock(),
+                            coordinator.engine.stateView(encounterId).version(), null, null, OperationRecord.Kind.INTERRUPT);
+                    if (coordinator.engine.beginOperation(reaction)) {
+                        coordinator.engine.publish(encounterId, reaction.operationId(), 0, OperationRecord.Outcome.COMPLETED,
+                                "projectile cancelled by reaction", 0, 0, true);
+                        tacticalDamage = 0;
+                    }
+                }
+            }
             attempted = attackTrace(operationId, target.getUUID(), mode, roll, armorClass,
                 baseDamage, reduction, tacticalDamage, false, 0, 0,
                 resolved.evidence(damageEvidence(arrow, state, DamageTrace.Stage.UNKNOWN, null, List.of())));

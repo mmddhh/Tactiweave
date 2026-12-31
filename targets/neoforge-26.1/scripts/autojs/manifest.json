@@ -5,7 +5,7 @@
     "setup": {"budget": 25, "distance": 3, "water": false, "fuse": true}
   },
   "minecraft:drowned": {
-    "actions": ["bash"],
+    "actions": ["bash", "trident"],
     "setup": {"budget": 20, "distance": 0.95, "water": false}
   },
   "minecraft:husk": {
@@ -21,11 +21,12 @@
     "setup": {"budget": 30, "distance": 0.95, "water": false}
   },
   "minecraft:enderman": {
-    "actions": ["slam"],
+    "actions": ["slam", "teleport"],
     "setup": {"budget": 30, "distance": 0.95, "water": false}
   },
   "minecraft:slime": {
-    "actions": ["slam"],
+    "actions": ["slam", "jump"],
+    "checks": ["split"],
     "setup": {"budget": 0, "distance": 1.5, "water": false}
   },
   "minecraft:spider": {
@@ -55,8 +56,8 @@
     "setup": {"budget": 35, "distance": 0.95, "water": false}
   },
   "minecraft:witch": {
-    "actions": ["potion"],
-    "setup": {"budget": 30, "distance": 3, "water": false}
+    "actions": ["potion", "drink"],
+    "setup": {"shot": "potion", "projectile": "minecraft:splash_potion", "budget": 30, "distance": 3, "water": false}
   },
   "minecraft:zombie": {
     "actions": ["bash"],
@@ -89,21 +90,24 @@
     "setup": {"budget": 35, "distance": 1.5, "water": false}
   },
   "minecraft:warden": {
-    "actions": ["slam", "sonic_boom"],
+    "actions": ["slam", "sonic_boom", "sniff"],
     "traits": ["循声辩位"],
     "checks": ["silence"],
     "setup": {"budget": 30, "distance": 0.95, "water": false, "brain": true, "sound": true}
   },
   "minecraft:blaze": {
     "actions": ["slam", "fireball_volley"],
-    "setup": {"budget": 30, "distance": 0.95, "water": false}
+    "checks": ["water_contact"],
+    "setup": {"shot": "fireball_volley", "projectile": "minecraft:small_fireball", "melee": true, "budget": 30, "distance": 0.95, "water": false}
   },
   "minecraft:ghast": {
     "actions": ["fireball", "burst"],
-    "setup": {"budget": 25, "distance": 3, "water": false}
+    "checks": ["deflection"],
+    "setup": {"shot": "fireball", "projectile": "minecraft:fireball", "budget": 25, "distance": 3, "water": false}
   },
   "minecraft:magma_cube": {
-    "actions": ["slam"],
+    "actions": ["slam", "jump"],
+    "checks": ["split"],
     "setup": {"budget": 0, "distance": 1.5, "water": false}
   },
   "minecraft:piglin_brute": {
@@ -132,16 +136,17 @@
     "setup": {"budget": 25, "distance": 0.95, "water": false}
   },
   "minecraft:shulker": {
-    "actions": ["bullet", "close", "teleport"],
-    "setup": {"budget": 0, "distance": 3, "water": false}
+    "actions": ["bullet", "close", "teleport", "open"],
+    "setup": {"shot": "bullet", "projectile": "minecraft:shulker_bullet", "budget": 0, "distance": 3, "water": false}
   },
   "minecraft:ender_dragon": {
     "actions": ["bite", "claw", "tail", "acid_breath"],
+    "checks": ["breath_approach"],
     "setup": {"budget": 60, "distance": 0.95, "water": false}
   },
   "minecraft:wither": {
     "actions": ["wither_head", "wither_burst", "blue_wither_head", "blue_burst"],
-    "setup": {"budget": 60, "distance": 3, "water": false}
+    "setup": {"shot": "wither_head", "projectile": "minecraft:wither_skull", "budget": 60, "distance": 3, "water": false}
   },
   "minecraft:elder_guardian": {
     "actions": ["laser", "curse"],
@@ -156,5 +161,35 @@
   "minecraft:evoker": {
     "actions": ["summon_vex", "fang_line"],
     "setup": {"budget": 30, "distance": 1.4, "water": false, "summon": "summon_vex"}
+  },
+  "minecraft:breeze": {
+    "actions": ["wind_charge", "jump"],
+    "setup": {"budget": 30, "distance": 4, "water": false, "brain": true, "shot": "wind_charge", "projectile": "minecraft:breeze_wind_charge"}
+  },
+  "minecraft:camel_husk": {
+    "actions": [],
+    "setup": {"budget": 30, "distance": 4, "water": false, "mount": true}
+  },
+  "minecraft:giant": {
+    "actions": [],
+    "setup": {"budget": 30, "distance": 2.3, "water": false}
+  },
+  "minecraft:illusioner": {
+    "actions": ["arrow", "mirror", "blind"],
+    "setup": {"budget": 30, "distance": 4, "water": false, "bow": true}
+  },
+  "minecraft:zombie_horse": {
+    "actions": [],
+    "setup": {"budget": 30, "distance": 4, "water": false, "mount": true}
+  },
+  "minecraft:zombie_nautilus": {
+    "actions": [],
+    "checks": ["water_charge"],
+    "setup": {"budget": 30, "distance": 0.95, "water": true}
+  },
+  "minecraft:zombified_piglin": {
+    "actions": [],
+    "checks": ["spear"],
+    "setup": {"budget": 30, "distance": 0.95, "water": false}
   }
 }

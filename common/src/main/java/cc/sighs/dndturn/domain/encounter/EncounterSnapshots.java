@@ -24,7 +24,7 @@ final class EncounterSnapshots {
             for (Member member : encounter.members.values()) members.add(new EncounterStateSnapshot.MemberState(
                 member.id, member.initiative, member.tieBreak, member.eligibleRound,
                 member.economy.movementTicks(), member.movementBudget, member.economy.grant(), member.economy.hasAction(),
-                member.economy.hasReaction(), member.dodging, member.disengaged,
+                member.economy.hasBonus(), member.economy.hasReaction(), member.dodging, member.disengaged,
                 member.preserveSpentActionOnNextTurn, member.summoner));
             List<EncounterStateSnapshot.Hostility> hostile = encounter.hostile.stream()
                 .map(relation -> new EncounterStateSnapshot.Hostility(relation.source(), relation.target()))
@@ -106,6 +106,7 @@ final class EncounterSnapshots {
                         throw new IllegalArgumentException("missing dash payment");
                 }
                 member.economy.restoreMovement(value.movementTicks(), value.grant());
+                if (!value.bonus()) member.economy.spend(cc.sighs.dndturn.domain.ability.ActionCost.BONUS);
                 if (!value.reaction()) member.economy.spendReaction();
                 member.dodging = value.dodging();
                 member.disengaged = value.disengaged();

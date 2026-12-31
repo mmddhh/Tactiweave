@@ -41,8 +41,8 @@ public final class MovementExecutionCoordinator {
     }
 
     /** Navigation is a child of an admitted PLAN, with the existing observed movement ledger. */
-    public void beginMobPlanMovement(Mob mob, OperationRecord.Snapshot root, UUID operation, GridCell goal) {
-        mobNavigation.beginMobPlanMovement(mob, root, operation, goal);
+    public void beginMobPlanMovement(Mob mob, OperationRecord.Snapshot root, UUID operation, java.util.List<GridCell> route) {
+        mobNavigation.beginMobPlanMovement(mob, root, operation, route);
     }
 
     /** Observe one vanilla body tick; the parent plan, never this driver, decides what happens next. */
@@ -210,7 +210,7 @@ public final class MovementExecutionCoordinator {
     /** One bounded navigation owner; it cannot grant rules or body simulation. */
     public interface Host {
         boolean supportsMovement(Mob actor);
-        Driver startMovement(Mob actor, GridCell goal);
+        Driver startMovement(Mob actor, java.util.List<GridCell> route);
         long clock();
         boolean allowsMove(ServerPlayer actor, Vec3 position);
         void sync(StateView state);

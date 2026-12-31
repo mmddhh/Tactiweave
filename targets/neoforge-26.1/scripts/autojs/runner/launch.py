@@ -129,9 +129,78 @@ def create(server, client):
     return state
 
 
+def verify_special(client, evidence, action, branch):
+    state = evidence["server"]
+    hits = [op for op in state["ops"] if op["kind"] == "DAMAGE" and op["reason"].split()[0] == action["id"]]
+    if not hits or not hits[0]["hit"]:
+        return
+    if len(hits) != 1 or hits[0]["status"] != "COMPLETED":
+        raise AssertionError("duplicate or incomplete damage")
+    client.query(script("shared/assertions") + "return verifyStrike(" + json.dumps(hits[0]) + "," + json.dumps(action) + ");")
+    if action.get("condition") == "levitating" and not state["levitation"]:
+        raise AssertionError("levitation not applied")
+    branch.update(status="PASS", reason="", operationId=hits[0]["id"],
+                  observed=dict(hit=hits[0], shot=evidence.get("shot"), levitation=state["levitation"], ops=state["ops"]))
+
+
+def verify_launch(launches, state, view, spec, evidence, variant, initial):
+    blue = variant == "blue_wither_head"
+    if len(launches) != 1 or state["action"] or len(state["shots"]) != 1:
+        raise AssertionError("one paid projectile launch required")
+    if blue and (state["mobHp"] >= evidence["mob"]["hp"] or state["blue"] != 0):
+        raise AssertionError("blue charge not consumed exactly once")
+    shot = next(item for item in state["shots"] if item["step"] == launches[0]["id"])
+    if (shot["step"] != launches[0]["id"] or shot["domain"] != initial["encounter"]
+            or shot["type"] != spec["projectile"] or shot["quarantined"]
+            or not any(op["kind"] == "PLAN" and op["status"] == "COMPLETED"
+                       and op["id"] == launches[0]["parent"] for op in state["ops"])):
+        raise AssertionError("shot identity, domain or plan mismatch")
+    impacts = [op for op in state["ops"] if op["kind"] == "ENVIRONMENT" and op["source"] == shot["entity"]]
+    if impacts and abs(view["health"] - state["hp"]) < .01:
+        children = [op for op in state["ops"] if op["kind"] == "DAMAGE"]
+        if (len(impacts) != 1 or impacts[0]["parent"] != shot["step"] or impacts[0]["status"] != "COMPLETED"
+                or not children or any(op["parent"] != impacts[0]["id"] or op["status"] != "COMPLETED"
+                                      or op["hit"] is None or not op["hit"] and op["damage"] != 0 for op in children)
+                or sum(op["damage"] for op in children) != impacts[0]["damage"]
+                or abs(evidence["admission"]["hp"] - state["hp"] - impacts[0]["damage"]) > .01
+                or view["encounter"] != state["encounter"] or view["members"] < 3):
+            raise AssertionError("projectile contact, damage or projection mismatch")
+        evidence["shot"] = shot
+        return impacts[0]["id"]
+
+
 def battle(server, client, key, setup, seed, evidence, variant=None):
     projectile = None
     spec = dict(setup, id=key)
+    if variant == "blue_wither_head":
+        spec.update(shot=variant, distance=6)
+    if variant == "jump":
+        spec["distance"] = 1.1 if key == "minecraft:breeze" else 5
+    if variant == "split":
+        spec.update(split=True, distance=1.8)
+    if variant == "water_charge":
+        spec.update(distance=4.5)
+    if variant == "spear":
+        spec.update(distance=2.2, spear=True)
+    if variant == "water_contact":
+        spec.update(water=True, distance=3)
+    if variant == "deflection":
+        spec["distance"] = 5.5
+    if variant == "trident":
+        spec.update(trident=True, distance=2.7, shot=variant, projectile="minecraft:trident")
+    if variant == "tail":
+        spec.update(tail=True, distance=5)
+    if variant == "fang_line":
+        spec.pop("summon")
+        spec["distance"] = .9
+    if variant == "drink":
+        spec["drink"] = True
+    if variant == "teleport":
+        spec["distance"] = 10
+    if variant in ("sonic_boom", "fireball_volley", "acid_breath"):
+        spec["distance"] = 11.8 if variant == "acid_breath" else 3.5
+    if variant == "breath_approach":
+        spec["distance"] = 13
     if variant == "swimming_approach":
         spec["distance"] = 7.5
     if variant == "venom_stabilization":
@@ -141,7 +210,7 @@ def battle(server, client, key, setup, seed, evidence, variant=None):
         spec["distance"] = .95
     if variant == "gaze_exclusion":
         spec["away"] = True
-    if variant == "silence":
+    if variant in ("silence", "sniff"):
         spec["sound"] = False
     server.query(f"arena(true); {RANDOM}.seed(runtime,null,{seed});return true;")
     client.query('return startCombat();')
@@ -154,6 +223,18 @@ def battle(server, client, key, setup, seed, evidence, variant=None):
     query = "return observe(" + json.dumps(mob["id"]) + ");"
     state = wait_for(lambda: server.query(query), 4, lambda x: x.get("member"))
     evidence["admission"] = state
+    if variant == "deflection":
+        server.query('AutoJS.command("item replace entity TrialOne weapon.mainhand with minecraft:bow");'
+                     'AutoJS.command("give TrialOne minecraft:arrow 1");return true;')
+    if variant == "split":
+        evidence["attacker"] = server.query('var victim=level.getEntity(UUID.fromString(' + json.dumps(mob["id"]) + '));'
+            'var attacker=AutoJS.summon("minecraft:vindicator",4,-58,.5);'
+            'attacker.setTarget(victim);return String(attacker.getUUID());')
+    if variant == "blue_wither_head":
+        evidence["explosive"] = server.query('var tnt = AutoJS.summon("minecraft:tnt",6.5,-52.3,0.5);'
+            'tnt.setNoGravity(true);tnt.setFuse(2);return String(tnt.getUUID());')
+    if key == "minecraft:breeze" and variant is None:
+        server.query('AutoJS.command("setblock 0 -58 1 minecraft:lever[face=floor,powered=false]");return true;')
     if spec.get("sound"):
         server.query('player.gameEvent(Java.loadClass("net.minecraft.world.level.gameevent.GameEvent").STEP); return true;')
     if state["movement"] != spec["budget"]:
@@ -170,13 +251,91 @@ def battle(server, client, key, setup, seed, evidence, variant=None):
             state = server.query(query)
             continue
         turns = [op for op in state["ops"] if op["kind"] == "END_TURN"]
-        if turns and variant in ("gaze_exclusion", "silence"):
+        if variant == "deflection" and turns:
+            impacts = [op for op in state["ops"] if op["reason"].startswith("fireball impact")]
+            if impacts:
+                redirects = [op for op in state["ops"] if op["reason"] == "fireball deflected by arrow"]
+                launches = [op for op in state["ops"] if op["kind"] == "ATTACK" and op["reason"].startswith("action=fireball")]
+                damage = [op for op in state["ops"] if op["parent"] == impacts[0]["id"] and op["kind"] == "DAMAGE"]
+                if (len(redirects) != 1 or len(impacts) != 1 or len(launches) != 1 or not damage
+                        or impacts[0]["source"] != redirects[0]["target"] or impacts[0]["parent"] != launches[0]["id"]
+                        or any(op["target"] != mob["id"] or op["source"] != view["player"]
+                               or op["status"] != "COMPLETED" for op in damage)
+                        or state["hp"] != evidence["admission"]["hp"] or state["mobHp"] >= mob["hp"]):
+                    raise AssertionError("fireball launch, deflection or returned damage mismatch")
+                return impacts[0]["id"]
+        elif turns and variant in ("gaze_exclusion", "silence"):
             if (any(op["kind"] in ("ATTACK", "DAMAGE") for op in state["ops"]) or not state["action"]
                     or state["hp"] != evidence["admission"]["hp"]
                     or variant == "gaze_exclusion" and state["facing"] >= .5):
                 raise AssertionError("unexpected action with no qualifying perception")
             return turns[0]["id"]
-        if spec.get("fuse"):
+        if variant == "deflection" and turns:
+            turn = state["phase"], state["round"]
+            if state["current"] == view["player"] == view["current"] and turn != last:
+                if "bow" not in evidence:
+                    if len(state["shots"]) != 1 or state["action"]:
+                        raise AssertionError("expected one paid fireball before the defender's turn")
+                    evidence["beforeReturn"] = state
+                    evidence["bow"] = server.query("return fireBow(" + json.dumps(mob["id"]) + ");")
+                    state = wait_for(lambda: server.query(query), 5,
+                                     lambda s: any(op["reason"] == "bow released" for op in s["ops"]))
+                client.query("return endTurn();")
+                last = turn
+            time.sleep(.08)
+            state = server.query(query)
+            continue
+        if variant == "water_charge" and turns:
+            hits = [op for op in state["ops"] if op["kind"] == "ATTACK" and op["hit"] and op["damage"] > 0]
+            if (state["action"] or len(hits) != 1 or hits[0]["status"] != "COMPLETED"
+                    or state["movement"] >= spec["budget"] or evidence["admission"]["distance"] < 4
+                    or not any(op["kind"] == "MOVE" and op["status"] == "COMPLETED"
+                               for op in state["ops"][:state["ops"].index(hits[0])])):
+                raise AssertionError("water charge did not reach contact and land a paid attack")
+            return hits[0]["id"]
+        if variant == "spear" and turns:
+            hits = [op for op in state["ops"] if op["kind"] == "ATTACK" and op["hit"] and op["damage"] > 0]
+            if (state["action"] or len(hits) != 1 or hits[0]["status"] != "COMPLETED"
+                    or state["movement"] != spec["budget"] or evidence["admission"]["distance"] < 2
+                    or any(op["kind"] == "MOVE" for op in state["ops"])):
+                raise AssertionError("native spear reach, attack cost or damage mismatch")
+            return hits[0]["id"]
+        if variant == "water_contact" and turns:
+            cold = [op for op in state["ops"] if op["kind"] == "DAMAGE" and op["reason"].startswith("water_cold ")]
+            if (len(cold) != 1 or cold[0]["status"] != "COMPLETED" or cold[0]["target"] != mob["id"]
+                    or cold[0]["segments"][0]["type"] != "cold" or cold[0]["damage"] != 3
+                    or state["mobHp"] != mob["hp"] - 3):
+                raise AssertionError("expected one three-point cold hit during water contact")
+            return cold[0]["id"]
+        if variant == "split":
+            attacker = server.query("return observe(" + json.dumps(evidence["attacker"]) + ");")
+            evidence["attack"] = attacker
+            hits = [op for op in attacker.get("ops", []) if op["kind"] == "DAMAGE" and op["hit"]]
+            if hits and not state["member"]:
+                children = server.query('var nearby=AutoJS.entitiesNear(0,-58,0,16), kids=[];'
+                    'for (var i=0;i<nearby.length;i++){var m=nearby[i];if(String(AutoJS.id(m.getType()))==='
+                    + json.dumps(key) + ')kids.push({id:String(m.getUUID()),size:m.getSize(),hp:m.getHealth(),'
+                    'encounter:String(runtime.encounterOf(m.getUUID()))});} return kids;')
+                evidence["children"] = children
+                if (len(hits) != 1 or hits[0]["segments"][0]["type"] != "slashing" or hits[0]["damage"] != 0
+                        or hits[0]["status"] != "COMPLETED" or len(children) != 2
+                        or any(k["size"] != 2 or k["hp"] != mob["hp"] // 2 or k["id"] not in hits[0]["reason"]
+                               or k["encounter"] != initial["encounter"] for k in children)):
+                    raise AssertionError("split trigger, child identity, HP or membership mismatch")
+                return hits[0]["id"]
+        elif variant == "sniff":
+            paid = [op for op in state["ops"] if op["kind"] == "USE_ITEM" and op["reason"] == "action=sniff"]
+            if paid and "scent" not in evidence:
+                if len(paid) != 1 or state["action"] or state["sourceEffects"].get("dndturn:scent") != 2:
+                    raise AssertionError("unpaid or repeated sniff")
+                evidence["scent"] = state
+            strikes = [op for op in state["ops"] if op["kind"] == "DAMAGE" and op["reason"].startswith("slam ")]
+            if strikes:
+                if ("scent" not in evidence or state["round"] != evidence["scent"]["round"] + 1
+                        or len(strikes) != 2 or paid[0]["status"] != "COMPLETED"):
+                    raise AssertionError("incorrect scent timing or slam count")
+                return paid[0]["id"]
+        elif spec.get("fuse"):
             charges = [op for op in state["ops"] if op["kind"] == "USE_ITEM" and op["reason"] == "fuse charged"]
             if not state["member"]:
                 explosions = [item for item in state["triggers"] if item["ability"] == "dndturn:creeper_explode"]
@@ -233,9 +392,71 @@ def battle(server, client, key, setup, seed, evidence, variant=None):
             if view["members"] == 7 and view["encounter"] == state["encounter"]:
                 evidence["summon"] = spec["summon"]
                 return steps[0]["id"]
+        elif variant == "drink" and turns:
+            drinks = [op for op in state["ops"] if op["kind"] == "ATTACK" and op["reason"] == "action=drink applied=true"]
+            if len(drinks) != 1 or state["action"] or state["mobHp"] <= mob["hp"] or drinks[0]["status"] != "COMPLETED":
+                raise AssertionError("no paid healing or native health increase")
+            return drinks[0]["id"]
+        elif variant == "teleport" and turns and key == "minecraft:enderman":
+            teleports = [op for op in state["ops"] if op["kind"] == "USE_ITEM" and op["reason"] == "action=teleport applied=true"]
+            if (len(teleports) != 1 or state["bonus"] or state["action"] or state["movement"] != spec["budget"]
+                    or state["distance"] >= 3 or not any(op["reason"].startswith("slam ") for op in state["ops"])):
+                raise AssertionError("teleport did not preserve walking budget and allow one main attack")
+            return teleports[0]["id"]
+        elif variant == "jump" and turns:
+            jumps = [op for op in state["ops"] if op["kind"] == "USE_ITEM" and op["reason"] == "action=jump applied=true"]
+            progress = state["distance"] - evidence["admission"]["distance"]
+            if (len(jumps) != 1 or jumps[0]["status"] != "COMPLETED" or state["movement"] != spec["budget"]
+                    or not state["bonus"] or abs(progress) > 4.05 or (progress if spec.get("shot") else -progress) < 1):
+                raise AssertionError("jump range, direction or independent charge mismatch")
+            return jumps[0]["id"]
+        elif turns and spec.get("mount"):
+            moves = [op for op in state["ops"] if op["kind"] == "MOVE" and op["status"] == "COMPLETED"]
+            if (not state["action"] or any(op["kind"] in ("ATTACK", "DAMAGE") for op in state["ops"])
+                    or state["hp"] != evidence["admission"]["hp"] or not moves or state["movement"] >= spec["budget"]
+                    or not any(op["kind"] == "PLAN" and op["id"] == moves[0]["parent"] and op["status"] == "COMPLETED"
+                               for op in state["ops"])):
+                raise AssertionError("mount needs paid movement and no independent attack")
+            return moves[0]["id"]
+        elif key == "minecraft:shulker" and turns and not state["shots"]:
+            opened = [op for op in state["ops"] if op["kind"] == "ATTACK" and op["reason"] == "action=open applied=true"]
+            if len(opened) != 1 or opened[0]["status"] != "COMPLETED":
+                raise AssertionError("closed shulker did not open")
+            if variant == "close":
+                if "open" not in evidence:
+                    server.query('var shell = level.getEntity(UUID.fromString("' + mob["id"] + '"));'
+                                 'shell.setHealth(shell.getMaxHealth() * .4);'
+                                 'AutoJS.command("item replace entity TrialOne weapon.mainhand with minecraft:bow");return true;')
+                closed = [op for op in state["ops"] if op["kind"] == "ATTACK" and op["reason"] == "action=close applied=true"]
+                if closed:
+                    if len(closed) != 1 or closed[0]["status"] != "COMPLETED" or state["action"]:
+                        raise AssertionError("unpaid or duplicate closure")
+                    return closed[0]["id"]
+            evidence["open"] = opened[0]
+            if variant == "teleport":
+                moved = [op for op in state["ops"] if op["kind"] == "ATTACK" and op["reason"] == "action=teleport applied=true"]
+                if moved:
+                    if len(moved) != 1 or moved[0]["status"] != "COMPLETED" or state["distance"] >= 6 or state["action"]:
+                        raise AssertionError("shulker teleport failed")
+                    return moved[0]["id"]
+        elif key == "minecraft:illusioner" and turns and not state["shots"]:
+            for name, effect in (("mirror", "invisible"), ("blind", "blind")):
+                matches = [op for op in state["ops"] if op["kind"] == "ATTACK" and op["reason"] == "action=" + name + " applied=true"]
+                if len(matches) == 1 and matches[0]["status"] == "COMPLETED" and state[effect]:
+                    evidence[name] = matches[0]
+        elif turns and spec.get("shot") and (not spec.get("melee") or variant == spec["shot"]):
+            launches = [op for op in state["ops"] if op["kind"] == "ATTACK" and
+                        op["reason"] == "action=" + spec["shot"] + " launched=1" and op["status"] == "COMPLETED"]
+            result = verify_launch(launches, state, view, spec, evidence, variant, initial)
+            if result:
+                if key == "minecraft:breeze":
+                    evidence["lever"] = server.query('return String(level.getBlockState(new (Java.loadClass("net.minecraft.core.BlockPos"))(0,-58,1)));')
+                    if "powered=true" not in evidence["lever"]:
+                        raise AssertionError("wind charge did not activate the nearby lever")
+                return result
         elif spec.get("bow") and turns:
             if not projectile and (any(op["kind"] == "ATTACK" and op["reason"].startswith("arrow ")
-                                       for op in state["ops"]) or len(turns) > 1):
+                                       for op in state["ops"]) or len(turns) > 1 and key != "minecraft:illusioner"):
                 if abs(view["health"] - state["hp"]) < .01:
                     projectile = client.query(script("shared/assertions") + "return verifyProjectile("
                                               + ",".join(map(json.dumps, [state, view, spec])) + ");")
@@ -266,6 +487,22 @@ def battle(server, client, key, setup, seed, evidence, variant=None):
             if spec.get("gaze") and not evidence["gaze"]["facing"] > .5:
                 raise AssertionError("gaze fixture is outside the accepted angle")
             if abs(view["health"] - state["hp"]) < .01:
+                if key == "minecraft:ender_dragon":
+                    effects = state["effects"]
+                    if (effects.get("dndturn:frightened") == 11) == (effects.get("dndturn:presence_immunity") == 14400):
+                        raise AssertionError("expected fear or one tactical day of immunity after presence")
+                if variant == "breath_approach":
+                    hits = [op for op in state["ops"] if op["kind"] == "DAMAGE"
+                            and op["reason"].startswith("acid_breath ")]
+                    if (len(hits) != 1 or not hits[0]["save"] or hits[0]["save"]["dc"] != 18
+                            or not any(op["kind"] == "MOVE" and op["status"] == "COMPLETED"
+                                       for op in state["ops"][:state["ops"].index(hits[0])])
+                            or state["movement"] >= spec["budget"]):
+                        raise AssertionError("expected a paid approach before one DC18 breath")
+                    after = state["ops"][state["ops"].index(hits[0]) + 1:]
+                    if (not any(op["kind"] == "MOVE" and op["status"] == "COMPLETED" for op in after)
+                            or state["position"][1] <= -57 or abs(state["position"][2] - .5) < 1):
+                        raise AssertionError("expected a paid climb and bank after breathing")
                 if variant == "venom_stabilization":
                     if (state["hp"] != 1 or state["effects"].get("dndturn:paralyzing_venom") not in (599, 600)
                             or not any(op["stabilized"] and op["damage"] == 7 for op in state["ops"])):
@@ -298,7 +535,7 @@ def battle(server, client, key, setup, seed, evidence, variant=None):
     raise TimeoutError("AI turn or client projection not observed")
 
 
-def multiplayer(stack, run, server, first, port_number, seed, entry, conflicts):
+def multiplayer(stack, run, server, first, port_number, seed, entry, conflicts, merge, resumed):
     second = Game(stack, run, "TrialTwo", port_number, seed)
     facts = entry["observed"]
     facts["second"] = create(server, second)
@@ -351,6 +588,110 @@ def multiplayer(stack, run, server, first, port_number, seed, entry, conflicts):
     for c in (first, second):
         wait_for(lambda: c.query("return projection();"), 5, lambda v: not v["encounter"])
     entry.update(operationId=answer["operation"], status="PASS", reason="")
+    try:
+        merge_by_movement(server, first, second, other, vote, merge)
+    except Exception as error:
+        merge.update(status="FAIL", reason=str(error)[:1200])
+        return
+    try:
+        resume_merged(stack, run, server, first, second, seed, vote, merge, resumed)
+    except Exception as error:
+        resumed.update(status="FAIL", reason=str(error)[:700])
+
+
+def resume_merged(stack, run, server, first, second, seed, vote, merge, entry):
+    facts = entry["observed"]
+    before = merge["observed"]["merged"][0]
+    facts["source"] = before
+    facts["generation"] = server.query("return String(runtime.generation());")
+    server.api.eval('AutoJS.command("save-all flush")')
+    server.close()
+    first.close()
+    second.close()
+    game_port = port()
+    server = Game(stack, run, "server", game_port, seed)
+    first = Game(stack, run, "TrialOne", game_port, seed)
+    facts["waiting"] = wait_for(lambda: server.query(script("scenarios/recovery")), 10,
+        lambda v: v["encounter"] == before["encounter"] and v["recovering"])
+    if facts["waiting"]["generation"] == facts["generation"] or facts["waiting"]["round"] != before["round"]:
+        raise AssertionError("invalid generation or advance before second player rejoined")
+    second = Game(stack, run, "TrialTwo", game_port, seed)
+    facts["restored"] = wait_for(lambda: server.query(script("scenarios/recovery")), 15,
+        lambda v: v["encounter"] == before["encounter"] and not v["recovering"])
+    clients = (first, second)
+    views = facts["clients"] = [wait_for(lambda: c.query(vote + "return roster();"), 15,
+        lambda v: v["encounter"] == before["encounter"] and v["screen"] == "null" and v["members"] == 3)
+        for c in clients]
+    if any(v[k] != before[k] for v in views for k in ("order", "round", "current", "phase")):
+        raise AssertionError("merged initiative, resource or turn drift at login")
+    owner = next(c for c, v in zip(clients, views) if v["player"] == before["current"])
+    request = owner.query(vote + 'return sendTurn(null, "END_TURN");')
+    entry["operationId"] = request["operation"]
+    continued = facts["continued"] = [wait_for(lambda: c.query(vote + "return roster();"), 10,
+        lambda v: v["encounter"] == before["encounter"] and v["current"] == before["order"][1]["id"])
+        for c in clients]
+    if continued[0]["order"] != continued[1]["order"]:
+        raise AssertionError("client resources diverged after restored turn")
+    entry.update(status="PASS", reason="")
+
+
+def merge_by_movement(server, first, second, other, vote, entry):
+    facts = entry["observed"]
+    server.query('arena(false); AutoJS.command("tp TrialTwo 72.5 -58 0.5"); return true;')
+    clients = (first, second)
+    read = vote + "return roster();"
+    wait_for(lambda: second.query(read), 8, lambda v: abs(v["x"] - 72.5) < .1)
+    server.query('AutoJS.command("fill 60 -59 -12 84 -59 12 minecraft:stone");'
+                 'AutoJS.command("tp TrialTwo 72.5 -58 0.5");'
+                 'var near=AutoJS.entitiesNear(72,-58,0,40);'
+                 'for(var i=0;i<near.length;i++) if(near[i] instanceof Java.loadClass("net.minecraft.world.entity.Mob")) near[i].discard();return true;')
+    wait_for(lambda: second.query("return mc.player.getY();"), 8, lambda y: abs(y + 58) < .01)
+    before = facts["independent"] = []
+    for c in clients:
+        c.query("return startCombat();")
+        before.append(wait_for(lambda: c.query(read), 10, lambda v: v["encounter"] and v["current"] == v["player"]))
+    ids = {v["encounter"] for v in before}
+    if len(ids) != 2 or any(v["members"] != 2 for v in before):
+        raise AssertionError("two independent fields required")
+    index = next((i for i in (1, 0) if clients[i].query("return mc.isWindowActive();")), None)
+    if index is None:
+        raise RuntimeError("tactical movement requires a focused game window")
+    mover, origin = clients[index], before[index]
+    entry["operationId"] = mover.query(vote + "return march(" + str(68 if index else 4) + ");")
+    try:
+        paid = facts["moved"] = wait_for(lambda: mover.query(read), 10,
+            lambda v: abs(v["x"] - origin["x"]) > 2.5 and not v["moving"]
+                      and v["order"][0]["movement"] < origin["order"][0]["movement"])
+    finally:
+        facts["last"] = mover.query(read)
+        facts["orders"] = server.query('player = server.getPlayerList().getPlayer(UUID.fromString("'
+                                       + origin["player"] + '"));return observe("' + origin["player"] + '").ops;')
+    if not any(op["kind"] == "PLAN" and op["status"] == "COMPLETED" and op["id"] == entry["operationId"]
+               for op in facts["orders"]):
+        raise AssertionError("movement plan receipt missing")
+    if paid["encounter"] != origin["encounter"]:
+        raise AssertionError("field changed before a boundary")
+    for c in clients:
+        v = c.query(read)
+        if v["members"] == 2 and v["current"] == v["player"]:
+            c.query("return endTurn();")
+    after = facts["merged"] = [wait_for(lambda: c.query(read), 20,
+        lambda v: v["members"] == 3 and v["current"] in {b["player"] for b in before}) for c in clients]
+    if (after[0]["encounter"] not in ids or any(after[0][k] != after[1][k]
+            for k in ("encounter", "round", "current", "order"))):
+        raise AssertionError("clients disagree about the merged field")
+    roster = after[0]["order"]
+    if roster[-1]["kind"] != "ENVIRONMENT" or any(m["kind"] != "ENTITY" for m in roster[:-1]):
+        raise AssertionError("environment must be unique and last")
+    if roster[0]["initiative"] < roster[1]["initiative"]:
+        raise AssertionError("invalid merged initiative order")
+    for b in before:
+        member = next(m for m in roster if m["id"] == b["player"])
+        if member["initiative"] != b["order"][0]["initiative"] or not 0 <= member["movement"] <= b["order"][0]["movement"]:
+            raise AssertionError("resource or initiative changed during merge")
+    if after[0]["round"] <= before[0]["round"] or any(not roster[0][k] for k in ("action", "bonus", "reaction")):
+        raise AssertionError("missing next-round resources or duplicate turn")
+    entry.update(status="PASS", reason="")
 
 
 def recovery(stack, run, server, client, seed, entry, character, branches, creeper):
@@ -436,12 +777,140 @@ def recovery(stack, run, server, client, seed, entry, character, branches, creep
         except Exception as exc:
             fuse.update(status="FAIL", reason=str(exc)[:220])
     server.query("return cleanup();")
+    wait_for(lambda: client.query("return projection();"), 8, lambda v: not v["encounter"])
+    branch = branches["channel"]
+    try:
+        server, client = recover_channel(stack, run, server, client, seed, branch)
+    except Exception as error:
+        branch.update(status="FAIL", reason=str(error)[:500])
+        return
+    branch = branches["flight"]
+    try:
+        recover_flight(stack, run, server, client, seed, branch)
+    except Exception as error:
+        branch.update(status="FAIL", reason=str(error)[:500])
+
+
+def recover_channel(stack, run, server, client, seed, entry):
+    facts = entry["observed"]
+    server.query("arena(true); return true;")
+    client.query("return startCombat();")
+    first = wait_for(lambda: client.query("return projection();"), 8, lambda v: v["encounter"])
+    guardian = server.query('return summon({id:"minecraft:guardian",distance:3,water:true});')
+    query = "return observe(" + json.dumps(guardian["id"]) + ");"
+    state = wait_for(lambda: server.query(query), 8, lambda v: v.get("member"))
+    for _ in range(3):
+        if state["current"] != first["player"]:
+            raise AssertionError("guardian fixture did not reach a player boundary")
+        client.query("return endTurn();")
+        prior = state["phase"], state["round"]
+        state = wait_for(lambda: server.query(query), 12, lambda v: v.get("current") == first["player"]
+                         and (v["phase"], v["round"]) != prior)
+        if "dndturn:channel" in state["sourceEffects"]:
+            break
+    facts["before"] = state
+    channels = [op for op in state["ops"] if op["kind"] == "ATTACK" and op["reason"] == "channel=laser"]
+    if len(channels) != 1 or state["action"] or state["sourceEffects"].get("dndturn:channel") != 2:
+        raise AssertionError("expected exactly one paid laser before shutdown")
+    entry["operationId"] = channels[0]["id"]
+    facts["generation"] = server.query("return String(runtime.generation());")
+    server.api.eval('AutoJS.command("save-all flush")')
+    server.close()
+    client.close()
+    game_port = port()
+    server = Game(stack, run, "server", game_port, seed)
+    client = Game(stack, run, "TrialOne", game_port, seed)
+    facts["restored"] = wait_for(lambda: server.query(script("scenarios/recovery")), 18,
+        lambda v: v["encounter"] == first["encounter"] and not v["recovering"])
+    wait_for(lambda: client.query("return projection();"), 12, lambda v: v["encounter"] == first["encounter"]
+             and v["current"] == first["player"] and v["screen"] == "null")
+    resumed = facts["resumed"] = server.query(query)
+    if (facts["generation"] == facts["restored"]["generation"] or not resumed["member"]
+            or any(resumed[k] != state[k] for k in ("round", "phase", "current", "action", "sourceEffects", "hp"))
+            or any(op["reason"].startswith("laser ") for op in resumed["ops"])):
+        raise AssertionError("paid channel changed or fired at login")
+    client.query("return endTurn();")
+    result = facts["after"] = wait_for(lambda: server.query(query), 12, lambda v:
+        v.get("current") == first["player"] and v["round"] == state["round"] + 1)
+    hits = [op for op in result["ops"] if op["kind"] == "DAMAGE" and op["reason"].startswith("laser ")]
+    if (len(hits) != 1 or hits[0]["status"] != "COMPLETED" or hits[0]["damage"] <= 0
+            or abs(resumed["hp"] - result["hp"] - hits[0]["damage"]) > .01
+            or not any(t["id"] == hits[0]["parent"] and t["status"] == "COMPLETED" for t in result["triggers"])):
+        raise AssertionError("restored laser did not settle exactly once on its original boundary")
+    entry.update(status="PASS", reason="")
+    server.query("return cleanup();")
+    wait_for(lambda: client.query("return projection();"), 8, lambda v: not v["encounter"])
+    return server, client
+
+
+def recover_flight(stack, run, server, client, seed, entry):
+    facts = entry["observed"]
+    server.query(f"arena(true); {RANDOM}.seed(runtime,null,{seed});return true;")
+    client.query("return startCombat();")
+    first = wait_for(lambda: client.query("return projection();"), 8, lambda v: v["encounter"])
+    for actor in ("evoker", "wither"):
+        source = server.query(f"{RANDOM}.seed(runtime,runtime.encounterOf(player.getUUID()),{seed});"
+            + 'var m=AutoJS.summon("minecraft:' + actor + '",'
+            + ('.5,-58,-3' if actor == "evoker" else '5,-58,.5') + ');'
+            'm.setPersistenceRequired();m.setTarget(player);return String(m.getUUID());')
+        facts[actor] = source
+        wait_for(lambda: server.query("return observe(" + json.dumps(source) + ");"), 8, lambda v: v.get("member"))
+    query = ('var boss=observe(' + json.dumps(facts["wither"]) + '), caster=observe(' + json.dumps(facts["evoker"]) + ');'
+             'var live=[], owners=[];for(var i=0;i<boss.shots.length;i++){var s=boss.shots[i];'
+             'var p=level.getEntity(UUID.fromString(s.entity));if(p && p.isAlive())live.push(s.entity);}'
+             'for(var j=0;j<caster.summons.length;j++){var vex=level.getEntity(UUID.fromString(caster.summons[j]));'
+             'owners.push(vex.getOwner()?String(vex.getOwner().getUUID()):null);}'
+             'return {boss:boss,caster:caster,live:live,owners:owners,charge:Number(runtime.actorStates().state('
+             'UUID.fromString(' + json.dumps(facts["evoker"]) + ')).persistent().resources().get("dndturn:recharge/summon_vex"))};')
+    before = server.query(query)
+    for _ in range(3):
+        phase = before["boss"]["phase"], before["boss"]["round"]
+        client.query("return endTurn();")
+        before = facts["before"] = wait_for(lambda: server.query(query), 18, lambda x:
+            x["boss"]["current"] == first["player"] and (x["boss"]["phase"], x["boss"]["round"]) != phase)
+        if before["boss"]["round"] > 0:
+            break
+        wait_for(lambda: client.query("return projection();"), 5, lambda v: v["current"] == first["player"])
+    boss, caster = before["boss"], before["caster"]
+    if (len(boss["shots"]) != 1 or before["live"] != [boss["shots"][0]["entity"]] or boss["action"]
+            or caster["action"] or len(set(caster["summons"])) != 4 or before["charge"] != 1
+            or before["owners"] != [facts["evoker"]] * 4):
+        raise AssertionError("expected a paid in-flight skull and four bound Vexes at a player boundary")
+    shot = boss["shots"][0]
+    entry["operationId"] = shot["step"]
+    facts["generation"] = server.query("return String(runtime.generation());")
+    server.api.eval('AutoJS.command("save-all flush")')
+    server.close()
+    client.close()
+    game_port = port()
+    server = Game(stack, run, "server", game_port, seed)
+    client = Game(stack, run, "TrialOne", game_port, seed)
+    facts["restored"] = wait_for(lambda: server.query(script("scenarios/recovery")), 18,
+        lambda v: v["encounter"] == first["encounter"] and not v["recovering"])
+    wait_for(lambda: client.query("return projection();"), 12, lambda v: v["encounter"] == first["encounter"]
+             and v["current"] == first["player"] and v["screen"] == "null")
+    resumed = facts["resumed"] = server.query(query)
+    if (facts["generation"] == facts["restored"]["generation"] or resumed["live"] != before["live"]
+            or resumed["charge"] != 1 or resumed["owners"] != before["owners"] or resumed["caster"]["action"]
+            or set(resumed["caster"]["summons"]) != set(caster["summons"])
+            or any(boss[k] != resumed["boss"][k] for k in ("action","shots","round","order","hp","current"))):
+        raise AssertionError("in-flight shot, summon ownership, initiative or resources changed at login")
+    client.query("return endTurn();")
+    after = facts["after"] = wait_for(lambda: server.query(query), 20, lambda x:
+        x["boss"]["round"] > boss["round"] and x["boss"]["current"] == first["player"])
+    contacts = [op for op in after["boss"]["ops"] if op["kind"] == "ENVIRONMENT" and op["source"] == shot["entity"]]
+    if (len(contacts) != 1 or contacts[0]["parent"] != shot["step"] or contacts[0]["status"] != "COMPLETED"
+            or shot["entity"] in after["live"] or not any(op["parent"] == contacts[0]["id"]
+            and op["kind"] == "DAMAGE" and op["status"] == "COMPLETED" for op in after["boss"]["ops"])):
+        raise AssertionError("restored skull failed to settle once under original launch")
+    entry.update(status="PASS", reason="")
+    server.query("return cleanup();")
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--suite", default="all", choices=["all", "character", "multiplayer", "recovery"])
-    parser.add_argument("--mob")
+    parser.add_argument("--mob", action="append")
     parser.add_argument("--failed-only", action="store_true")
     parser.add_argument("--seed", type=int, default=1953)
     options = parser.parse_args()
@@ -457,9 +926,9 @@ def main():
             stale.add(key)
     if stale or len(definitions) != len(mobs):
         parser.error("missing or stale scenarios: " + str(sorted(stale)))
-    if options.mob and options.mob not in manifest:
+    if options.mob and not set(options.mob).issubset(manifest):
         parser.error("unknown mob")
-    selection = [options.mob] if options.mob else list(manifest) if options.suite == "all" else []
+    selection = list(dict.fromkeys(options.mob)) if options.mob else list(manifest) if options.suite == "all" else []
     if options.failed_only:
         index = BUILD / ("latest-" + options.suite + ".json")
         if not index.exists():
@@ -486,11 +955,15 @@ def main():
     char = row("character", "creation", "level 1 fighter, 13 HP, six starting items")
     if options.suite == "multiplayer":
         extra = row("multiplayer", "consent", "decline, accept, enforce turn owner and sync both clients")
+        resumed = row("multiplayer", "merged_restart", "staggered rejoin and turn advance after restart")
+        merge = row("multiplayer", "merge", "two separate fields, paid movement, environment merge and matching rosters")
         conflicts = row("multiplayer", "conflicts", "replay once, reject conflicting payload and stale turn")
     if options.suite == "recovery":
         extra = row("recovery", "resume", "same active encounter in a new server process and next round")
         restored = row("recovery", "character", "same character and inventory after restart")
-        branches = {"fuse": row("recovery", "fuse", "armed fuse survives restart and fires once"),
+        branches = {"flight": row("recovery", "flight", "in-flight Wither skull and four summoned Vexes"),
+                    "channel": row("recovery", "channel", "paid laser survives restart and settles once at next turn"),
+                    "fuse": row("recovery", "fuse", "armed fuse survives restart and fires once"),
                     "reload": row("recovery", "reload", "active content stays pinned after reload and restart")}
     checks, strikes, variants = {}, {}, {}
     for key in selection:
@@ -511,7 +984,7 @@ def main():
             if options.suite in ("multiplayer", "recovery"):
                 try:
                     if options.suite == "multiplayer":
-                        multiplayer(stack, run, server, client, game_port, options.seed, extra, conflicts)
+                        multiplayer(stack, run, server, client, game_port, options.seed, extra, conflicts, merge, resumed)
                     else:
                         recovery(stack, run, server, client, options.seed, extra, restored, branches,
                                  manifest["minecraft:creeper"]["setup"])
@@ -534,6 +1007,10 @@ def main():
                             reason="" if ammo == [5, 5] else "arrow stack changed", operationId=operation, observed=ammo)
                     for action in definitions[key]["actions"]:
                         strikes[key, action["id"]]["seed"] = scenario_seed
+                        if action["id"] in ("open", "mirror", "blind") and action["id"] in entry["observed"]:
+                            applied = entry["observed"][action["id"]]
+                            strikes[key, action["id"]].update(observed=applied, operationId=applied["id"], status="PASS", reason="")
+                            continue
                         if "curse" in entry["observed"] and action["id"] == "curse":
                             curse = entry["observed"]["curse"]
                             fatigue = entry["observed"]["server"]["fatigue"]
@@ -560,6 +1037,9 @@ def main():
                             except Exception as error:
                                 branch.update(status="FAIL", reason=str(error)[:400])
                             continue
+                        if entry["observed"].get("shot"):
+                            verify_special(client, entry["observed"], action, strikes[key, action["id"]])
+                            continue
                         if action.get("combo"):
                             attacks = [op for op in entry["observed"]["server"]["ops"]
                                        if op["kind"] == "DAMAGE"]
@@ -584,13 +1064,17 @@ def main():
                             continue
                         # A miss or fallback melee never proves a species-specific damage profile.
                         if (action["kind"] not in ("ATTACK", "CHANNEL") or
-                                action.get("condition") and key not in ("minecraft:husk", "minecraft:cave_spider") or
+                                action.get("condition") and key not in ("minecraft:husk", "minecraft:cave_spider", "minecraft:wither_skeleton") or
                                 action.get("combo") or action["kind"] == "ATTACK" and action["range"] > 0):
                             continue
                         hits = [op for op in entry["observed"]["server"]["ops"] if op["kind"] == "DAMAGE"
                                 and op["reason"].split()[0] == action["id"] and op["hit"]]
                         if not hits:
                             continue
+                        if key == "minecraft:wither_skeleton":
+                            status = entry["observed"]["server"]["wither"]
+                            if not status or status[0] != 0 or status[1] <= 0:
+                                raise AssertionError("missing Wither I")
                         if key == "minecraft:husk":
                             if not hits[0]["save"] or hits[0]["save"]["success"]:
                                 continue
@@ -616,7 +1100,35 @@ def main():
                         raise
                 print(key, entry["status"], entry["reason"][:140], flush=True)
                 save(run, rows)
-                for variant in ("gaze_exclusion", "silence", "occlusion", "venom_stabilization", "weapon", "swimming_approach"):
+                for variant in ("sonic_boom", "fireball_volley", "acid_breath", "drink", "teleport",
+                                "close", "tail", "trident", "blue_wither_head", "fang_line", "jump", "sniff"):
+                    if (key, variant) not in strikes:
+                        continue
+                    branch = strikes[key, variant]
+                    if branch["status"] == "PASS":
+                        continue
+                    try:
+                        result = battle(server, client, key, manifest[key]["setup"], options.seed, branch["observed"], variant)
+                        if variant in ("drink", "teleport", "close", "jump", "sniff"):
+                            branch.update(status="PASS", reason="", operationId=result)
+                            continue
+                        action = next(a for a in definitions[key]["actions"] if a["id"] == variant)
+                        observation = branch["observed"]
+                        verify_special(client, observation, action, branch)
+                        if variant == "blue_wither_head":
+                            burst = next(a for a in definitions[key]["actions"] if a["id"] == "blue_burst")
+                            verify_special(client, observation, burst, strikes[key, "blue_burst"])
+                        if variant == "fang_line" and not observation["server"]["fangs"]:
+                            raise AssertionError("no native fangs observed")
+                    except Exception as exc:
+                        branch.update(status="FAIL", reason=str(exc)[:450])
+                    finally:
+                        if variant == "close":
+                            server.query('AutoJS.command("item replace entity TrialOne weapon.mainhand with minecraft:air");return true;')
+                        server.query("return cleanup();")
+                        wait_for(lambda: client.query("return projection();"), 5, lambda x: not x["encounter"])
+                    save(run, rows)
+                for variant in ("gaze_exclusion", "silence", "occlusion", "venom_stabilization", "weapon", "swimming_approach", "breath_approach", "split", "water_contact", "spear", "deflection", "water_charge"):
                     branch = (strikes if variant == "weapon" else variants).get((key, variant))
                     if not branch:
                         continue
@@ -634,6 +1146,8 @@ def main():
                     except Exception as exc:
                         branch.update(status="FAIL", reason=str(exc)[:450])
                     finally:
+                        if variant == "deflection":
+                            server.query('AutoJS.command("item replace entity TrialOne weapon.mainhand with minecraft:air");return true;')
                         server.query("return cleanup();")
                         wait_for(lambda: client.query("return projection();"), 5, lambda x: not x["encounter"])
                     save(run, rows)

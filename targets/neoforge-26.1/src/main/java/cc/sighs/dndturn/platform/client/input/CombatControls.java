@@ -344,7 +344,7 @@ public final class CombatControls {
         graphics.text(game.font, "DNDTurn " + phase + "  round " + state.round()
             + (myTurn ? "  YOUR TURN" : ""), 8, 8, 0xFFFFFF);
         graphics.text(game.font, "Action " + (state.action() ? "1" : "0")
-            + "  Move " + state.movementTicks() + "  Reaction " + (state.reaction() ? "1" : "0")
+            + "  Bonus " + (state.bonus() ? "1" : "0") + "  Move " + state.movementTicks() + "  Reaction " + (state.reaction() ? "1" : "0")
             + "  Env " + state.environmentRemaining(), 8, 20, 0xFFFFFF);
         graphics.text(game.font, START.getTranslatedKeyMessage().getString() + " start  "
             + EXIT.getTranslatedKeyMessage().getString() + " exit  "

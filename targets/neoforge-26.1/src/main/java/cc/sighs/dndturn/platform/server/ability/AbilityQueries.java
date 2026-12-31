@@ -19,7 +19,7 @@ public final class AbilityQueries {
     public AbilityQueries(MinecraftSnapshotCapture snapshots) { this.snapshots = Objects.requireNonNull(snapshots); }
     public static AbilityQueries forActor(LiveActorContext actor) { return new AbilityQueries(MinecraftSnapshotCapture.forActor(actor)); }
     public enum Availability { EXECUTABLE, APPROACH_REQUIRED, TARGET_REQUIRED, RULE_BLOCKED, ADAPTER_MISSING, EVALUATION_DEFERRED }
-    public record Discovered(AbilityBinding binding, Availability availability, ActionFailure.Details failure) {}
+    public record Discovered(AbilityBinding binding, ActionIntent intent, Availability availability, ActionFailure.Details failure) {}
     public RuleResolver.Resolution evaluate(LiveActorContext actor, ActionIntent intent,
             StateView state, GrantEvidence expected, ResolutionContext.Stage stage) {
         var snapshot = snapshots.capture(actor, AbilityAdapterRegistry.definitions().require(intent));
@@ -43,22 +43,26 @@ public final class AbilityQueries {
             for (var binding : snapshot.abilities()) {
                 if (binding.definition().activation() != AbilityDefinition.Activation.MANUAL) continue;
                 if (target == null || !binding.targets().contains(target.kind())) {
-                    found.add(new Discovered(binding, Availability.TARGET_REQUIRED, ActionFailure.Details.NONE)); continue;
+                    found.add(new Discovered(binding, null, Availability.TARGET_REQUIRED, ActionFailure.Details.NONE)); continue;
                 }
                 try {
-                    var intent = binding.invocation(target);
-                    var result = query.evaluate(actor, snapshot, state, intent);
-                    Availability availability = switch (result.status()) {
-                        case ALLOWED -> Availability.EXECUTABLE;
-                        case REQUIRES_APPROACH -> Availability.APPROACH_REQUIRED;
-                        case REJECTED -> Availability.RULE_BLOCKED;
-                        case UNSUPPORTED -> Availability.ADAPTER_MISSING;
-                        case DEFERRED -> Availability.EVALUATION_DEFERRED;
-                    };
-                    found.add(new Discovered(binding, availability, result.accepted() ? ActionFailure.Details.NONE : ActionFailure.Details.REJECTED));
+                    var variants = AbilityAdapterRegistry.facts(binding.id()).candidates(actor, binding, target);
+                    if (variants.size() > 64) throw new IllegalArgumentException("too many ability variants");
+                    for (var intent : variants) {
+                        var result = query.evaluate(actor, snapshot, state, intent);
+                        Availability availability = switch (result.status()) {
+                            case ALLOWED -> Availability.EXECUTABLE;
+                            case REQUIRES_APPROACH -> Availability.APPROACH_REQUIRED;
+                            case REJECTED -> Availability.RULE_BLOCKED;
+                            case UNSUPPORTED -> Availability.ADAPTER_MISSING;
+                            case DEFERRED -> Availability.EVALUATION_DEFERRED;
+                        };
+                        found.add(new Discovered(binding, intent, availability, result.accepted()
+                                ? ActionFailure.Details.NONE : ActionFailure.Details.REJECTED));
+                    }
                 } catch (RuntimeException rejected) {
                     var failure = ActionFailure.classify(rejected);
-                    found.add(new Discovered(binding, failure.code() == ActionFailure.Code.EVALUATION_DEFERRED
+                    found.add(new Discovered(binding, null, failure.code() == ActionFailure.Code.EVALUATION_DEFERRED
                             ? Availability.EVALUATION_DEFERRED : Availability.RULE_BLOCKED, failure));
                 }
             }

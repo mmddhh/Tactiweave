@@ -35,8 +35,8 @@ class MobStandardizationTest {
         var empty = new FactSlice(Map.of(), Map.of());
         var snapshot = new ActorSnapshot(actor, instance, new ActorDefinition("test:actor", 1, Set.of(), empty, List.of(), ActorDefinition.Classification.unspecified(), Map.of()),
             new ActorSnapshot.Revision(UUID.randomUUID(), 0, CombatRules.RULES_REVISION), empty, List.of(binding));
-        var member = new MemberView(actor, 10, 0, 30, true, true, false, false, 0);
-        var other = new MemberView(target, 9, 0, 30, true, true, false, false, 0);
+        var member = new MemberView(actor, 10, 0, 30, true, true, true, false, false, 0);
+        var other = new MemberView(target, 9, 0, 30, true, true, true, false, false, 0);
         var encounter = new EncounterInput(UUID.randomUUID(), 0, EncounterPhase.ACTIVE, 1, actor, Map.of(actor, member, target, other));
         for (boolean player : List.of(false, true)) for (boolean targetPlayer : List.of(false, true))
             for (boolean hostile : List.of(false, true)) {

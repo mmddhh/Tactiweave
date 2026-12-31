@@ -72,6 +72,15 @@ public final class TacticalDamageContext {
         return frame != null && frame.target == target && frame.source == source;
     }
 
+    public interface Shell {
+        int dndturn$peek();
+    }
+
+    public static net.minecraft.world.entity.Entity currentAttacker(LivingEntity victim) {
+        Frame frame = CURRENT.get();
+        return frame != null && frame.target == victim && frame.operationId != null ? frame.source.getEntity() : null;
+    }
+
     public static UUID currentOperationId(LivingEntity target) {
         Frame frame = CURRENT.get();
         return frame != null && frame.target == target ? frame.operationId : null;

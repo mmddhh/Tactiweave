@@ -9,7 +9,8 @@ import java.util.Objects;
 import java.util.UUID;
 
 /** One participant's immutable content evidence, captured when the encounter starts. */
-public record ParticipantContent(UUID actor, String definitionId, int definitionVersion,
+public record ParticipantContent(UUID actor, UUID continuity, String entityType, String dimension,
+                                 String contentRevision, String definitionId, int definitionVersion,
                                  CharacterState character, CharacterClass characterClass,
                                  CharacterRace characterRace,
                                  cc.sighs.dndturn.domain.character.CreationOptions.Profession profession,
@@ -29,7 +30,8 @@ public record ParticipantContent(UUID actor, String definitionId, int definition
     public AttackProfile attackProfile() {
         if (mob == null) return null;
         for (var action : mob.actions()) {
-            if (action.kind() != cc.sighs.dndturn.domain.mob.MobAction.Kind.ATTACK || action.damage().isEmpty()) continue;
+            if (action.kind() != cc.sighs.dndturn.domain.mob.MobAction.Kind.ATTACK || action.range() > 0
+                    || action.activation() != cc.sighs.dndturn.domain.mob.MobAction.Activation.MAIN || action.damage().isEmpty()) continue;
             return new AttackProfile(action.attackBonus(),
                     new cc.sighs.dndturn.domain.mob.DamagePacket(action.damage()), action.magical());
         }
@@ -38,6 +40,10 @@ public record ParticipantContent(UUID actor, String definitionId, int definition
 
     public ParticipantContent {
         Objects.requireNonNull(actor);
+        Objects.requireNonNull(continuity);
+        if (entityType.isBlank() || dimension.isBlank() || contentRevision.isBlank()
+                || mob != null && !entityType.equals(mob.id()))
+            throw new IllegalArgumentException("invalid participant continuity evidence");
         Objects.requireNonNull(definitionId);
         Objects.requireNonNull(character);
         if (character.created() && (characterClass == null || characterRace == null

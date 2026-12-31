@@ -26,6 +26,8 @@ public final class BuiltinAdapters {
         VanillaAiFamilies.register();
         MovementPorts.register(new MovementPorts.Registration(
                 "dndturn:native_navigation", 1, 0, new NavigationMovementPort()));
+        MovementPorts.register(new MovementPorts.Registration("dndturn:flight", 1, 10,
+                new cc.sighs.dndturn.platform.server.builtin.mob.FlightMovement()));
         installed = true;
     }
 }

@@ -2,11 +2,12 @@ package cc.sighs.dndturn.domain.ability;
 
 import java.util.Objects;
 
-/** Cost and acceptance boundary are independent of operation kind. No new gameplay resource. */
+/** Cost and acceptance boundary are independent of operation kind. */
 public record ActionCost(Resource resource, CommitPoint commitPoint) {
-    public enum Resource { FREE, ACTION, MOVEMENT, REACTION }
+    public enum Resource { FREE, ACTION, BONUS, MOVEMENT, REACTION }
     public enum CommitPoint { LEGAL_ATTACK, ACCEPTED_EFFECT, MOVEMENT_OBSERVATION, FREE }
     public static final ActionCost ATTACK = new ActionCost(Resource.ACTION, CommitPoint.LEGAL_ATTACK);
+    public static final ActionCost BONUS = new ActionCost(Resource.BONUS, CommitPoint.ACCEPTED_EFFECT);
     public static final ActionCost USE = new ActionCost(Resource.ACTION, CommitPoint.ACCEPTED_EFFECT);
     public static final ActionCost MOVE = new ActionCost(Resource.MOVEMENT, CommitPoint.MOVEMENT_OBSERVATION);
     public static final ActionCost FREE = new ActionCost(Resource.FREE, CommitPoint.FREE);
@@ -19,5 +20,6 @@ public record ActionCost(Resource resource, CommitPoint commitPoint) {
             throw new IllegalArgumentException("cost boundary mismatch");
     }
     public boolean requiresAction() { return resource == Resource.ACTION; }
+    public boolean requiresBonus() { return resource == Resource.BONUS; }
     public boolean requiresReaction() { return resource == Resource.REACTION; }
 }

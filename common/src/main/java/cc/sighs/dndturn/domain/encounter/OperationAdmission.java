@@ -50,13 +50,11 @@ final class OperationAdmission {
                 || encounter.operations.childDepth(parent) >= 8
                 || encounter.operations.childrenByRoot.getOrDefault(encounter.operations.rootOf(parent), 0) >= 64) return false;
         var member = encounter.members.get(snapshot.owner());
-        if (member == null || definition.cost().requiresAction() && !member.economy.hasAction()
-                || definition.cost().requiresReaction() && !member.economy.hasReaction()
+        if (member == null || !member.economy.available(definition.cost())
                 || resourcePending(encounter, snapshot.owner(), definition.cost().resource())) return false;
         long nextVersion = Math.addExact(encounter.version, 1);
         if (definition.cost().commitPoint() == ActionCost.CommitPoint.LEGAL_ATTACK) {
-            if (definition.cost().requiresReaction()) member.economy.spendReaction();
-            else if (definition.cost().requiresAction()) member.economy.spendAction();
+            member.economy.spend(definition.cost());
         }
         encounter.operations.childrenByRoot.merge(encounter.operations.rootOf(parent), 1, Integer::sum);
         encounter.operations.register(snapshot);
@@ -66,7 +64,7 @@ final class OperationAdmission {
 
     /** Pending accepted-effect operations retain their claim without maintaining a second balance. */
     private boolean resourcePending(Encounter encounter, UUID actor, ActionCost.Resource resource) {
-        if (resource != ActionCost.Resource.ACTION && resource != ActionCost.Resource.REACTION) return false;
+        if (resource == ActionCost.Resource.FREE || resource == ActionCost.Resource.MOVEMENT) return false;
         return encounter.operations.pending.values().stream().anyMatch(operation -> operation.owner().equals(actor)
                 && operationCost(encounter, operation).resource() == resource
                 && operationCost(encounter, operation).commitPoint() == ActionCost.CommitPoint.ACCEPTED_EFFECT
@@ -125,8 +123,13 @@ final class OperationAdmission {
             UUID rootId = parent == null ? null : encounter.operations.rootOf(parent);
             boolean damage = OutcomePermits.authorizes(encounter, snapshot, parent, permitId);
             boolean reaction = parent != null && snapshot.kind() == OperationRecord.Kind.INTERRUPT
-                && encounter.phase == EncounterPhase.ACTIVE && encounter.operations.pending.containsKey(parent.operationId())
-                && (parent.kind() == OperationRecord.Kind.ATTACK || parent.kind() == OperationRecord.Kind.DAMAGE)
+                && encounter.operations.pending.containsKey(parent.operationId())
+                && (encounter.phase == EncounterPhase.ACTIVE
+                        && (parent.kind() == OperationRecord.Kind.ATTACK || parent.kind() == OperationRecord.Kind.DAMAGE)
+                    || encounter.phase == EncounterPhase.ENVIRONMENT && encounter.authorizedEnvironmentStep != null
+                        && (parent.kind() == OperationRecord.Kind.ATTACK
+                            || parent.kind() == OperationRecord.Kind.ENVIRONMENT && parent.parentId() != null)
+                        && !parent.owner().equals(parent.source()))
                 && snapshot.owner().equals(parent.target()) && Objects.equals(snapshot.target(), parent.owner())
                 && encounter.members.containsKey(snapshot.owner())
                 && snapshot.owner().equals(snapshot.source())
@@ -166,16 +169,16 @@ final class OperationAdmission {
         if (snapshot.kind() == OperationRecord.Kind.ATTACK
             && (snapshot.target() == null || !encounter.members.containsKey(snapshot.target())
                 || snapshot.target().equals(snapshot.owner()))) return false;
-        if (operationCost(encounter, snapshot).requiresAction() && !member.economy.hasAction()) return false;
-        if (snapshot.kind() == OperationRecord.Kind.PLAN && coordinator.abilities.require(snapshot.intent()).cost().requiresAction()
-            && !member.economy.hasAction()) return false;
+        var cost = operationCost(encounter, snapshot);
+        if (!member.economy.available(cost)) return false;
+        if (snapshot.kind() == OperationRecord.Kind.PLAN
+                && !member.economy.available(coordinator.abilities.require(snapshot.intent()).cost())) return false;
         int dash = snapshot.kind() == OperationRecord.Kind.DASH ? coordinator.turnScheduler.effectiveMovement(member) : 0;
         Math.addExact(member.economy.grant().initial(), dash);
         long nextVersion = Math.addExact(encounter.version, 1);
         Map<UUID, InitiativeRoll> initiativeRolls = encounter.phase == EncounterPhase.CANDIDATE
             && snapshot.kind() == OperationRecord.Kind.ATTACK ? coordinator.turnScheduler.sampleInitiatives(encounter) : Map.of();
-        if (operationCost(encounter, snapshot).requiresAction()
-            && operationCost(encounter, snapshot).commitPoint() == ActionCost.CommitPoint.LEGAL_ATTACK) member.economy.spendAction();
+        if (cost.commitPoint() == ActionCost.CommitPoint.LEGAL_ATTACK) member.economy.spend(cost);
         if (snapshot.kind() == OperationRecord.Kind.DODGE) member.dodging = true;
         if (snapshot.kind() == OperationRecord.Kind.DISENGAGE) member.disengaged = true;
         if (snapshot.kind() == OperationRecord.Kind.DASH) member.economy.grantDash(snapshot.operationId(), dash);

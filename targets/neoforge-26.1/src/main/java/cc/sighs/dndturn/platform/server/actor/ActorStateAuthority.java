@@ -235,6 +235,13 @@ public final class ActorStateAuthority {
                 && i.status() == cc.sighs.dndturn.domain.encounter.operation.TriggeredExecutionRecord.Status.PENDING);
     }
 
+    public boolean frightened(LivingEntity actor) {
+        return state(actor.getUUID()).runtime().effects().values().stream()
+                .filter(e -> e.definition().tags().contains("dndturn:frightened") && e.sourceActor() != null)
+                .anyMatch(e -> find(e.sourceActor()) instanceof LivingEntity source && source.isAlive()
+                        && actor.level() == source.level() && actor.hasLineOfSight(source));
+    }
+
     public boolean incapacitated(UUID actor) {
         return state(actor).runtime().effects().values().stream()
                 .anyMatch(e -> e.definition().tags().contains("dndturn:incapacitated"));

@@ -14,7 +14,6 @@ import cc.sighs.dndturn.domain.fact.FactSlice;
 import cc.sighs.dndturn.domain.fact.RuleFacts;
 import cc.sighs.dndturn.platform.server.action.ActionExecutionCoordinator;
 import cc.sighs.dndturn.platform.server.action.AbilityExecutors;
-import cc.sighs.dndturn.platform.server.action.MinecraftAbilityAdapter;
 import cc.sighs.dndturn.platform.server.actor.ActorDefinitions;
 import cc.sighs.dndturn.platform.server.entity.LiveActorContext;
 import cc.sighs.dndturn.platform.server.ai.AiDefinitions;
@@ -76,7 +75,7 @@ public final class GhastAbilities {
             "dndturn:ghast", 1, "Minecraft 26.1 / NeoForge 26.1.2.84 audited Ghast fireball")));
     }
 
-    private static final class Fireball extends MinecraftAbilityAdapter {
+    private static final class Fireball extends cc.sighs.dndturn.platform.server.builtin.mob.MonsterProjectiles {
         Fireball() { super(DEFINITION); }
 
         @Override
@@ -87,8 +86,7 @@ public final class GhastAbilities {
             if (!(actor.body() instanceof Ghast ghast)) return "not a Ghast";
             Entity raw = actor.level().getEntity(intent.target().entity());
             if (!(raw instanceof LivingEntity target) || !target.isAlive()
-                || !state.members().containsKey(target.getUUID()) || !ghast.hasLineOfSight(target)
-                || ghast.distanceToSqr(target) > 6 * 6) return "Ghast target unavailable";
+                || !state.members().containsKey(target.getUUID()) || !ghast.hasLineOfSight(target)) return "Ghast target unavailable";
             return null;
         }
 
@@ -105,11 +103,8 @@ public final class GhastAbilities {
             var mob = actions
                     .mobDefinition(execution.snapshot().encounterId(), actor.body());
             var direct = mob.actions().stream().filter(a -> a.id().equals("fireball")).findFirst().orElseThrow();
-            var burst = mob.actions().stream().filter(a -> a.id().equals("burst")).findFirst().orElseThrow();
-            var trace = actions.damage(actor, execution, target, direct, false);
-            if (trace != null) cc.sighs.dndturn.platform.server.builtin.mob.ContentMobActions.area(
-                    actions, actor, execution, target, burst);
-            actions.finishAction(actor.body(), execution, OperationRecord.Outcome.COMPLETED, "ghast fireball");
+            var detail = launch(actions, actor, execution, target, direct);
+            actions.finishAction(actor.body(), execution, OperationRecord.Outcome.COMPLETED, detail);
         }
 
         @Override

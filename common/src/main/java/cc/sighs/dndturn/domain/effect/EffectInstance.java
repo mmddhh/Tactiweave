@@ -7,9 +7,13 @@ import java.util.*;
 public record EffectInstance(UUID id, UUID sourceOperation, EffectDefinition definition, int stacks,
                         long remaining, long revision, int rank, UUID sourceActor, String sourceAbility,
                         long grantRevision, Focus focus) {
-    public record Focus(UUID ownerInstance, UUID target, UUID targetInstance, String action) {
+    public record Focus(UUID ownerInstance, UUID ownerContinuity, UUID target, UUID targetInstance,
+                        UUID targetContinuity, String action, String contentRevision, int abilityVersion) {
         public Focus {
             Objects.requireNonNull(ownerInstance);
+            Objects.requireNonNull(ownerContinuity);
+            Objects.requireNonNull(targetContinuity);
+            if (abilityVersion < 1 || contentRevision.isBlank()) throw new IllegalArgumentException("focus semantics");
             Objects.requireNonNull(target);
             Objects.requireNonNull(targetInstance);
             if (action == null || !action.matches("[a-z0-9_./-]{1,100}")) throw new IllegalArgumentException("focus action");

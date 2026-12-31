@@ -38,7 +38,7 @@ final class RuntimeCheckpoints {
                 .map(EncounterStateSnapshot.MergePlanState::capture).toList(),
             starts, exits, leases, coordinator.projectiles.quarantines(), coordinator.lifecycle.exitAuthorizations().snapshot(), coordinator.persistence.checkpoints(), coordinator.lifecycle.mergeBindings(), coordinator.projectiles.abilities(), coordinator.persistence.audits(),
             coordinator.vanillaEffects.owners(),coordinator.vanillaEffects.settlements(), coordinator.processes.snapshot(),
-            coordinator.actorStates.content().snapshot());
+            coordinator.actorStates.content().snapshot(), coordinator.runtimeDecisions.mobDecisions.snapshot(coordinator.engine));
     }
 
     void persistNow() {

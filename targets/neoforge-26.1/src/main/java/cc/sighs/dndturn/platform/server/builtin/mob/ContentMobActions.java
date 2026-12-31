@@ -42,7 +42,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.phys.AABB;
 
 /**
  * One bounded, data-driven executor for the attacks and area actions in the content mob table.
@@ -59,6 +58,31 @@ public final class ContentMobActions {
         OperationRecord.Kind.ATTACK, Map.of(ACTION_PARAM, Set.of("*")),
         AbilityDefinition.Learning.UNAVAILABLE);
 
+    private static final String SNIFF = "dndturn:sniff";
+    private static final AbilityDefinition SNIFF_DEFINITION = new AbilityDefinition(
+        SNIFF, 1, "Sniff", ActionIntent.Capability.USE_ITEM,
+        Set.of(ActionIntent.TargetKind.SELF), AbilityDefinition.Activation.MANUAL, ActionCost.USE,
+        RuleFacts.AVAILABILITY, SNIFF, AbilityDefinition.TargetPolicy.NATIVE_INTERACTION,
+        OperationRecord.Kind.USE_ITEM, Map.of(ACTION_PARAM, Set.of("sniff")), AbilityDefinition.Learning.UNAVAILABLE);
+    private static final EffectDefinition SCENT = new EffectDefinition("dndturn:scent", 1,
+            EffectDefinition.Clock.TURN_START, EffectDefinition.Stacking.REJECT, 1, false, true, List.of(), List.of(),
+            Set.of("dndturn:scent"), EffectDefinition.InstancePolicy.SINGLE_PER_TARGET,
+            EffectDefinition.Overflow.REJECT, EffectDefinition.Refresh.KEEP);
+
+    private static final String JUMP = "dndturn:content_jump";
+    private static final AbilityDefinition JUMP_DEFINITION = new AbilityDefinition(
+        JUMP, 1, "Leap", ActionIntent.Capability.USE_ITEM,
+        Set.of(ActionIntent.TargetKind.ENTITY), AbilityDefinition.Activation.MANUAL, ActionCost.FREE,
+        RuleFacts.AVAILABILITY, JUMP, AbilityDefinition.TargetPolicy.PVE_LIVING_MEMBER,
+        OperationRecord.Kind.USE_ITEM, Map.of(ACTION_PARAM, Set.of("jump")), AbilityDefinition.Learning.UNAVAILABLE);
+
+    private static final String BONUS = "dndturn:content_bonus";
+    private static final AbilityDefinition BONUS_DEFINITION = new AbilityDefinition(
+        BONUS, 1, "Monster bonus action", ActionIntent.Capability.USE_ITEM,
+        Set.of(ActionIntent.TargetKind.ENTITY), AbilityDefinition.Activation.MANUAL, ActionCost.BONUS,
+        RuleFacts.AVAILABILITY, BONUS, AbilityDefinition.TargetPolicy.PVE_LIVING_MEMBER,
+        OperationRecord.Kind.USE_ITEM, Map.of(ACTION_PARAM, Set.of("*")), AbilityDefinition.Learning.UNAVAILABLE);
+
     private static final EffectDefinition VENOM = new EffectDefinition("dndturn:paralyzing_venom", 1,
             EffectDefinition.Clock.TURN_END, EffectDefinition.Stacking.REJECT, 1, false, true, List.of(), List.of(),
             Set.of("dndturn:incapacitated", "dndturn:poisoned", "dndturn:paralyzed"),
@@ -68,10 +92,23 @@ public final class ContentMobActions {
 
     public static void register() {
         cc.sighs.dndturn.platform.server.ability.AbilityAdapterRegistry.effects().register(VENOM);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(MonsterProjectiles::damage);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(MobSpecials::preventSecondBite);
+        cc.sighs.dndturn.platform.server.ability.AbilityAdapterRegistry.effects().register(SCENT);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(MobSpecials::converted);
+        for (var effect : List.of(MobSpecials.MIRROR_COOLDOWN, MobSpecials.BLIND_COOLDOWN, MobSpecials.LAST_BLIND))
+            cc.sighs.dndturn.platform.server.ability.AbilityAdapterRegistry.effects().register(effect);
         NativeCrossbows.register();
         ChannelledAttack.register();
+        MobTurnEffects.register();
         cc.sighs.dndturn.platform.server.action.ArrowConditions.register();
-        AbilityExecutors.register(DEFINITION, new Adapter(), new Adapter());
+        for (var definition : List.of(DEFINITION, BONUS_DEFINITION, JUMP_DEFINITION, SNIFF_DEFINITION)) {
+            var adapter = new Adapter(definition);
+            AbilityExecutors.register(definition, adapter, adapter);
+        }
+        AiDefinitions.SEMANTICS.register(new AiAbilitySemantics.Key(SNIFF, 1), Set.of(AiAffordance.CONTROL));
+        AiDefinitions.SEMANTICS.register(new AiAbilitySemantics.Key(JUMP, 1), Set.of(AiAffordance.CONTROL));
+        AiDefinitions.SEMANTICS.register(new AiAbilitySemantics.Key(BONUS, 1), Set.of(AiAffordance.CONTROL));
         AiDefinitions.SEMANTICS.register(new AiAbilitySemantics.Key(ACTION, 1),
             Set.of(AiAffordance.DAMAGE, AiAffordance.MELEE, AiAffordance.RANGED, AiAffordance.AREA));
         ActorDefinitions.register(new ActorDefinitions.Provider() {
@@ -84,10 +121,21 @@ public final class ContentMobActions {
             public ActorDefinition definition(LiveActorContext actor) {
                 MobDefinition content = contentDefinition(actor);
                 if (content == null) throw new IllegalStateException("content definition disappeared: " + actor.id());
-                var groups = content.actions().stream().anyMatch(NativeCrossbows::matches)
+                var groups = content.actions().stream().anyMatch(a -> NativeCrossbows.matches(a) || a.id().equals("arrow"))
                         ? Set.of("dndturn:native_archers") : Set.<String>of();
+                var grants = new java.util.ArrayList<EffectDefinition.Grant>();
+                grants.add(new EffectDefinition.Grant(ACTION, 1));
+                if (content.actions().stream().anyMatch(a -> a.activation() == MobAction.Activation.JUMP))
+                    grants.add(new EffectDefinition.Grant(JUMP, 1));
+                if (content.senses().sound() && content.actions().stream().anyMatch(a -> a.id().equals("sniff")))
+                    grants.add(new EffectDefinition.Grant(SNIFF, 1));
+                if (content.passives().contains(MobDefinition.Trait.PHASING))
+                    grants.add(new EffectDefinition.Grant(MobTurnEffects.PHASE_END, 1));
+                if (MobTurnEffects.applies(content)) grants.add(new EffectDefinition.Grant(MobTurnEffects.READY, 1));
+                if (content.actions().stream().anyMatch(a -> a.activation() == MobAction.Activation.BONUS))
+                    grants.add(new EffectDefinition.Grant(BONUS, 1));
                 return new ActorDefinition(ACTOR, 1, groups, new FactSlice(Map.of(), Map.of()),
-                    List.of(new EffectDefinition.Grant(ACTION, 1)),
+                    grants,
                     ActorDefinition.Classification.unspecified(), Map.of());
             }
         });
@@ -100,67 +148,86 @@ public final class ContentMobActions {
         AiPlanner.register("dndturn:mob_action", ContentMobActions::plan);
     }
 
-    private static AiPlanner.Decision plan(cc.sighs.dndturn.domain.ai.AiDecisionContext context) {
-        if (!context.actionAvailable()) return new AiPlanner.EndTurn("NO_ACTION");
-        MobDefinition definition = context.mob();
-        if (definition == null) {
-            LOGGER.warn("content AI missing definition for {}", context.actor().actor());
-            return nativeFallback(context, "NO_CONTENT_DEFINITION");
-        }
-        var target = context.perception().actors().stream()
-            .filter(t -> t.visible() && t.nativeAttackable() && context.hostile().contains(t.id()))
-            .min(Comparator.comparingDouble(PerceptionSnapshot.ObservedActor::distanceSquared)
-                .thenComparing(PerceptionSnapshot.ObservedActor::id)).orElse(null);
-        if (target == null) return nativeFallback(context, "NO_TARGET");
-        if (context.options().stream().anyMatch(o -> o.target().equals(target.id()) && o.available()
-                && o.binding().id().equals(cc.sighs.dndturn.platform.server.action.EquippedRanged.ID)))
-            return nativeFallback(context, "EQUIPPED_RANGED");
-        double distance = Math.sqrt(target.bodyGapSquared());
-        var previous = context.runtime().memory().known(target.id(), context.runtime().round());
-        // Prefer an available debuff against a previously observed target before repeating a channel.
-        var action = definition.actions().stream()
-                .filter(a -> previous != null && previous.observedRound() < context.runtime().round()
-                        && a.kind() == MobAction.Kind.SAVE_AREA && a.condition() != null && a.damage().isEmpty()
-                        && !context.depleted().contains(a.id()) && distance <= a.maximumRange())
-                .findFirst().orElseGet(() -> choose(definition, distance, context.depleted()));
-        if (action != null) {
-            var option = context.options().stream()
-                .filter(o -> o.target().equals(target.id()) && o.available() && o.binding().id().equals(ACTION))
-                .findFirst().orElse(null);
-            var binding = option == null ? context.actor().abilities().stream()
-                .filter(b -> b.id().equals(ACTION) && b.version() == 1).findFirst().orElse(null) : null;
-            if (option != null || binding != null) {
-                var source = option != null ? option.binding().source() : binding.source();
-                var targetIntent = new ActionIntent.Target(ActionIntent.TargetKind.ENTITY, context.dimension(),
-                    target.id(), null, -1, 0, 0, 0);
-                LOGGER.debug("content AI {} -> {} on {}", definition.id(), action.id(), target.id());
-                return new AiPlanner.Propose(new ActionIntent(ACTION, 1, source.hand(),
-                    ActionIntent.Capability.USE_ITEM, targetIntent, source.item(),
-                    source, null, CombatRules.RULES_REVISION,
-                    Map.of(ACTION_PARAM, action.id())));
-            }
-        }
-        return nativeFallback(context, action == null ? "NO_CONTENT_IN_RANGE" : "NO_CONTENT_OPTION");
+    private record Choice(ActionIntent intent, double benefit, long sequence, boolean preferred, int recharge, double move) {
+        static final Comparator<Choice> ORDER = Comparator.comparingLong(Choice::sequence).reversed()
+                .thenComparing(Comparator.comparingDouble(Choice::benefit).reversed())
+                .thenComparing(c -> !c.preferred()).thenComparingInt(Choice::recharge)
+                .thenComparingDouble(Choice::move).thenComparing(c -> c.intent().behaviorId())
+                .thenComparing(c -> c.intent().parameters().getOrDefault(ACTION_PARAM, ""))
+                .thenComparing(c -> c.intent().target().entity());
     }
 
-    /** Keep vanilla adapters usable when the content table has no usable action at this distance. */
-    private static AiPlanner.Decision nativeFallback(cc.sighs.dndturn.domain.ai.AiDecisionContext context, String reason) {
-        var option = context.options().stream()
-            .filter(o -> o.available() && !o.binding().id().equals(ACTION))
-            .filter(o -> o.semantics().contains(AiAffordance.DAMAGE) || o.semantics().contains(AiAffordance.CONTROL)
-                || o.semantics().contains(AiAffordance.DEBUFF)).findFirst().orElse(null);
-        if (option != null) {
-            var target = new ActionIntent.Target(ActionIntent.TargetKind.ENTITY, context.dimension(),
-                option.target(), null, -1, 0, 0, 0);
-            return new AiPlanner.Propose(option.binding().invocation(target));
+    private static AiPlanner.Decision plan(cc.sighs.dndturn.domain.ai.AiDecisionContext context) {
+        var targets = new java.util.HashMap<UUID, PerceptionSnapshot.ObservedActor>();
+        for (var t : context.perception().actors())
+            if (t.visible() && t.nativeAttackable() && context.hostile().contains(t.id())) targets.put(t.id(), t);
+        Choice best = null;
+        for (var option : context.options()) {
+            var target = targets.get(option.target());
+            if (!option.available() || target == null) continue;
+            var intent = option.intent();
+            var action = actionFor(context.mob(), intent);
+            double gap = Math.sqrt(target.bodyGapSquared());
+            double move = option.approach() ? Math.max(0.5, gap - (action == null ? 1 : action.maximumRange())) : 0;
+            int recharge = 0;
+            double value;
+            if (action != null) {
+                recharge = action.rechargeMin();
+                value = expected(action);
+                if (!action.combo().isEmpty()) {
+                    value = 0;
+                    for (String id : action.combo())
+                        value += expected(context.mob().actions().stream().filter(a -> a.id().equals(id)).findFirst().orElseThrow());
+                }
+                if (action.kind() == MobAction.Kind.SPECIAL) value = switch (action.id()) {
+                    case "drink", "close", "open" -> 100;
+                    case "teleport", "jump" -> 50;
+                    case "mirror" -> 15;
+                    default -> 12;
+                };
+                if (action.kind() == MobAction.Kind.SUMMON) value = 4 * action.summonCount();
+                if (action.condition() != null) {
+                    var known = context.runtime().memory().known(target.id(), context.runtime().round());
+                    value += known != null && known.observedRound() < context.runtime().round()
+                            ? Math.min(20, action.durationRounds()) : 3;
+                }
+                if (option.areaBenefit() != 0) value += Math.max(1, value) * option.areaBenefit();
+                if (value < 0) continue;
+                if (action.reach() > 0 && !option.approach()) value += 5;
+                if (!action.combo().isEmpty() && !option.approach()) value += 30;
+                if (action.id().equals("fang_line") && gap <= .5) value += 8;
+                if (action.id().equals("tail") && !option.approach() && target.distanceSquared() >= 9) value += 35;
+                if (action.id().equals("acid_breath") && gap <= 2) value *= .25;
+                if (action.id().equals("sonic_boom") && !option.approach() && gap > 1) value += 10;
+                if (action.range() > 0 && gap > action.range()) value *= .6;
+            } else if (option.binding().id().equals(cc.sighs.dndturn.platform.server.action.EquippedRanged.ID)) {
+                value = 10;
+            } else if (option.semantics().contains(AiAffordance.DAMAGE)) {
+                value = 1;
+            } else continue;
+            var choice = new Choice(intent, value - move, target.evidence().sequence(), target.currentTarget(), recharge, move);
+            if (best == null || Choice.ORDER.compare(choice, best) < 0) best = choice;
         }
-        if (context.movementOpportunity() != null) return new AiPlanner.Propose(context.movementOpportunity());
-        return new AiPlanner.EndTurn(reason);
+        if (best != null) return new AiPlanner.Propose(best.intent());
+        if (context.actionAvailable() && context.runtime().round() > 1 && targets.isEmpty()) {
+            for (var option : context.options())
+                if (option.available() && SNIFF.equals(option.binding().id())) return new AiPlanner.Propose(option.intent());
+        }
+        if (context.movementOpportunity() != null)
+            return new AiPlanner.Propose(context.movementOpportunity());
+        return new AiPlanner.EndTurn("NO_LEGAL_CANDIDATE");
+    }
+
+    private static double expected(MobAction action) {
+        double damage = action.damage().stream().mapToDouble(part ->
+                part.flatBonus() + part.dice() * (part.sides() + 1) / 2.0).sum();
+        if (action.kind() != MobAction.Kind.ATTACK) return damage;
+        return damage * Math.clamp((21 + action.attackBonus() - 12) / 20.0, .05, .95);
     }
 
     private static boolean supported(MobAction action) {
-        return action.kind() == MobAction.Kind.ATTACK && !NativeCrossbows.matches(action) || action.kind() == MobAction.Kind.SAVE_AREA
-            || action.kind() == MobAction.Kind.SUMMON || action.kind() == MobAction.Kind.CHANNEL;
+        return action.activation() != MobAction.Activation.FOLLOW_UP
+                && !NativeCrossbows.matches(action) && !action.id().equals("arrow");
     }
 
     static MobDefinition contentDefinition(LiveActorContext actor) {
@@ -169,22 +236,70 @@ public final class ContentMobActions {
         return runtime == null ? null : runtime.actorStates().content().configuredMob(encounter, actor.body());
     }
 
-    static MobAction choose(MobDefinition definition, double distance, Set<String> depleted) {
-        var ready = definition.actions().stream().filter(ContentMobActions::supported)
-                .filter(a -> !depleted.contains(a.id())).toList();
-        return ready.stream().filter(a -> distance <= a.maximumRange()).findFirst()
-                .orElseGet(() -> ready.stream().filter(a -> a.kind() != MobAction.Kind.SUMMON)
-                        .max(Comparator.comparingDouble(MobAction::maximumRange)).orElse(null));
-    }
+    private static final class Adapter extends MonsterProjectiles {
+        Adapter(AbilityDefinition definition) { super(definition); }
 
-    private static final class Adapter extends MinecraftAbilityAdapter {
-        Adapter() { super(DEFINITION); }
+        private boolean granted(MobAction action) {
+            if (action.id().equals("sniff")) return id().equals(SNIFF) && action.kind() == MobAction.Kind.SPECIAL
+                    && action.activation() == MobAction.Activation.MAIN;
+            return supported(action) && id().equals(switch (action.activation()) {
+                case JUMP -> JUMP;
+                case BONUS -> BONUS;
+                default -> ACTION;
+            });
+        }
+
+        @Override
+        public int areaBenefit(LiveActorContext actor, ActionIntent intent, List<PerceptionSnapshot.ObservedActor> visible) {
+            var definition = contentDefinition(actor);
+            var action = actionFor(definition, intent);
+            if (action == null || !(actor.level().getEntity(intent.target().entity()) instanceof LivingEntity target)) return 0;
+            var burst = switch (action.id()) {
+                case "wither_head" -> "wither_burst";
+                case "blue_wither_head" -> "blue_burst";
+                case "fireball" -> "burst";
+                default -> null;
+            };
+            if (burst != null)
+                action = definition.actions().stream().filter(a -> burst.equals(a.id())).findFirst().orElse(action);
+            if (action.shape() == MobAction.Shape.SINGLE) return 0;
+            var geometry = AttackGeometry.aim(actor.body(), actor.body().position(), target, action);
+            int benefit = 0;
+            for (var sample : visible) {
+                if (sample.id().equals(target.getUUID())
+                        || !(actor.level().getEntity(sample.id()) instanceof LivingEntity other)
+                        || !other.isAlive() || !geometry.hits(other, target)) continue;
+                if (sample.evidence().relations().contains(PerceptionSnapshot.Relation.HOSTILE)) benefit++;
+                else if (action.creatures()) benefit -= 2;
+            }
+            return benefit;
+        }
+
+        @Override
+        public List<ActionIntent> candidates(LiveActorContext actor,
+                cc.sighs.dndturn.domain.ability.AbilityBinding binding, ActionIntent.Target target) {
+            var definition = contentDefinition(actor);
+            if (definition == null) return List.of();
+            var source = binding.source();
+            return definition.actions().stream().filter(this::granted)
+                    .map(a -> new ActionIntent(binding.id(), binding.version(), source.hand(), binding.kind(),
+                            target, source.item(), source, null, CombatRules.RULES_REVISION, Map.of(ACTION_PARAM, a.id())))
+                    .toList();
+        }
 
         @Override
         public String unavailable(LiveActorContext actor, ActionIntent intent, StateView state) {
             MobDefinition def = contentDefinition(actor);
             MobAction action = actionFor(def, intent);
-            if (action == null || !supported(action)) return "unknown content action";
+            if (action == null || !granted(action)) return "unknown content action";
+            if (id().equals(SNIFF))
+                return def.senses().sound() && actor.state().runtime().effects().values().stream()
+                        .noneMatch(e -> e.definition().equals(SCENT)) ? null : "scent pending";
+            if (action.kind() == MobAction.Kind.SUMMON && !(actor.level().getEntity(intent.target().entity()) instanceof ServerPlayer))
+                return "summon requires a player opponent";
+            if (action.id().equals("trident") && !actor.body().getMainHandItem().is(net.minecraft.world.item.Items.TRIDENT))
+                return "held trident required";
+            if (action.id().equals("blue_wither_head") && !blueReady(actor)) return "blue skull not charged";
             if (action.kind() == MobAction.Kind.CHANNEL && ChannelledAttack.active(actor.state()))
                 return "already concentrating";
             if (actor.state().persistent().resources().getOrDefault(action.rechargeKey(), 0.0) > 0)
@@ -193,6 +308,7 @@ public final class ContentMobActions {
             if (!(raw instanceof LivingEntity target) || !target.isAlive()
                 || !state.members().containsKey(target.getUUID()) || action.kind() != MobAction.Kind.SUMMON
                     && !actor.body().hasLineOfSight(target)) return "content target unavailable";
+            if (!MobSpecials.available(actor, target, state, action)) return "special action unavailable";
             return null;
         }
 
@@ -201,10 +317,11 @@ public final class ContentMobActions {
 
         @Override
         public boolean canExecute(LiveActorContext actor, ActionIntent intent, net.minecraft.world.phys.Vec3 feet) {
+            if (id().equals(SNIFF)) return intent.target().kind() == ActionIntent.TargetKind.SELF;
             Entity raw = actor.level().getEntity(intent.target().entity());
             MobAction action = actionFor(contentDefinition(actor), intent);
             return action != null && raw instanceof LivingEntity living && living.isAlive()
-                && (action.kind() == MobAction.Kind.SUMMON || BodyDistance.squared(actor.body().getBoundingBox().move(feet.subtract(actor.body().position())), living.getBoundingBox()) <= action.maximumRange() * action.maximumRange());
+                && (action.kind() == MobAction.Kind.SPECIAL || AttackGeometry.aim(actor.body(), feet, living, action).reaches(living));
         }
 
         @Override
@@ -220,6 +337,17 @@ public final class ContentMobActions {
             MobAction action = actionFor(def, execution.snapshot().intent());
             if (def == null || action == null) throw new IllegalStateException("content action disappeared");
             LOGGER.debug("content action start actor={} action={}", actor.id(), action.id());
+            if (id().equals(SNIFF)) {
+                var states = ServerRuntime.encounters(actor.level().getServer()).actorStates();
+                var revision = states.state(actor.id()).revision();
+                var effect = new cc.sighs.dndturn.domain.effect.EffectInstance(UUID.randomUUID(),
+                        execution.actionOperation(), SCENT, 1, 2, revision + 1, 1, actor.id(), SNIFF);
+                states.command(actor, new cc.sighs.dndturn.domain.actor.ActorStates.Command(UUID.randomUUID(),
+                        actor.id(), revision, List.of(new cc.sighs.dndturn.domain.actor.ActorStates.Apply(effect)),
+                        execution.actionOperation()));
+                actions.finishAction(actor.body(), execution, OperationRecord.Outcome.COMPLETED, "action=sniff");
+                return;
+            }
             LivingEntity target = (LivingEntity) actor.level().getEntity(execution.snapshot().intent().target().entity());
             if (action.rechargeMin() > 0) {
                 var current = actor.state();
@@ -231,7 +359,15 @@ public final class ContentMobActions {
                                 actor.id(), current.revision(), List.of(debit)));
             }
             String detail;
-            if (action.kind() == MobAction.Kind.CHANNEL) {
+            if (action.kind() == MobAction.Kind.SPECIAL) {
+                var state = ServerRuntime.encounters(actor.level().getServer()).state(execution.snapshot().encounterId());
+                boolean applied = MobSpecials.execute(actor, target, state, action);
+                if (applied) MobSpecials.spellCast(actor, target, execution, action, actions.roundTicks(execution));
+                if (!applied) execution.recordOutcome(OperationRecord.Outcome.PARTIAL);
+                detail = "action=" + action.id() + " applied=" + applied;
+            } else if (MonsterProjectiles.projectile(action)) {
+                detail = launch(actions, actor, execution, target, action);
+            } else if (action.kind() == MobAction.Kind.CHANNEL) {
                 ChannelledAttack.begin(actor, target, execution, action);
                 detail = "channel=" + action.id();
             } else if (action.kind() == MobAction.Kind.SUMMON) {
@@ -259,12 +395,15 @@ public final class ContentMobActions {
         for (var id : sequence) {
             var strike = definition.actions().stream().filter(a -> a.id().equals(id)).findFirst().orElseThrow();
             if (!actions.legalDamageTarget(execution, target, false) || !actor.body().hasLineOfSight(target)
-                    || Math.sqrt(BodyDistance.squared(actor.body().getBoundingBox(), target.getBoundingBox())) > strike.maximumRange()) break;
+                    || !AttackGeometry.aim(actor.body(), actor.body().position(), target, strike).reaches(target)) break;
             boolean pack = definition.passives().contains(MobDefinition.Trait.PACK_TACTICS)
                     && adjacentAlly(actor, execution, target);
             var trace = actions.damage(actor, execution, target, strike, pack);
             attempts++;
             if (trace == null) break;
+            if (strike.id().equals("gore") && trace.hit() && trace.vanillaAccepted() && target.isAlive()
+                    && actions.legalDamageTarget(execution, target, false))
+                MobSpecials.gore(actor, target, execution, definition);
             if (definition.passives().contains(MobDefinition.Trait.STABILIZING_VENOM)) {
                 var survival = trace.evidence().survival();
                 if (survival != null && survival.stabilizedByVenom() && trace.vanillaAccepted()
@@ -298,30 +437,18 @@ public final class ContentMobActions {
 
     public static String area(ActionExecutionCoordinator actions, LiveActorContext actor,
                               ActionExecutionCoordinator.Execution execution, LivingEntity center, MobAction action) {
-        var origin = actor.body().getBoundingBox().getCenter();
-        var point = center.getBoundingBox().getCenter();
-        var direction = point.subtract(origin).normalize();
-        var end = origin.add(direction.scale(action.range()));
-        var box = action.shape() == MobAction.Shape.LINE ? new AABB(origin, end).inflate(action.radius())
-                : center.getBoundingBox().inflate(action.radius());
+        var geometry = AttackGeometry.aim(actor.body(), actor.body().position(), center, action);
         var state = ServerRuntime.encounters(actor.level().getServer()).state(execution.snapshot().encounterId());
+        if (action.id().equals("fang_line") && !MobSpecials.fangs(actor, geometry, state)) {
+            execution.recordOutcome(OperationRecord.Outcome.PARTIAL);
+            return "action=fang_line spawn failed";
+        }
         int affected = 0;
         for (UUID id : state.order()) {
             if (!(actor.level().getEntity(id) instanceof LivingEntity target)
                     || !actions.legalDamageTarget(execution, target, action.creatures())) continue;
             var pos = target.getBoundingBox().getCenter();
-            if (!box.contains(pos) || !state.region().containsPoint(pos.x, pos.y, pos.z)) continue;
-            boolean inside = switch (action.shape()) {
-                case SINGLE -> target == center;
-                case SPHERE -> pos.distanceToSqr(point) <= action.radius() * action.radius();
-                case LINE -> {
-                    var delta = pos.subtract(origin);
-                    double along = delta.dot(direction);
-                    yield along >= 0 && along <= action.range()
-                            && delta.subtract(direction.scale(along)).lengthSqr() <= action.radius() * action.radius();
-                }
-            };
-            if (!inside) continue;
+            if (!state.region().containsPoint(pos.x, pos.y, pos.z) || !geometry.hits(target, center)) continue;
             if (affected >= 60) { execution.recordOutcome(OperationRecord.Outcome.PARTIAL); break; }
             if (!action.damage().isEmpty() || action.saveAbility() != null) {
                 var trace = actions.damage(actor, execution, target, action, false);
@@ -340,6 +467,7 @@ public final class ContentMobActions {
         var def = actions.mobDefinition(execution.snapshot().encounterId(), target);
         if (def != null && def.conditionImmunities().contains(action.condition())) return;
         var effect = switch (action.condition()) {
+            case "wither" -> MobEffects.WITHER;
             case "hunger" -> MobEffects.HUNGER;
             case "slowed" -> MobEffects.SLOWNESS;
             case "weakness" -> MobEffects.WEAKNESS;

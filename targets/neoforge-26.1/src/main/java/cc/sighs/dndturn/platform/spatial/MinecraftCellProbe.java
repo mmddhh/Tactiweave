@@ -8,7 +8,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.phys.AABB;
 
 /** Reads Minecraft collision and fluid state; the planner only receives value results. */
@@ -30,7 +29,8 @@ public final class MinecraftCellProbe implements CellProbe {
         BlockPos floor = new BlockPos(cell.x(), cell.y() - 1, cell.z());
         AABB footprint = footprint(cell);
         if (!region.dimension().equals(level.dimension().identifier().toString())) return false;
-        if (!isLoaded(footprint) || !level.hasChunkAt(floor)) return false;
+        if (!isLoaded(footprint) || !level.hasChunkAt(floor) || !level.getWorldBorder().isWithinBounds(footprint)
+                || level.isOutsideBuildHeight(floor) || level.isOutsideBuildHeight((int)Math.floor(Math.nextDown(footprint.maxY)))) return false;
         AABB supportProbe = new AABB(footprint.minX, footprint.minY - 0.01, footprint.minZ,
             footprint.maxX, footprint.minY, footprint.maxZ);
         if (level.noCollision(mover, supportProbe)
@@ -84,9 +84,9 @@ public final class MinecraftCellProbe implements CellProbe {
         return 1;
     }
 
-    private AABB footprint(GridCell cell) {
-        EntityDimensions dimensions = mover.getDimensions(mover.getPose());
-        return dimensions.makeBoundingBox(cell.x() + 0.5, cell.y(), cell.z() + 0.5);
+    public AABB footprint(GridCell cell) {
+        return mover.getBoundingBox().move(cell.x() + .5 - mover.getX(), cell.y() - mover.getY(),
+                cell.z() + .5 - mover.getZ());
     }
 
     private void checkServerThread() {

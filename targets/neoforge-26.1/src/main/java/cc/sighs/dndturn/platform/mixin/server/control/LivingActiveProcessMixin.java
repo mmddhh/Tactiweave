@@ -12,13 +12,19 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(LivingEntity.class)
 public abstract class LivingActiveProcessMixin {
     @Redirect(method = "aiStep", at = @At(value = "INVOKE",
+        target = "Lnet/minecraft/world/entity/LivingEntity;isSensitiveToWater()Z"))
+    private boolean dndturn$nativeWaterTick(LivingEntity entity) {
+        return AuthorityProjection.nativeWaterTick(entity);
+    }
+    @Redirect(method = "aiStep", at = @At(value = "INVOKE",
         target = "Lnet/minecraft/world/entity/LivingEntity;travel(Lnet/minecraft/world/phys/Vec3;)V"))
     private void dndturn$singleMovementDriver(LivingEntity entity, net.minecraft.world.phys.Vec3 input) {
         // Authorized player motion already arrives through the vanilla movement packet driver.
         // Idle controlled players use ordinary server body physics with cleared active input.
-        if (!ActorControlPolicy.bodyTravel(AuthorityProjection.actor(entity),
+        var facts = AuthorityProjection.actor(entity);
+        if (!ActorControlPolicy.bodyTravel(facts,
             entity instanceof net.minecraft.server.level.ServerPlayer).allowed()) return;
-        entity.travel(input);
+        cc.sighs.dndturn.platform.server.runtime.MovementInputHooks.travel(entity, input, facts.regionControlled());
     }
     @Inject(method = "aiStep", at = @At(value = "INVOKE",
         target = "Lnet/minecraft/world/entity/LivingEntity;applyInput()V", shift = At.Shift.AFTER))

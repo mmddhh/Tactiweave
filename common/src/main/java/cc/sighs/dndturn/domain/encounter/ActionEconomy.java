@@ -19,6 +19,7 @@ public final class ActionEconomy {
         return new MovementGrant(initialGrant, dashGrant, dashOperation, initialGrant + dashGrant - movementTicks);
     }
     private boolean action = true;
+    private boolean bonus;
     private boolean reaction = true;
 
     public ActionEconomy(int movementTicks) { reset(movementTicks); }
@@ -29,11 +30,33 @@ public final class ActionEconomy {
         dashGrant = 0;
         dashOperation = null;
         action = true;
+        bonus = true;
         reaction = true;
     }
 
     public int movementTicks() { return movementTicks; }
     public boolean hasAction() { return action; }
+    public boolean hasBonus() { return bonus; }
+
+    boolean available(cc.sighs.dndturn.domain.ability.ActionCost cost) {
+        return switch (cost.resource()) {
+            case ACTION -> action;
+            case BONUS -> bonus;
+            case REACTION -> reaction;
+            case MOVEMENT, FREE -> true;
+        };
+    }
+
+    void spend(cc.sighs.dndturn.domain.ability.ActionCost cost) {
+        if (!available(cost)) throw new IllegalStateException("unavailable action resource");
+        switch (cost.resource()) {
+            case ACTION -> spendAction();
+            case BONUS -> bonus = false;
+            case REACTION -> spendReaction();
+            case MOVEMENT, FREE -> throw new IllegalArgumentException("not an action resource");
+        }
+    }
+
     public boolean hasReaction() { return reaction; }
 
     public boolean spendMovement(int actualTicks) {

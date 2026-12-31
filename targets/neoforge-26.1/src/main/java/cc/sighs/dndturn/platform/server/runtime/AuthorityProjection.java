@@ -34,6 +34,16 @@ public final class AuthorityProjection {
         return new InputPolicy.Facts(facts.member(), facts.regionControlled(), facts.movementLease(), facts.organization(),
             service != null && service.actions().mayUseContainer(player));
     }
+    public static boolean nativeWaterTick(LivingEntity entity) {
+        if (!entity.isSensitiveToWater()) return false;
+        if (!(entity.level() instanceof ServerLevel level) || !entity.isInWater()) return true;
+        var runtime = ServerRuntime.existingEncounter(level.getServer());
+        var encounter = runtime == null ? null : runtime.encounterOf(entity.getUUID());
+        if (encounter == null) return true;
+        var definition = runtime.actorStates().content().mob(encounter, entity);
+        return definition == null || !definition.passives().contains(cc.sighs.dndturn.domain.mob.MobDefinition.Trait.WATER_COLD)
+                && !definition.passives().contains(cc.sighs.dndturn.domain.mob.MobDefinition.Trait.WATER_ACID);
+    }
     public static ActorControlPolicy.Facts actor(LivingEntity entity) {
         if (!(entity.level() instanceof ServerLevel level)) return new ActorControlPolicy.Facts(false, false, false, null);
         var service = ServerRuntime.existingEncounter(level.getServer());

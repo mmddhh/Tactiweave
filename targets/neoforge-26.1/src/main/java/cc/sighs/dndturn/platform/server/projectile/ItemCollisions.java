@@ -16,6 +16,28 @@ import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 
 final class ItemCollisions {
+    private OperationRecord.Snapshot waterImpact;
+    boolean waterContact(net.minecraft.world.entity.projectile.Projectile potion, LivingEntity target) {
+        var impact = waterImpact;
+        if (impact == null || !impact.source().equals(potion.getUUID())
+                || !(potion.getOwner() instanceof ServerPlayer owner) || !owner.getUUID().equals(impact.owner())) return false;
+        var domain = impact.encounterId();
+        var definition = coordinator.actorStates.content().mob(domain, target);
+        if (definition == null || !domain.equals(coordinator.engine.encounterOf(target.getUUID()))) return false;
+        var traits = definition.passives();
+        boolean acid = traits.contains(cc.sighs.dndturn.domain.mob.MobDefinition.Trait.WATER_ACID);
+        if (!acid && !traits.contains(cc.sighs.dndturn.domain.mob.MobDefinition.Trait.WATER_COLD)) return false;
+        var runtime = cc.sighs.dndturn.platform.server.runtime.ServerRuntime.encounters(coordinator.server);
+        var result = runtime.combat().damagePlan(coordinator.actorStates.context(owner), target.getUUID(),
+                UUID.randomUUID(), impact.operationId(), acid
+                ? cc.sighs.dndturn.platform.server.action.ArrowConditions.WATER_ACID
+                : cc.sighs.dndturn.platform.server.action.ArrowConditions.WATER_COLD, false);
+        if (acid && result.outcome() == OperationRecord.Outcome.COMPLETED && target.isAlive())
+            cc.sighs.dndturn.platform.server.damage.DamageReceivers.server().find(target)
+                    .waterResponse(coordinator.actorStates.context(target), coordinator.engine.stateView(domain));
+        return true;
+    }
+
     private final ProjectileExecutionCoordinator coordinator;
 
     ItemCollisions(ProjectileExecutionCoordinator owner) { this.coordinator = owner; }
@@ -65,8 +87,15 @@ final class ItemCollisions {
             if (!coordinator.engine.beginCausalItemImpact(origin,snapshot)) throw new IllegalStateException("causal item effect admission denied");
             admitted=true;
             net.minecraft.world.entity.projectile.ProjectileDeflection result;
-            try (var applications=coordinator.host.applications(() -> snapshot,affected)) { result=original.get(); }
-            coordinator.engine.publish(domain,operation,0,OperationRecord.Outcome.COMPLETED,"native item impact completed",0,0,true);
+            int cursor = coordinator.engine.resultCursor(domain);
+            try (var applications=coordinator.host.applications(() -> snapshot,affected)) {
+                var previous = waterImpact;
+                waterImpact = snapshot;
+                try { result = original.get(); }
+                finally { waterImpact = previous; }
+            }
+            var observed = coordinator.engine.childOutcome(snapshot, cursor, OperationRecord.Outcome.COMPLETED);
+            coordinator.engine.publish(domain,operation,0,observed.outcome(),"native item impact completed",0,observed.damage(),true);
             return result;
         } catch(RuntimeException failure) {
             if (admitted && coordinator.engine.pendingOperation(domain,operation)!=null)
@@ -103,6 +132,36 @@ final class ItemCollisions {
             var snapshot = coordinator.host.operationSnapshot(operation, null, domain, origin.ownerId(), ball.getUUID(), target,
                 coordinator.host.clock(), state.version(), null, null, OperationRecord.Kind.ATTACK);
             if (!coordinator.engine.beginCausalProjectileAttack(origin, snapshot)) return true;
+            var receiver = coordinator.actorStates.content().mob(domain, (LivingEntity)contacted);
+            if (selected.hit() && receiver != null && receiver.passives().contains(
+                    cc.sighs.dndturn.domain.mob.MobDefinition.Trait.WATER_COLD)
+                    && ball.getOwner() instanceof ServerPlayer owner && owner.getUUID().equals(origin.ownerId())) {
+                coordinator.host.enterOutcome();
+                try {
+                    var runtime = cc.sighs.dndturn.platform.server.runtime.ServerRuntime.encounters(coordinator.server);
+                    var child = runtime.combat().damagePlan(coordinator.actorStates.context(owner), target,
+                            UUID.randomUUID(), operation, cc.sighs.dndturn.platform.server.action.ArrowConditions.WATER_COLD, false);
+                    var evidence = child.damageTrace();
+                    var trace = evidence == null ? null : new DamageTrace(operation, target, selected.rollMode(),
+                            selected.firstDie(), selected.secondDie(), selected.selectedDie(), selected.rollTotal(),
+                            selected.targetArmorClass(), true, selected.critical(), evidence.weaponDamage(),
+                            evidence.toughnessReduction(), evidence.tacticalDamage(), evidence.vanillaAccepted(),
+                            evidence.absorptionLoss(), evidence.healthLoss(), evidence.evidence());
+                    coordinator.engine.publish(domain, operation, 0, child.outcome(), "snowball cold contact",
+                            0, child.actualDamage(), true, trace);
+                    ball.discard();
+                    coordinator.host.sync(coordinator.engine.stateView(domain));
+                } catch (RuntimeException error) {
+                    if (coordinator.engine.pendingOperation(domain, operation) != null)
+                        coordinator.engine.publish(domain, operation, 0, OperationRecord.Outcome.UNKNOWN,
+                                "uncertain snowball contact", 0, 0, true);
+                    coordinator.quarantineProjectile(ball.getUUID(), domain, target, "snowball contact requires reconciliation");
+                } finally {
+                    coordinator.host.exitOutcome();
+                    coordinator.host.flushOutcome();
+                }
+                return true;
+            }
             var trace = new DamageTrace(operation, target, selected.rollMode(), selected.firstDie(), selected.secondDie(),
                 selected.selectedDie(), selected.rollTotal(), selected.targetArmorClass(), selected.hit(), selected.critical(),
                 0, selected.toughnessReduction(), 0, false, 0, 0,

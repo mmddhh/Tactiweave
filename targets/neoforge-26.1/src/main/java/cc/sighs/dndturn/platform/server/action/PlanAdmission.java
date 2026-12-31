@@ -132,7 +132,7 @@ final class PlanAdmission {
             if (!path.isEmpty()) {
                 execution.movement = UUID.randomUUID();
                 if (player instanceof ServerPlayer input) coordinator.movement.beginPlanMovement(input, root.operationId(), execution.movement);
-                else if (player instanceof Mob mob) coordinator.movement.beginMobPlanMovement(mob, root, execution.movement, path.getLast());
+                else if (player instanceof Mob mob) coordinator.movement.beginMobPlanMovement(mob, root, execution.movement, path);
                 else throw new IllegalStateException("movement port unavailable");
                 coordinator.actionProjections.send(player, root, ActionExecutionCoordinator.waypoint(execution), true, "approaching");
             } else coordinator.planProgress.execute(player, execution);

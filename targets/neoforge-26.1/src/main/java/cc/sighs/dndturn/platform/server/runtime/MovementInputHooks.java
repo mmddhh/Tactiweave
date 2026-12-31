@@ -7,6 +7,21 @@ import net.minecraft.world.phys.Vec3;
 
 /** Network movement seam; caller must be after the vanilla server-thread handoff. */
 public final class MovementInputHooks {
+    public static void travel(net.minecraft.world.entity.LivingEntity actor, net.minecraft.world.phys.Vec3 input,
+                              boolean controlled) {
+        if (controlled && actor instanceof net.minecraft.world.entity.Mob mob && !mob.isNoGravity()) {
+            var registration = cc.sighs.dndturn.platform.server.ai.MovementPorts.find(mob);
+            if (registration != null && registration.port().gripsSurface(mob)) {
+                mob.setNoGravity(true);
+                try { mob.travel(input); }
+                finally { mob.setNoGravity(false); }
+                return;
+            }
+        }
+        actor.travel(input);
+    }
+
+
     private MovementInputHooks() {}
     /** Preserve vanilla observer maintenance even when the proposed body movement is rejected. */
     public static void refreshTracking(ServerPlayer player) {

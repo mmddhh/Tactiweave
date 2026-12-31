@@ -116,6 +116,42 @@ class CombatStructureTest {
             return engine.beginTriggeredOperation(operation, request(operation, definition));
         }
     }
+    @Test void bonusAcceptanceSurvivesRestoreWithoutSpendingMainActionOrReaction() {
+        var f = new Fixture();
+        f.engine.publish(f.encounter, f.parent.operationId(), 0, OperationRecord.Outcome.COMPLETED, "start", 0, 0, true);
+        var state = f.engine.stateView(f.encounter);
+        var owner = state.current();
+        var before = state.members().get(owner);
+        var bonus = new AbilityDefinition("test:blink", 1, "blink", ActionIntent.Capability.USE_ITEM,
+                Set.of(ActionIntent.TargetKind.SELF), AbilityDefinition.Activation.MANUAL, ActionCost.BONUS,
+                RuleFacts.AVAILABILITY, "test:blink", AbilityDefinition.TargetPolicy.NATIVE_INTERACTION,
+                AbilityDefinition.Learning.UNAVAILABLE);
+        var definitions = new AbilityRegistry();
+        definitions.register(bonus);
+        var engine = EncounterAuthority.restoreSnapshot(f.engine.exportSnapshot(), new Random(4));
+        engine.bindAbilityDefinitions(definitions);
+        var intent = new ActionIntent(bonus.id(), 1, bonus.kind(),
+                new ActionIntent.Target(ActionIntent.TargetKind.SELF, "overworld", null, null, -1, 0, 0, 0),
+                GrantEvidence.intrinsic("test:source", 1, owner, id(9)));
+        var root = new OperationRecord.Snapshot(id(41), null, f.encounter, owner, owner, null, 1,
+                state.version(), null, null, OperationRecord.Kind.PLAN, null, intent, null);
+        assertTrue(engine.beginOperation(root));
+        var step = new OperationRecord.Snapshot(id(42), id(41), f.encounter, owner, owner, null, 1,
+                engine.stateView(f.encounter).version(), null, null, OperationRecord.Kind.USE_ITEM);
+        assertTrue(engine.beginPlanStep(step));
+        assertTrue(engine.stateView(f.encounter).members().get(owner).bonus());
+        engine.publish(f.encounter, id(42), 0, OperationRecord.Outcome.COMPLETED, "blink", 0, 0, true);
+        engine.publish(f.encounter, id(41), 0, OperationRecord.Outcome.COMPLETED, "blink", 0, 0, true);
+        var restored = EncounterAuthority.restoreSnapshot(engine.exportSnapshot(), new Random(5));
+        restored.bindAbilityDefinitions(definitions);
+        var after = restored.stateView(f.encounter).members().get(owner);
+        assertFalse(after.bonus());
+        assertEquals(before.action(), after.action());
+        assertEquals(before.reaction(), after.reaction());
+        assertFalse(restored.beginOperation(new OperationRecord.Snapshot(id(43), null, f.encounter, owner, owner,
+                null, 2, restored.stateView(f.encounter).version(), null, null, OperationRecord.Kind.PLAN, null, intent, null)));
+    }
+
     @Test void freeAndPaidReactionsShareAdmissionWithoutSharingCost() {
         var f = new Fixture();
         assertTrue(f.admit(f.operation(40, f.free), f.free));

@@ -13,7 +13,7 @@ public record DamageTrace(UUID operationId, UUID targetId, CombatRules.RollMode 
                           double weaponDamage, int toughnessReduction, int tacticalDamage,
                           boolean vanillaAccepted, float absorptionLoss, float healthLoss,
                           DamageEvidence evidence) {
-    public enum Stage { MISS, ZERO_DAMAGE, VANILLA_ACCEPTED, VANILLA_REJECTED, UNKNOWN }
+    public enum Stage { MISS, ZERO_DAMAGE, VANILLA_ACCEPTED, VANILLA_REJECTED, REPLACED, UNKNOWN }
 
     public record Survival(boolean stabilizedByVenom, DamagePacket.Save fortitude) {}
 
@@ -83,6 +83,7 @@ public record DamageTrace(UUID operationId, UUID targetId, CombatRules.RollMode 
             || (!hit && (tacticalDamage != 0 || vanillaAccepted || absorptionLoss != 0 || healthLoss != 0)))
             throw new IllegalArgumentException("invalid damage trace");
         if (evidence != null && (evidence.stage() == Stage.MISS && hit
+            || evidence.stage() == Stage.REPLACED && (!hit || vanillaAccepted || healthLoss != 0 || absorptionLoss != 0)
             || evidence.stage() == Stage.ZERO_DAMAGE && (!hit || tacticalDamage != 0)
             || evidence.stage() == Stage.VANILLA_ACCEPTED && !vanillaAccepted
             || evidence.stage() == Stage.VANILLA_REJECTED && vanillaAccepted))
