@@ -124,6 +124,8 @@ public final class LocalTimeGameTests {
         TEST_FUNCTIONS.register("tactical_shield_wear", () -> LocalTimeGameTests::tacticalShieldWear);
     public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> SCHEDULED_TICK_HOLD =
         TEST_FUNCTIONS.register("scheduled_tick_hold", () -> LocalTimeGameTests::scheduledTickHold);
+    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> VANILLA_AUDIT =
+        TEST_FUNCTIONS.register("vanilla_audit", () -> VanillaAudit::run);
     public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ENVIRONMENT_PROCESSES =
         TEST_FUNCTIONS.register("environment_processes", () -> EnvironmentProcessChecks::run);
     public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ENVIRONMENT_CLASSIFICATION =

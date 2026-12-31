@@ -78,6 +78,17 @@ neoForge {
             sourceSet = sourceSets.gameTest
             loadedMods = [neoForge.mods.tactiweaveTests]
         }
+        vanillaAudit {
+            type = 'gameTestServer'
+            gameDirectory = layout.buildDirectory.dir('vanilla-audit')
+            programArgument '--tests'
+            programArgument 'dndturn:vanilla_audit'
+            programArgument '--report'
+            programArgument 'audit.xml'
+            systemProperty 'tactiweave.audit.sources', layout.buildDirectory.file("moddev/artifacts/minecraft-patched-${neoforge_261_version}-sources.jar").get().asFile.absolutePath
+            sourceSet = sourceSets.gameTest
+            loadedMods = [neoForge.mods.tactiweaveTests]
+        }
         restartGameTestServer {
             type = 'gameTestServer'
             mainClass = 'cc.sighs.tactiweave.gametest.RestartTestLauncher'
@@ -215,6 +226,20 @@ tasks.register('verifyControlPolicies', JavaExec) {
 tasks.named('check') { dependsOn tasks.named('verifyControlPolicies') }
 
 def boundaryReport = layout.buildDirectory.file('boundary-gametest/boundary-report.xml')
+tasks.named('runVanillaAudit') {
+    def output = layout.buildDirectory.dir('vanilla-audit').get().asFile
+    doFirst {
+        ['audit.xml', 'vanilla-audit.html'].each { java.nio.file.Files.deleteIfExists(new File(output, it).toPath()) }
+    }
+    doLast {
+        def result = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(new File(output, 'audit.xml'))
+        def cases = result.getElementsByTagName('testcase')
+        if (cases.length != 1 || cases.item(0).getAttribute('name') != 'dndturn:vanilla_audit' ||
+            ['failure', 'error', 'skipped'].any { result.getElementsByTagName(it).length } || !new File(output, 'vanilla-audit.html').isFile())
+            throw new GradleException("Incomplete vanilla audit in ${output}")
+        logger.lifecycle("Vanilla audit: ${new File(output, 'vanilla-audit.html').toURI()}")
+    }
+}
 tasks.named('runGameTestServer') {
     doFirst { java.nio.file.Files.deleteIfExists(layout.buildDirectory.file('gametest-run/gametest-report.xml').get().asFile.toPath()) }
 }
