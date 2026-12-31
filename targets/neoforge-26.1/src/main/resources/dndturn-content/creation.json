@@ -1,0 +1,306 @@
+{
+  "kits": {
+    "barbarian": [
+      [
+        "dndturn:iron_greataxe",
+        "dndturn:iron_handaxe",
+        "dndturn:iron_handaxe"
+      ],
+      [
+        "dndturn:iron_longsword"
+      ]
+    ],
+    "bard": [
+      [
+        "dndturn:iron_leather_helmet",
+        "dndturn:iron_leather_chestplate",
+        "dndturn:iron_leather_leggings",
+        "dndturn:iron_leather_boots",
+        "dndturn:iron_rapier",
+        "dndturn:iron_dagger"
+      ],
+      [
+        "dndturn:iron_leather_helmet",
+        "dndturn:iron_leather_chestplate",
+        "dndturn:iron_leather_leggings",
+        "dndturn:iron_leather_boots",
+        "dndturn:iron_longsword",
+        "dndturn:iron_dagger"
+      ]
+    ],
+    "cleric": [
+      [
+        "dndturn:iron_scale_mail_helmet",
+        "dndturn:iron_scale_mail_chestplate",
+        "dndturn:iron_scale_mail_leggings",
+        "dndturn:iron_scale_mail_boots",
+        "dndturn:iron_mace",
+        "minecraft:shield"
+      ],
+      [
+        "dndturn:iron_scale_mail_helmet",
+        "dndturn:iron_scale_mail_chestplate",
+        "dndturn:iron_scale_mail_leggings",
+        "dndturn:iron_scale_mail_boots",
+        "dndturn:iron_warhammer",
+        "minecraft:shield"
+      ]
+    ],
+    "druid": [
+      [
+        "dndturn:iron_leather_helmet",
+        "dndturn:iron_leather_chestplate",
+        "dndturn:iron_leather_leggings",
+        "dndturn:iron_leather_boots",
+        "dndturn:iron_quarterstaff"
+      ],
+      [
+        "dndturn:iron_leather_helmet",
+        "dndturn:iron_leather_chestplate",
+        "dndturn:iron_leather_leggings",
+        "dndturn:iron_leather_boots",
+        "dndturn:iron_scimitar",
+        "minecraft:shield"
+      ]
+    ],
+    "fighter": [
+      [
+        "dndturn:iron_chain_mail_helmet",
+        "dndturn:iron_chain_mail_chestplate",
+        "dndturn:iron_chain_mail_leggings",
+        "dndturn:iron_chain_mail_boots",
+        "minecraft:shield",
+        "dndturn:iron_longsword"
+      ],
+      [
+        "dndturn:iron_chain_mail_helmet",
+        "dndturn:iron_chain_mail_chestplate",
+        "dndturn:iron_chain_mail_leggings",
+        "dndturn:iron_chain_mail_boots",
+        "dndturn:iron_greatsword"
+      ]
+    ],
+    "monk": [
+      [
+        "dndturn:iron_shortsword",
+        "dndturn:iron_dagger"
+      ],
+      [
+        "dndturn:iron_quarterstaff"
+      ]
+    ],
+    "paladin": [
+      [
+        "dndturn:iron_chain_mail_helmet",
+        "dndturn:iron_chain_mail_chestplate",
+        "dndturn:iron_chain_mail_leggings",
+        "dndturn:iron_chain_mail_boots",
+        "minecraft:shield",
+        "dndturn:iron_longsword"
+      ],
+      [
+        "dndturn:iron_plate_helmet",
+        "dndturn:iron_plate_chestplate",
+        "dndturn:iron_plate_leggings",
+        "dndturn:iron_plate_boots",
+        "dndturn:iron_greatsword"
+      ]
+    ],
+    "ranger": [
+      [
+        "dndturn:iron_leather_helmet",
+        "dndturn:iron_leather_chestplate",
+        "dndturn:iron_leather_leggings",
+        "dndturn:iron_leather_boots",
+        "dndturn:iron_shortsword",
+        "dndturn:iron_longbow",
+        "dndturn:iron_arrow"
+      ],
+      [
+        "dndturn:iron_leather_helmet",
+        "dndturn:iron_leather_chestplate",
+        "dndturn:iron_leather_leggings",
+        "dndturn:iron_leather_boots",
+        "dndturn:iron_shortsword",
+        "dndturn:iron_shortsword"
+      ]
+    ],
+    "rogue": [
+      [
+        "dndturn:iron_leather_helmet",
+        "dndturn:iron_leather_chestplate",
+        "dndturn:iron_leather_leggings",
+        "dndturn:iron_leather_boots",
+        "dndturn:iron_rapier",
+        "dndturn:iron_shortbow",
+        "dndturn:iron_arrow"
+      ],
+      [
+        "dndturn:iron_leather_helmet",
+        "dndturn:iron_leather_chestplate",
+        "dndturn:iron_leather_leggings",
+        "dndturn:iron_leather_boots",
+        "dndturn:iron_shortsword",
+        "dndturn:iron_shortsword"
+      ]
+    ],
+    "sorcerer": [
+      [
+        "dndturn:iron_light_crossbow",
+        "dndturn:iron_dagger",
+        "dndturn:iron_bolt"
+      ],
+      [
+        "dndturn:iron_quarterstaff",
+        "dndturn:iron_dagger"
+      ]
+    ],
+    "warlock": [
+      [
+        "dndturn:iron_light_crossbow",
+        "dndturn:iron_dagger",
+        "dndturn:iron_bolt"
+      ],
+      [
+        "dndturn:iron_quarterstaff",
+        "dndturn:iron_dagger"
+      ]
+    ],
+    "wizard": [
+      [
+        "dndturn:iron_quarterstaff",
+        "dndturn:iron_dagger"
+      ],
+      [
+        "dndturn:iron_light_crossbow",
+        "dndturn:iron_dagger",
+        "dndturn:iron_bolt"
+      ]
+    ]
+  },
+  "races": {
+    "dwarf": {
+      "hill_dwarf": [
+        2,
+        1
+      ],
+      "mountain_dwarf": [
+        2,
+        2
+      ]
+    },
+    "elf": {
+      "high_elf": [
+        2,
+        1
+      ],
+      "wood_elf": [
+        2,
+        1
+      ],
+      "dark_elf": [
+        2,
+        1
+      ]
+    },
+    "halfling": {
+      "lightfoot": [
+        2,
+        1
+      ],
+      "stout": [
+        2,
+        1
+      ]
+    },
+    "human": {
+      "standard_human": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "variant_human": [
+        1,
+        1
+      ]
+    },
+    "dragonborn": {
+      "dragonborn": [
+        2,
+        1
+      ],
+      "black": [
+        2,
+        1
+      ],
+      "blue": [
+        2,
+        1
+      ],
+      "brass": [
+        2,
+        1
+      ],
+      "bronze": [
+        2,
+        1
+      ],
+      "copper": [
+        2,
+        1
+      ],
+      "gold": [
+        2,
+        1
+      ],
+      "green": [
+        2,
+        1
+      ],
+      "red": [
+        2,
+        1
+      ],
+      "silver": [
+        2,
+        1
+      ],
+      "white": [
+        2,
+        1
+      ]
+    },
+    "gnome": {
+      "forest_gnome": [
+        2,
+        1
+      ],
+      "rock_gnome": [
+        2,
+        1
+      ]
+    },
+    "half_elf": {
+      "half_elf": [
+        2,
+        1,
+        1
+      ]
+    },
+    "half_orc": {
+      "half_orc": [
+        2,
+        1
+      ]
+    },
+    "tiefling": {
+      "tiefling": [
+        2,
+        1
+      ]
+    }
+  }
+}

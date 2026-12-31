@@ -57,7 +57,7 @@ public final class InspectionService {
                 var active = query.section() == cc.sighs.dndturn.application.inspection.CharacterProjection.Section.ENCOUNTER
                         ? processes.apply(query.target(), sheet.actor().instance()) : List.<cc.sighs.dndturn.domain.ability.ProcessState>of();
                 var context = new cc.sighs.dndturn.application.inspection.CharacterProjection.CombatContext(state, hostile, active,
-                        engine.pendingActionDebt(state.id(), query.target()), engine.movementTicksPerTurn(state.id()), engine.environmentTicks(state.id()));
+                        engine.pendingActionDebt(state.id(), query.target()), engine.roundTime(state.id()).ticks(), engine.roundTime(state.id()).ticks());
                 view = cc.sighs.dndturn.application.inspection.CharacterProjection.project(sheet, observer.getUUID(), context, query.section(), query.page());
             } else {
                 if (query.section() != cc.sighs.dndturn.application.inspection.CharacterProjection.Section.OVERVIEW || query.page() != 0)

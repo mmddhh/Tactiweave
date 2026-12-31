@@ -427,10 +427,12 @@ public final class MovementExecutionCoordinator {
         lease.stalled = 0;
         boolean horizontal = Math.abs(before.x - mob.getX()) > 1.0E-5
             || Math.abs(before.z - mob.getZ()) > 1.0E-5;
-        boolean jumped = groundedBefore && !mob.onGround() && mob.getY() > before.y + 0.05;
+        boolean vertical = navigationOwned && lease.driver.controlsVerticalMotion(mob)
+                && Math.abs(before.y - mob.getY()) > 1.0E-5;
+        boolean jumped = !vertical && groundedBefore && !mob.onGround() && mob.getY() > before.y + 0.05;
         ForcedMovementEvidence force = availableForce(mob.getUUID(), host.clock());
         boolean active = navigationOwned && force == null
-            && (horizontal || jumped || ((waterBefore || mob.isInWater()) && mob.isJumping()));
+            && (horizontal || vertical || jumped || ((waterBefore || mob.isInWater()) && mob.isJumping()));
         if (force != null) force.classifiedTick = host.clock();
         int cost = active ? observedMoveCost(waterBefore || mob.isInWater(), jumped) : 0;
         if (cost >= 2 && lease.underreserveNextExpensiveStepForGameTest

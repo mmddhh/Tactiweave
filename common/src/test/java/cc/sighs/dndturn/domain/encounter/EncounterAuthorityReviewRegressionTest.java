@@ -1,5 +1,6 @@
 package cc.sighs.dndturn.domain.encounter;
 
+import cc.sighs.dndturn.domain.encounter.time.RoundTime;
 import cc.sighs.dndturn.application.planning.MovementPlanner;
 import cc.sighs.dndturn.domain.encounter.operation.DamageTrace;
 import cc.sighs.dndturn.domain.encounter.operation.OperationRecord;
@@ -44,7 +45,7 @@ class EncounterAuthorityReviewRegressionTest {
     void activationObserverSeesCommittedOperationAndCannotLoseItsRegionRevision() {
         for (boolean intrusion : List.of(false, true)) {
           for (boolean observerFails : List.of(false, true)) {
-            var engine = new EncounterAuthority(new Random(1), 28, 2);
+            var engine = new EncounterAuthority(new Random(1), new RoundTime(2));
             UUID encounter = id(100);
             engine.beginCandidate(encounter, region(0), Set.of(id(1), id(2)));
             UUID owner = engine.stateView(encounter).current();
@@ -72,7 +73,7 @@ class EncounterAuthorityReviewRegressionTest {
     @Test
     void intrusionActivatesCandidateAndChargesExactlyItsFirstOwnTurnEvenOnMiss() {
         for (int seed = 0; seed < 24; seed++) {
-            var engine = new EncounterAuthority(new Random(seed), 28, 2);
+            var engine = new EncounterAuthority(new Random(seed), new RoundTime(2));
             UUID encounter = id(100), intruder = id(3);
             engine.beginCandidate(encounter, region(0), Set.of(id(1), id(2)));
             assertTrue(engine.join(encounter, intruder));
@@ -109,18 +110,18 @@ class EncounterAuthorityReviewRegressionTest {
 
     @Test
     void restoredEncountersRetainBudgetsWhileNewSessionsCaptureNewConfiguration() {
-        EncounterAuthority original = new EncounterAuthority(new Random(3), 28, 20);
-        original.beginCandidate(id(100), region(0), Set.of(id(1), id(3)), 7, 3);
+        EncounterAuthority original = new EncounterAuthority(new Random(3), new RoundTime(28));
+        original.beginCandidate(id(100), region(0), Set.of(id(1), id(3)), new RoundTime(7));
         EncounterAuthority engine = EncounterAuthority.restoreSnapshot(original.exportSnapshot(), new Random(4));
-        engine.beginCandidate(id(200), region(20), Set.of(id(2), id(4)), 19, 2);
-        assertEquals(7, engine.movementTicksPerTurn(id(100)));
-        assertEquals(19, engine.movementTicksPerTurn(id(200)));
+        engine.beginCandidate(id(200), region(20), Set.of(id(2), id(4)), new RoundTime(19));
+        assertEquals(7, engine.roundTime(id(100)).ticks());
+        assertEquals(19, engine.roundTime(id(200)).ticks());
         for (UUID encounter : List.of(id(100), id(200))) {
             List<UUID> members = engine.view(encounter).order();
             engine.setHostile(encounter, members.get(0), members.get(1), true);
             engine.endTurn(encounter, engine.view(encounter).current());
             UUID owner = engine.view(encounter).current();
-            int budget = engine.movementTicksPerTurn(encounter);
+            int budget = engine.roundTime(encounter).ticks();
             var dash = new OperationRecord.Snapshot(UUID.randomUUID(), null, encounter,
                 owner, owner, null, 1, engine.view(encounter).version(), null, null, OperationRecord.Kind.DASH);
             assertTrue(engine.beginOperation(dash));
@@ -130,7 +131,7 @@ class EncounterAuthorityReviewRegressionTest {
             engine.endTurn(encounter, owner);
             while (engine.stateView(encounter).phase() != EncounterPhase.ENVIRONMENT)
                 engine.endTurn(encounter, engine.view(encounter).current());
-            int environment = engine.environmentTicks(encounter);
+            int environment = engine.roundTime(encounter).ticks();
             assertEquals(environment, engine.stateView(encounter).environmentRemaining());
             for (int i = 0; i < environment; i++) {
                 UUID step = UUID.randomUUID();
@@ -143,7 +144,7 @@ class EncounterAuthorityReviewRegressionTest {
 
     @Test
     void environmentWithOnlyNextRoundMembersSurvivesRestoreAndAdvances() {
-        EncounterAuthority engine = new EncounterAuthority(new Random(3), 28, 2);
+        EncounterAuthority engine = new EncounterAuthority(new Random(3), new RoundTime(2));
         engine.beginCandidate(id(100), region(0), Set.of(id(1)));
         engine.join(id(100), id(2));
         engine.leave(id(100), id(1));
@@ -166,12 +167,12 @@ class EncounterAuthorityReviewRegressionTest {
 
     @Test
     void mergePreservesCurrentResourcesAndUsesPrimaryBudgetsForFutureTurns() {
-        EncounterAuthority engine = new EncounterAuthority(new Random(3), 28, 20);
-        engine.beginCandidate(id(100), region(0), Set.of(id(1)), 7, 3);
-        engine.beginCandidate(id(200), region(3), Set.of(id(2)), 19, 5);
+        EncounterAuthority engine = new EncounterAuthority(new Random(3), new RoundTime(28));
+        engine.beginCandidate(id(100), region(0), Set.of(id(1)), new RoundTime(7));
+        engine.beginCandidate(id(200), region(3), Set.of(id(2)), new RoundTime(19));
         var plan = engine.planMerge(id(100));
-        int movement = engine.movementTicksPerTurn(plan.primary());
-        int environment = engine.environmentTicks(plan.primary());
+        int movement = engine.roundTime(plan.primary()).ticks();
+        int environment = engine.roundTime(plan.primary()).ticks();
         engine.endTurn(plan.primary(), engine.view(plan.primary()).current());
         engine.commitMerge(plan, projectedRegion(2, 0, 3), id(800), 1);
         assertEquals(7, engine.stateView(plan.primary()).members().get(id(1)).movementTicks());
@@ -196,7 +197,7 @@ class EncounterAuthorityReviewRegressionTest {
 
     @Test
     void restoreRejectsEmptyActionQueueInvalidCursorAndPrematureEligibility() {
-        EncounterAuthority engine = new EncounterAuthority(new Random(3), 28, 2);
+        EncounterAuthority engine = new EncounterAuthority(new Random(3), new RoundTime(2));
         engine.beginCandidate(id(100), region(0), Set.of(id(1)));
         engine.join(id(100), id(2));
         engine.leave(id(100), id(1));
@@ -206,18 +207,17 @@ class EncounterAuthorityReviewRegressionTest {
             withTurn(state, EncounterPhase.CANDIDATE, 0, List.of()),
             withTurn(state, EncounterPhase.ENVIRONMENT, 1, List.of()),
             withTurn(state, EncounterPhase.ENVIRONMENT, 0, List.of(id(2))))) {
-            var corrupt = new EncounterStateSnapshot(saved.movementTicksPerTurn(),
-                saved.environmentTicks(), List.of(broken), saved.closed(), saved.mergedInto(), saved.mergeReceipts());
+            var corrupt = new EncounterStateSnapshot(saved.roundTicks(), List.of(broken), saved.closed(), saved.mergedInto(), saved.mergeReceipts());
             assertThrows(IllegalArgumentException.class,
                 () -> EncounterAuthority.restoreSnapshot(corrupt, new Random(4)));
         }
-        EncounterAuthority eligible = new EncounterAuthority(new Random(3), 28, 2);
+        EncounterAuthority eligible = new EncounterAuthority(new Random(3), new RoundTime(2));
         eligible.beginCandidate(id(100), region(0), Set.of(id(1)));
         eligible.endTurn(id(100), id(1));
         var original = eligible.exportSnapshot();
         var missing = withTurn(original.encounters().get(0), EncounterPhase.ENVIRONMENT, 0, List.of());
         assertThrows(IllegalArgumentException.class, () -> EncounterAuthority.restoreSnapshot(
-            new EncounterStateSnapshot(28, 2, List.of(missing),
+            new EncounterStateSnapshot(2, List.of(missing),
                 original.closed(), original.mergedInto(), original.mergeReceipts()), new Random(4)));
     }
 
@@ -229,12 +229,12 @@ class EncounterAuthorityReviewRegressionTest {
             s.authorizedEnvironmentStep(), s.environmentStepAuthorized(), s.boundaryInitiative(),
             s.boundaryTieBreak(), s.members(), s.hostile(), order, s.history(), s.pending(), s.causes(),
             s.attackersWithRegisteredAttempt(), s.permits(), s.childrenByRoot(),
-            s.completedEnvironmentSteps(), s.causalMergeNeighbors(), s.movementTicksPerTurn(), s.environmentTicks(), s.environmentTime());
+            s.completedEnvironmentSteps(), s.causalMergeNeighbors(), s.roundTicks(), s.environmentTime());
     }
 
     @Test
     void projectileCausalityConnectsDisjointSessionsWithoutChangingTheirFixedRegions() {
-        EncounterAuthority engine = new EncounterAuthority(new Random(3), 28, 2);
+        EncounterAuthority engine = new EncounterAuthority(new Random(3), new RoundTime(2));
         engine.beginCandidate(id(100), region(0), Set.of(id(1)));
         engine.beginCandidate(id(200), region(20), Set.of(id(2)));
         assertThrows(IllegalStateException.class, () -> engine.planMerge(id(100)));
@@ -248,7 +248,7 @@ class EncounterAuthorityReviewRegressionTest {
 
     @Test
     void restoreRejectsOneSidedCausalMergeLink() {
-        EncounterAuthority engine = new EncounterAuthority(new Random(3), 28, 2);
+        EncounterAuthority engine = new EncounterAuthority(new Random(3), new RoundTime(2));
         engine.beginCandidate(id(100), region(0), Set.of(id(1)));
         engine.beginCandidate(id(200), region(20), Set.of(id(2)));
         engine.requestCausalMerge(id(100), id(200));
@@ -265,9 +265,8 @@ class EncounterAuthorityReviewRegressionTest {
             original.hostile(), original.order(), original.history(), original.pending(),
             original.causes(), original.attackersWithRegisteredAttempt(), original.permits(),
             original.childrenByRoot(), original.completedEnvironmentSteps(), Set.of(),
-            original.movementTicksPerTurn(), original.environmentTicks(), original.environmentTime());
-        var corrupt = new EncounterStateSnapshot(saved.movementTicksPerTurn(),
-            saved.environmentTicks(), saved.encounters().stream()
+            original.roundTicks(), original.environmentTime());
+        var corrupt = new EncounterStateSnapshot(saved.roundTicks(), saved.encounters().stream()
                 .map(state -> state.id().equals(id(200)) ? broken : state).toList(),
             saved.closed(), saved.mergedInto(), saved.mergeReceipts());
         assertThrows(IllegalArgumentException.class,
@@ -275,7 +274,7 @@ class EncounterAuthorityReviewRegressionTest {
     }
 
     private static Fixture fixture(boolean active) {
-        EncounterAuthority engine = new EncounterAuthority(new Random(3), 28, 2);
+        EncounterAuthority engine = new EncounterAuthority(new Random(3), new RoundTime(2));
         UUID encounter = id(100);
         engine.beginCandidate(encounter, region(0), Set.of(id(1), id(2)));
         if (active) {
@@ -366,7 +365,7 @@ class EncounterAuthorityReviewRegressionTest {
             private int index;
             @Override public int nextInt(int bound) { return rolls[index++]; }
             @Override public int nextInt() { return 0; }
-        }, 28, 2);
+        }, new RoundTime(2));
         UUID encounter = id(100), attacker = id(1), opponent = id(2), attackId = id(200);
         engine.beginCandidate(encounter, region(0), Set.of(attacker, opponent));
         assertEquals(attacker, engine.stateView(encounter).current());
@@ -387,7 +386,7 @@ class EncounterAuthorityReviewRegressionTest {
 
     @Test
     void leavingDuringEnvironmentDoesNotRestartItsBudget() {
-        EncounterAuthority engine = new EncounterAuthority(new Random(1), 28, 2);
+        EncounterAuthority engine = new EncounterAuthority(new Random(1), new RoundTime(2));
         UUID encounter = id(100);
         engine.beginCandidate(encounter, region(0), Set.of(id(1)));
         engine.join(encounter, id(2));
@@ -484,7 +483,7 @@ class EncounterAuthorityReviewRegressionTest {
         EncounterAuthority engine = new EncounterAuthority(new Random() {
             private int n;
             @Override public int nextInt(int bound) { return n++ == 0 ? 1 : bound == 20 ? 18 : 0; }
-        }, 28, 2);
+        }, new RoundTime(2));
         engine.beginCandidate(id(100), region(0), Set.of(id(1)));
         engine.beginCandidate(id(101), region(0), Set.of(id(2)));
         UUID primary = engine.primaryDomain(id(100), id(101));
@@ -495,7 +494,7 @@ class EncounterAuthorityReviewRegressionTest {
 
     @Test
     void mergePlanCapturesWholeConnectedComponentWithoutRequiringEveryPairToOverlap() {
-        EncounterAuthority engine = new EncounterAuthority(new Random(7), 28, 2);
+        EncounterAuthority engine = new EncounterAuthority(new Random(7), new RoundTime(2));
         engine.beginCandidate(id(100), region(0), Set.of(id(1)));
         engine.beginCandidate(id(101), region(3), Set.of(id(2)));
         engine.beginCandidate(id(102), region(6), Set.of(id(3)));
@@ -508,7 +507,7 @@ class EncounterAuthorityReviewRegressionTest {
 
     @Test
     void originalResultIdentitySurvivesTwoSuccessiveMergesAndOwnerDeparture() {
-        EncounterAuthority engine = new EncounterAuthority(new Random(7), 28, 2);
+        EncounterAuthority engine = new EncounterAuthority(new Random(7), new RoundTime(2));
         engine.beginCandidate(id(100), region(0), Set.of(id(1), id(2)));
         engine.beginCandidate(id(101), region(3), Set.of(id(3), id(4)));
         var firstPlan = engine.planMerge(id(100));
@@ -545,7 +544,7 @@ class EncounterAuthorityReviewRegressionTest {
 
     @Test
     void resampledRegionFindsNewOverlapBeforeAnyMigration() {
-        EncounterAuthority engine = new EncounterAuthority(new Random(7), 28, 2);
+        EncounterAuthority engine = new EncounterAuthority(new Random(7), new RoundTime(2));
         engine.beginCandidate(id(100), region(0), Set.of(id(1)));
         engine.beginCandidate(id(101), region(3), Set.of(id(2)));
         engine.beginCandidate(id(102), region(11), Set.of(id(3)));
@@ -575,7 +574,7 @@ class EncounterAuthorityReviewRegressionTest {
 
     @Test
     void mergeCommitKeepsCapturedPrimaryAndMigratesSpentStateAndOldResults() {
-        EncounterAuthority engine = new EncounterAuthority(new Random(7), 28, 2);
+        EncounterAuthority engine = new EncounterAuthority(new Random(7), new RoundTime(2));
         engine.beginCandidate(id(100), region(0), Set.of(id(1), id(2)));
         engine.beginCandidate(id(101), region(3), Set.of(id(3), id(4)));
         engine.beginCandidate(id(102), region(6), Set.of(id(5), id(6)));
@@ -645,7 +644,7 @@ class EncounterAuthorityReviewRegressionTest {
 
     @Test
     void mergeCommitRejectsChangedRosterWithoutPartialMigration() {
-        EncounterAuthority engine = new EncounterAuthority(new Random(8), 28, 2);
+        EncounterAuthority engine = new EncounterAuthority(new Random(8), new RoundTime(2));
         engine.beginCandidate(id(100), region(0), Set.of(id(1)));
         engine.beginCandidate(id(101), region(3), Set.of(id(2)));
         var plan = engine.planMerge(id(100));
@@ -667,7 +666,7 @@ class EncounterAuthorityReviewRegressionTest {
 
     @Test
     void mergePlanExpiresAfterItsFirstEnvironmentStepIsAuthorized() {
-        EncounterAuthority engine = new EncounterAuthority(new Random(8), 28, 2);
+        EncounterAuthority engine = new EncounterAuthority(new Random(8), new RoundTime(2));
         engine.beginCandidate(id(100), region(0), Set.of(id(1)));
         engine.beginCandidate(id(101), region(3), Set.of(id(2)));
         var plan = engine.planMerge(id(100));
@@ -709,13 +708,13 @@ class EncounterAuthorityReviewRegressionTest {
         var attack = attack(f);
         var before = f.engine().stateView(f.encounter());
         var wrongTrace = new DamageTrace(id(999), f.target(), CombatRules.RollMode.NORMAL,
-            10, 10, 10, 15, 1, true, false, 2, 0, 2, true, 0, 1);
+            10, 10, 10, 15, 1, true, false, 2, 0, 2, true, 0, 1, null);
         assertThrows(IllegalArgumentException.class, () -> f.engine().publish(f.encounter(),
             attack.operationId(), 0, OperationRecord.Outcome.COMPLETED, "hit", 0, 1, true, wrongTrace));
         assertEquals(before, f.engine().stateView(f.encounter()));
         assertEquals(0, f.engine().resultPage(f.encounter(), 0, 1).total());
         var wrongTarget = new DamageTrace(attack.operationId(), id(998), CombatRules.RollMode.NORMAL,
-            10, 10, 10, 15, 1, true, false, 2, 0, 2, true, 0, 1);
+            10, 10, 10, 15, 1, true, false, 2, 0, 2, true, 0, 1, null);
         assertThrows(IllegalArgumentException.class, () -> f.engine().publish(f.encounter(),
             attack.operationId(), 0, OperationRecord.Outcome.COMPLETED, "hit", 0, 1, true, wrongTarget));
         assertEquals(before, f.engine().stateView(f.encounter()));
@@ -723,13 +722,14 @@ class EncounterAuthorityReviewRegressionTest {
         var wrongSource = new DamageTrace(attack.operationId(), f.target(), CombatRules.RollMode.NORMAL,
             10, 10, 10, 15, 1, true, false, 2, 0, 2, true, 0, 1,
             new DamageTrace.DamageEvidence(id(997), CombatRules.RULES_REVISION, 1, false,
-                DamageTrace.Stage.VANILLA_ACCEPTED, 0, false, false, false, List.of()));
+                DamageTrace.Stage.VANILLA_ACCEPTED, 0, false, false, false, List.of(),
+                    null, null, null, null, List.of(), null, null));
         assertThrows(IllegalArgumentException.class, () -> f.engine().publish(f.encounter(),
             attack.operationId(), 0, OperationRecord.Outcome.COMPLETED, "hit", 0, 1, true, wrongSource));
         assertEquals(before, f.engine().stateView(f.encounter()));
         assertEquals(0, f.engine().resultPage(f.encounter(), 0, 1).total());
         var trace = new DamageTrace(attack.operationId(), f.target(), CombatRules.RollMode.NORMAL,
-            10, 10, 10, 15, 1, true, false, 2, 0, 2, true, 0, 1);
+            10, 10, 10, 15, 1, true, false, 2, 0, 2, true, 0, 1, null);
         assertEquals(trace, f.engine().publish(f.encounter(), attack.operationId(), 0,
             OperationRecord.Outcome.COMPLETED, "hit", 0, 1, true, trace).damageTrace());
     }

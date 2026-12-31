@@ -36,6 +36,19 @@ public final class CharacterSubclass {
 
     private CharacterSubclass() {}
 
+    static String initial(String classKey) {
+        Entry entry = CLASSES.get(classKey);
+        if (entry == null) throw new IllegalArgumentException("unknown class");
+        return entry.level() == 1 ? "dndturn:" + entry.ids().getFirst() : "";
+    }
+
+    static void validateInitial(String classKey, String choice) {
+        Entry entry = CLASSES.get(classKey);
+        if (entry == null || (entry.level() == 1
+                ? entry.ids().stream().noneMatch(id -> choice.equals("dndturn:" + id))
+                : !choice.isEmpty())) throw new IllegalArgumentException("invalid starting subclass");
+    }
+
     public static void open(ServerPlayer player) {
         CharacterState character = character(player);
         if (!available(character)) throw new IllegalStateException("subclass is not selectable");
@@ -50,26 +63,24 @@ public final class CharacterSubclass {
         }
         JsonObject root = new JsonObject();
         root.add("options", options);
-        PacketDistributor.sendToPlayer(player, new CharacterProtocol.SubclassOpen(root.toString()));
+        PacketDistributor.sendToPlayer(player, new CharacterProtocol.SubclassOpen(CharacterOptions.page(player, CharacterProtocol.Specialize.class), root.toString()));
     }
 
-    public static void apply(ServerPlayer player, String choice) {
+    public static void apply(ServerPlayer player, UUID operation, String choice) {
         CharacterState character = character(player);
         var progression = character.progression();
         Entry entry = CLASSES.get(bare(progression.classId()));
         if (entry == null) throw new IllegalStateException("class has no subclass list");
         if (progression.level() < entry.level()) throw new IllegalStateException("subclass level not reached");
         if (progression.subclassId() != null) throw new IllegalStateException("subclass already selected");
-        String id = choice.replace("dndclasses:", "dndturn:");
-        if (id.contains(":")) id = id.substring(id.indexOf(':') + 1);
-        if (!entry.ids().contains(id)) throw new IllegalArgumentException("invalid subclass");
-        var next = character.withProgression(progression.withSubclass("dndturn:" + id));
+        if (entry.ids().stream().noneMatch(id -> choice.equals("dndturn:" + id)))
+            throw new IllegalArgumentException("invalid subclass");
+        var next = character.withProgression(progression.withSubclass(choice));
         var service = ServerRuntime.encounters(player.level().getServer());
         var current = service.actorStates().state(player.getUUID());
         service.actorStates().command(new LiveActorContext(player),
-            new ActorStates.Command(UUID.randomUUID(), player.getUUID(), current.revision(),
+            new ActorStates.Command(operation, player.getUUID(), current.revision(),
                 List.of(new ActorStates.Character(next)), null));
-        PacketDistributor.sendToPlayer(player, new CharacterProtocol.Reply(true, "Subclass selected"));
     }
 
     private static CharacterState character(ServerPlayer player) {

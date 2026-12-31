@@ -1516,20 +1516,11 @@ function closeSummary() {
 
 function commitCharacter() {
   var c = findClass(state.selected);
-  var choice = c.equipment[state.equipment];
-  var race = DND_RACE;
   var payload = {
-    race: race ? race.race : "",
-    subrace: race ? race.subrace : "",
-    raceBonuses: (race && race.bonuses) ? race.bonuses : {},
-    class: state.selected,
-    className: c.key,
-    subclass: chosenSubclassId(c),
-    abilities: state.abilities,
-    pointsSpent: totalCost(),
-    equipmentChoice: state.equipment,
-    equipmentLabel: "equip.dndclasses." + c.key + "." + state.equipment,
-    equipment: choice.items
+    race: DND_RACE.race, subrace: DND_RACE.subrace,
+    picks: DND_RACE.picks, class: c.key,
+    subclass: chosenSubclassId(c).replace("dndclasses:", "dndturn:"),
+    abilities: state.abilities, kit: state.equipment
   };
 
   var payloadInput = byId("class-payload");
@@ -2064,7 +2055,7 @@ function initRace() {
         if (msg) msg.innerHTML = t("screen.dndclasses.race.assign_incomplete");
         return;
       }
-      DND_RACE = { race: race.key, subrace: sub.key, bonuses: raceBonuses() };
+      DND_RACE = { race: race.key, subrace: sub.key, picks: raceState.picks.slice(), bonuses: raceBonuses() };
       raceShowStep(false);
       dndClassRefresh();
     });

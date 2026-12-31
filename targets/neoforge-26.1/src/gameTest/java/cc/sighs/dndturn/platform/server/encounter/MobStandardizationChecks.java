@@ -11,7 +11,6 @@ import cc.sighs.dndturn.gametest.TestPlayers;
 import cc.sighs.dndturn.platform.server.ability.AbilityAdapterRegistry;
 import cc.sighs.dndturn.platform.server.action.ActionTestAccess;
 import cc.sighs.dndturn.platform.server.action.EquippedRanged;
-import cc.sighs.dndturn.platform.server.entity.LiveActorContext;
 import cc.sighs.dndturn.platform.server.ai.AiTestAccess;
 import cc.sighs.dndturn.platform.server.runtime.ServerRuntime;
 import java.util.*;
@@ -39,6 +38,8 @@ public final class MobStandardizationChecks {
         for(var pos:BlockPos.betweenClosed(base.offset(-7,-1,-7),base.offset(7,4,7)))
             level.setBlockAndUpdate(pos,pos.getY()<base.getY() || pos.getY()==base.getY()+4 ? Blocks.STONE.defaultBlockState():Blocks.AIR.defaultBlockState());
         var player=TestPlayers.survival(h);
+        player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(100);
+        player.setHealth(100);
         player.setPos(base.getX()+.5,base.getY(),base.getZ()+.5);
         player.connection.resetPosition();
         Mob mob=external ? EntityType.COW.create(level,EntitySpawnReason.COMMAND) : EntityType.SKELETON.create(level,EntitySpawnReason.COMMAND);
@@ -93,7 +94,7 @@ public final class MobStandardizationChecks {
                 long relationVersion = service.state(id).version();
                 mob.setTarget(opponent);
                 h.assertTrue(service.state(id).version() == relationVersion, "same native target changed rule revision");
-                service.useAttackRandomForGameTest(id, new Random(1) { @Override public int nextInt(int bound) { return 14; } });
+                service.useAttackRandomForGameTest(id, new Random(1) { @Override public int nextInt(int bound) { return Math.min(14, bound - 1); } });
             }
             var state=service.state(id);var target=new ActionIntent.Target(ActionIntent.TargetKind.ENTITY,
                     level.dimension().identifier().toString(),selectedTarget.getUUID(),null,-1,0,0,0);

@@ -14,10 +14,10 @@ public record PerceptionSnapshot(List<ObservedActor> actors) {
         }
     }
     public record ObservedActor(UUID id, boolean visible, boolean currentTarget, boolean player,
-                                boolean nativeAttackable, double distanceSquared, Evidence evidence) {
+                                boolean nativeAttackable, double distanceSquared, double bodyGapSquared, Evidence evidence) {
         public ObservedActor { Objects.requireNonNull(id);
             Objects.requireNonNull(evidence);
-            if (!Double.isFinite(distanceSquared) || distanceSquared < 0) throw new IllegalArgumentException("distance"); }
+            if (!Double.isFinite(distanceSquared) || distanceSquared < 0 || !Double.isFinite(bodyGapSquared) || bodyGapSquared < 0) throw new IllegalArgumentException("distance"); }
     }
     public PerceptionSnapshot { actors = List.copyOf(actors);
         if (actors.size() > 4096) throw new IllegalArgumentException("perception bound"); }

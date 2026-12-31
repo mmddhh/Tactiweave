@@ -1,22 +1,12 @@
 package cc.sighs.dndturn.domain.resolution;
 
+import cc.sighs.dndturn.domain.mob.DamagePacket;
 import java.util.Objects;
-import java.util.Random;
 
-/** A native-mob attack profile: hit bonus, damage dice and an informational damage type. */
-public record AttackProfile(int attackBonus, int diceCount, int diceSides, int flatBonus, String damageType) {
+/** Captured attack and all of its damage segments. */
+public record AttackProfile(int attackBonus, DamagePacket damage, boolean magical) {
     public AttackProfile {
         if (attackBonus < -20 || attackBonus > 50) throw new IllegalArgumentException("attack bonus");
-        if (diceCount < 0 || diceCount > 20 || diceSides < 0 || diceSides > 100
-            || diceCount > 0 && diceSides < 2 || flatBonus < 0 || flatBonus > 10_000)
-            throw new IllegalArgumentException("attack damage dice");
-        Objects.requireNonNull(damageType);
-    }
-
-    public int roll(Random random) {
-        Objects.requireNonNull(random);
-        int total = flatBonus;
-        for (int i = 0; i < diceCount; i++) total = Math.addExact(total, 1 + random.nextInt(diceSides));
-        return total;
+        Objects.requireNonNull(damage);
     }
 }

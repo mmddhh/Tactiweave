@@ -16,8 +16,8 @@ public final class EnvironmentTntChecks {
     public static void run(GameTestHelper helper) {
         var level = helper.getLevel(); var base = new BlockPos(83001,151,1);
         Set<Long> forced = new HashSet<>();
-        for (int x=(base.getX()-24)>>4; x<=(base.getX()+24)>>4; x++)
-            for (int z=(base.getZ()-24)>>4; z<=(base.getZ()+24)>>4; z++) {
+        for (int x=(base.getX()-36)>>4; x<=(base.getX()+36)>>4; x++)
+            for (int z=(base.getZ()-36)>>4; z<=(base.getZ()+36)>>4; z++) {
                 level.getChunk(x,z); if(level.setChunkForced(x,z,true)) forced.add(ChunkPos.pack(x,z));
             }
         level.waitForEntities(net.minecraft.world.level.ChunkPos.containing(base), 1);
@@ -57,9 +57,10 @@ public final class EnvironmentTntChecks {
                     int fuse=tnt.getFuse(); var position=tnt.position();
                     helper.runAfterDelay(completed%2==0?3:17,()-> {
                         helper.assertTrue(tnt.getFuse()==fuse && tnt.position().equals(position),"thinking advanced TNT fuse or body");
-                        for(int i=0;i<service.state(id).members().size()
+                        for(int i=0;i<2*service.state(id).members().size()
                             && service.state(id).phase()!=EncounterPhase.ENVIRONMENT;i++)
                             service.combat().endCurrentTurn(id,UUID.randomUUID(),service.state(id).version());
+                        helper.assertTrue(service.state(id).phase()==EncounterPhase.ENVIRONMENT,"environment turn never reached");
                         helper.runAfterDelay(32,()-> {
                             completed++;
                             if(completed<3) {

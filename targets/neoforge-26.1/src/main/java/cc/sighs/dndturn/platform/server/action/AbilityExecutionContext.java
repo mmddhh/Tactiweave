@@ -52,7 +52,7 @@ public final class AbilityExecutionContext implements AutoCloseable {
         // Mark before entering native code: an exception with uncertain effects must never replay.
         execution.effectInvoked = true;
         actions.combat.attackPlan(actor, execution.root.target(), UUID.randomUUID(), execution.root.operationId(),
-            result -> actions.finish(actor.body(), execution, result.outcome(), result.reason()));
+            result -> actions.finishAttack(actor.body(), execution, result));
     }
     /** Executes only the registered driver of the bound equipment ability. No caller-supplied target or cost. */
     public void ranged() {

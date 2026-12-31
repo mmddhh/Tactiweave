@@ -3,16 +3,37 @@ package cc.sighs.dndturn.platform.server.character;
 import cc.sighs.dndturn.domain.character.CharacterClass;
 import cc.sighs.dndturn.domain.character.CharacterRace;
 import cc.sighs.dndturn.domain.character.CharacterState;
-import cc.sighs.dndturn.domain.character.ContentSnapshot;
+import cc.sighs.dndturn.domain.mob.MobDefinition;
 import cc.sighs.dndturn.domain.resolution.AttackProfile;
-import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
 /** One participant's immutable content evidence, captured when the encounter starts. */
 public record ParticipantContent(UUID actor, String definitionId, int definitionVersion,
                                  CharacterState character, CharacterClass characterClass,
-                                 CharacterRace characterRace, AttackProfile attackProfile) {
+                                 CharacterRace characterRace, boolean configuredMob, MobDefinition mob) {
+    public cc.sighs.dndturn.domain.mob.MobAction rangedAction() {
+        return mob == null ? null : mob.actions().stream().filter(a -> a.kind() ==
+                cc.sighs.dndturn.domain.mob.MobAction.Kind.ATTACK && a.range() > 0 && !a.damage().isEmpty())
+                .findFirst().orElse(null);
+    }
+
+    public AttackProfile rangedProfile() {
+        var action = rangedAction();
+        return action == null ? null : new AttackProfile(action.attackBonus(),
+                new cc.sighs.dndturn.domain.mob.DamagePacket(action.damage()), action.magical());
+    }
+
+    public AttackProfile attackProfile() {
+        if (mob == null) return null;
+        for (var action : mob.actions()) {
+            if (action.kind() != cc.sighs.dndturn.domain.mob.MobAction.Kind.ATTACK || action.damage().isEmpty()) continue;
+            return new AttackProfile(action.attackBonus(),
+                    new cc.sighs.dndturn.domain.mob.DamagePacket(action.damage()), action.magical());
+        }
+        return null;
+    }
+
     public ParticipantContent {
         Objects.requireNonNull(actor);
         Objects.requireNonNull(definitionId);

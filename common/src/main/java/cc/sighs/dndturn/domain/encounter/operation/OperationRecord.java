@@ -9,7 +9,7 @@ import java.util.UUID;
 public final class OperationRecord {
     private OperationRecord() {}
 
-    public enum Kind { START, JOIN, MERGE, MOVE, ATTACK, DASH, DODGE, DISENGAGE, HELP, END_TURN, DAMAGE, ENVIRONMENT, INTERRUPT,
+    public enum Kind { START, JOIN, MERGE, MOVE, ATTACK, DASH, DODGE, DISENGAGE, HELP, TURN_START, END_TURN, DAMAGE, ENVIRONMENT, INTERRUPT,
         PLAN, PLACE, BREAK, USE_ITEM, USE_BLOCK, TRIGGERED, NATIVE_EFFECT }
     public enum Outcome {
         ACCEPTED(0), COMPLETED(1), PARTIAL(2), REJECTED(3), INTERRUPTED(4), UNKNOWN(5);
@@ -86,7 +86,8 @@ public final class OperationRecord {
                 throw new IllegalArgumentException("negative result field");
             }
             if (damageTrace != null && (!snapshot.operationId().equals(damageTrace.operationId())
-                || snapshot.kind() != Kind.ATTACK || !Objects.equals(snapshot.target(), damageTrace.targetId())
+                || (snapshot.kind() != Kind.ATTACK && snapshot.kind() != Kind.DAMAGE)
+                || !Objects.equals(snapshot.target(), damageTrace.targetId())
                 || Float.compare(actualDamage, damageTrace.healthLoss()) != 0
                 || damageTrace.evidence() != null
                     && !Objects.equals(snapshot.source(), damageTrace.evidence().sourceId())))

@@ -22,8 +22,17 @@ sourceSets.main.output.dir(
         builtBy: ':common:classes'
 )
 
+def autojsEnabled = providers.gradleProperty('autojs').map { it.toBoolean() }.getOrElse(false)
+
 // Fixtures remain outside main and are loaded only by their respective verification tasks.
 sourceSets {
+    if (autojsEnabled) {
+        autojsTest {
+            java.srcDir('scripts/autojs/fixture')
+            compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+            runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+        }
+    }
     gameTest {
         compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
         runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
@@ -37,6 +46,12 @@ neoForge {
     version = neoforge_261_version
     mods {
         "${mod_id}" { sourceSet(sourceSets.main) }
+        if (autojsEnabled) {
+            autojsTests {
+                sourceSet(sourceSets.main)
+                sourceSet(sourceSets.autojsTest)
+            }
+        }
         dndturnTests {
             sourceSet(sourceSets.main)
             sourceSet(sourceSets.gameTest)
@@ -47,6 +62,11 @@ neoForge {
             client()
             if (providers.gradleProperty('localRunDirectory').isPresent())
                 gameDirectory = layout.projectDirectory.dir(providers.gradleProperty('localRunDirectory').get())
+            if (autojsEnabled
+                    && providers.gradleProperty('autojsServerPort').isPresent()) {
+                programArgument '--quickPlayMultiplayer'
+                programArgument '127.0.0.1:' + providers.gradleProperty('autojsServerPort').get().toInteger()
+            }
             if (providers.gradleProperty('localClientName').isPresent()) {
                 programArgument '--username'
                 programArgument providers.gradleProperty('localClientName').get()
@@ -56,10 +76,11 @@ neoForge {
         }
         server {
             server()
+            if (autojsEnabled) sourceSet = sourceSets.autojsTest
             if (providers.gradleProperty('localRunDirectory').isPresent())
                 gameDirectory = layout.projectDirectory.dir(providers.gradleProperty('localRunDirectory').get())
             if (gradle.startParameter.logLevel == LogLevel.DEBUG) programArgument '--debug'
-            loadedMods = [neoForge.mods.getByName(mod_id)]
+            loadedMods = autojsEnabled ? [neoForge.mods.autojsTests] : [neoForge.mods.getByName(mod_id)]
             programArgument '--nogui'
         }
         gameTestServer {
@@ -131,11 +152,9 @@ dependencies {
     // Exact NeoForge 26.1 release, not the similarly named artifacts for other targets.
     implementation 'com.sighs:ApricityUI-neoforge-26.1:1.2.8'
     implementation 'dev.latvian.mods:rhino:2101.2.7-build.82'
-    //implementation 'dev.latvian.mods:rhino:2101.2.7-build.82'
     // Development runs only; production compilation and published artifacts do not depend on AutoJS.
-    if (providers.gradleProperty('autojs').map { it.toBoolean() }.orElse(false).get()) {
+    if (autojsEnabled) {
         localRuntimeOnly 'com.sighs.autojs:AutoJS-neoforge-26.1:1.0.0'
-        localRuntimeOnly 'dev.latvian.mods:rhino:2101.2.7-build.82'
     }
 }
 

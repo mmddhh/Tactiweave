@@ -3,18 +3,16 @@ package cc.sighs.dndturn.platform.client.ui;
 import cc.sighs.dndturn.platform.network.CharacterProtocol;
 import com.sighs.apricityui.init.Document;
 import com.sighs.apricityui.init.Element;
-import com.sighs.apricityui.screen.ApricityScreen;
 import net.minecraft.client.Minecraft;
-import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /** Ability Score Improvement page migrated from classes. */
-public final class CharacterAsiScreen extends ApricityScreen {
+public final class CharacterAsiScreen extends CharacterChoiceScreen {
     private static final String PAGE = "dndturn/asi.html";
     private final String json;
 
-    public CharacterAsiScreen(String json) {
-        super(PAGE);
+    public CharacterAsiScreen(CharacterProtocol.Page page, String json) {
+        super(PAGE, page);
         this.json = json;
     }
 
@@ -22,7 +20,7 @@ public final class CharacterAsiScreen extends ApricityScreen {
         context.enqueueWork(() -> {
             Minecraft minecraft = Minecraft.getInstance();
             if (minecraft.player != null && minecraft.level != null) {
-                minecraft.setScreen(new CharacterAsiScreen(payload.json()));
+                minecraft.setScreen(new CharacterAsiScreen(payload.page(), payload.json()));
             }
         });
     }
@@ -42,7 +40,9 @@ public final class CharacterAsiScreen extends ApricityScreen {
         if (value == null || value.isBlank()) return;
         payload.setValue("");
         if (Minecraft.getInstance().getConnection() != null) {
-            ClientPacketDistributor.sendToServer(new CharacterProtocol.AsiChoice(value));
+            var array = com.google.gson.JsonParser.parseString(value).getAsJsonObject().getAsJsonArray("abilities");
+            submit(new CharacterProtocol.Improve(array.asList().stream()
+                    .map(v -> cc.sighs.dndturn.domain.character.Ability.byId(v.getAsString())).toList()));
         }
     }
 }

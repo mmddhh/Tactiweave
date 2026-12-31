@@ -1,7 +1,6 @@
 package cc.sighs.dndturn.platform.server.character;
 
 import cc.sighs.dndturn.domain.actor.ActorStates;
-import cc.sighs.dndturn.domain.character.Ability;
 import cc.sighs.dndturn.domain.character.AbilityScores;
 import cc.sighs.dndturn.domain.character.CharacterCreation;
 import cc.sighs.dndturn.domain.character.CharacterState;
@@ -22,47 +21,42 @@ public final class PlayerCharacterService {
 
     public static CharacterState create(ServerPlayer player, String classId, String raceId,
                                         AbilityScores scores) {
-        if (player == null || player.isDeadOrDying()) throw new IllegalArgumentException("player unavailable");
-        if (inEncounter(player)) throw new IllegalStateException("character cannot be created during an encounter");
-        if (CharacterContentService.lastFailure() != null && !CharacterContentService.lastFailure().isBlank())
-            throw new IllegalStateException("character content unavailable: " + CharacterContentService.lastFailure());
-        var content = CharacterContentService.current();
-        var characterClass = content.requireClass(namespaced(classId));
-        var race = content.requireRace(namespaced(raceId));
-        var state = CharacterCreation.create(characterClass, race, scores, null);
-        ActorStateAuthority actors = ServerRuntime.encounters(player.level().getServer()).actorStates();
-        var current = actors.state(player.getUUID());
-        if (current.persistent().character().created())
-            throw new IllegalStateException("character already created");
-        var command = new ActorStates.Command(UUID.randomUUID(), player.getUUID(), current.revision(),
-            List.of(new ActorStates.Character(state)), null);
-        actors.command(new LiveActorContext(player), command);
-        applyMaxHealth(player, CharacterCreation.maxHp(characterClass, state));
-        return state;
+        return create(player, CharacterEquipment.commandChoice(classId, raceId, scores), UUID.randomUUID());
     }
 
-    public static CharacterState createFromScreen(ServerPlayer player, String classId, String raceId,
-                                                  String subraceId, String subclassId, AbilityScores bought,
-                                                  java.util.Map<Ability, Integer> racialBonuses) {
+    public static CharacterState create(ServerPlayer player, CharacterCreation.Choice choice, UUID operation) {
         if (player == null || player.isDeadOrDying()) throw new IllegalArgumentException("player unavailable");
         if (inEncounter(player)) throw new IllegalStateException("character cannot be created during an encounter");
         if (CharacterContentService.lastFailure() != null && !CharacterContentService.lastFailure().isBlank())
-            throw new IllegalStateException("character content unavailable: " + CharacterContentService.lastFailure());
+            throw new IllegalStateException("character content unavailable");
         var content = CharacterContentService.current();
-        var characterClass = content.requireClass(namespaced(classId));
-        var race = content.requireRace(namespaced(raceId));
-        var state = CharacterCreation.createFromScreen(characterClass, race, bought, racialBonuses,
-            subraceId == null || subraceId.isBlank() ? null : namespacedContent(subraceId),
-            subclassId == null || subclassId.isBlank() ? null : namespacedContent(subclassId));
-        ActorStateAuthority actors = ServerRuntime.encounters(player.level().getServer()).actorStates();
+        var characterClass = content.requireClass("dndturn:" + choice.classId());
+        var race = content.requireRace("dndturn:" + choice.raceId());
+        var equipment = CharacterEquipment.prepare(choice);
+        var receipt = CharacterEquipment.reserve(operation, choice.kit(), equipment);
+        var state = CharacterCreation.create(characterClass, race, choice, CharacterEquipment.bonuses(choice), receipt);
+        var actors = ServerRuntime.encounters(player.level().getServer()).actorStates();
         var current = actors.state(player.getUUID());
-        if (current.persistent().character().created())
-            throw new IllegalStateException("character already created");
-        var command = new ActorStates.Command(UUID.randomUUID(), player.getUUID(), current.revision(),
-            List.of(new ActorStates.Character(state)), null);
-        actors.command(new LiveActorContext(player), command);
-        applyMaxHealth(player, CharacterCreation.maxHp(characterClass, state));
-        return state;
+        if (current.persistent().character().created()) throw new IllegalStateException("character already created");
+        int hp = CharacterCreation.maxHp(characterClass, state);
+        if (player.getAttribute(Attributes.MAX_HEALTH) == null) throw new IllegalStateException("max health unavailable");
+        actors.command(new LiveActorContext(player), new ActorStates.Command(operation, player.getUUID(),
+                current.revision(), List.of(new ActorStates.Character(state)), null));
+        applyMaxHealth(player, hp);
+        var observations = new java.util.ArrayList<>(receipt.equipment());
+        try {
+            CharacterEquipment.grant(player, operation, equipment, observations);
+        } finally {
+            // Append the observations even after a partial grant. An interrupted write leaves UNKNOWN.
+            var latest = actors.state(player.getUUID());
+            var created = latest.persistent().character();
+            if (!created.creation().operation().equals(operation)) throw new IllegalStateException("character changed");
+            var settled = new CharacterState(created.progression(), created.abilities(),
+                    new CharacterState.Creation(operation, choice.kit(), observations));
+            actors.command(new LiveActorContext(player), new ActorStates.Command(UUID.randomUUID(), player.getUUID(),
+                    latest.revision(), List.of(new ActorStates.Character(settled)), operation));
+        }
+        return actors.state(player.getUUID()).persistent().character();
     }
 
     /** Adds XP and applies all reached levels/ASI slots. Refuses inside an encounter so content stays pinned. */
@@ -82,7 +76,7 @@ public final class PlayerCharacterService {
         progression = progression.withExperience(experience).withLevel(newLevel);
         for (int level = oldLevel + 1; level <= newLevel; level++)
             if (asiLevels(progression.classId()).contains(level)) progression = progression.grantAsiLevel(level);
-        var next = new CharacterState(progression, character.abilities());
+        var next = character.withProgression(progression);
         var command = new ActorStates.Command(UUID.randomUUID(), player.getUUID(), current.revision(),
             List.of(new ActorStates.Character(next)), null);
         actors.command(new LiveActorContext(player), command);
@@ -114,13 +108,4 @@ public final class PlayerCharacterService {
         player.setHealth(Math.min(maxHp, player.getMaxHealth()));
     }
 
-    private static String namespaced(String value) {
-        if (value == null || value.isBlank()) throw new IllegalArgumentException("content id");
-        return value.indexOf(':') >= 0 ? value : "dndturn:" + value;
-    }
-
-    private static String namespacedContent(String value) {
-        if (value == null || value.isBlank()) throw new IllegalArgumentException("content id");
-        return value.indexOf(':') >= 0 ? value.replace("dndclasses:", "dndturn:") : "dndturn:" + value;
-    }
 }

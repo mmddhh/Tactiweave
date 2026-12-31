@@ -473,7 +473,8 @@ public final class ActorStates {
                                     && incoming.sourceOperation().equals(old.sourceOperation())
                                     && Objects.equals(incoming.sourceActor(), old.sourceActor())
                                     && Objects.equals(incoming.sourceAbility(), old.sourceAbility())
-                                    ? old.grantRevision() : Math.addExact(before.revision(), 1));
+                                    && Objects.equals(incoming.focus(), old.focus())
+                                    ? old.grantRevision() : Math.addExact(before.revision(), 1), incoming.focus());
                 }
                 effects.put(incoming.id(), incoming);
                 expired.remove(incoming.id());

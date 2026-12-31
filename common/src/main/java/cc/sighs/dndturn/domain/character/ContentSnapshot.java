@@ -13,7 +13,7 @@ public record ContentSnapshot(String revision, Map<String, CharacterClass> class
         Objects.requireNonNull(revision);
         classes = Map.copyOf(classes);
         races = Map.copyOf(races);
-        mobs = mobs == null ? Map.of() : Map.copyOf(mobs);
+        mobs = Map.copyOf(mobs);
         if (revision.isBlank() || revision.length() > 128
                 || classes.size() > MAX_ENTRIES || races.size() > MAX_ENTRIES || mobs.size() > MAX_ENTRIES)
             throw new IllegalArgumentException("content snapshot");
@@ -28,9 +28,6 @@ public record ContentSnapshot(String revision, Map<String, CharacterClass> class
         });
     }
 
-    public ContentSnapshot(String revision, Map<String, CharacterClass> classes, Map<String, CharacterRace> races) {
-        this(revision, classes, races, Map.of());
-    }
 
     public static ContentSnapshot empty() { return new ContentSnapshot("empty", Map.of(), Map.of(), Map.of()); }
 

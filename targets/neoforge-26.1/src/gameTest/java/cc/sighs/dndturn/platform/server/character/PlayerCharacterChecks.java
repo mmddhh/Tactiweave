@@ -15,9 +15,9 @@ public final class PlayerCharacterChecks {
         helper.assertTrue(content.classes().containsKey("dndturn:fighter")
             && content.races().containsKey("dndturn:human"), "default character content missing");
         var state = PlayerCharacterService.create(player, "fighter", "human",
-            new AbilityScores(15, 15, 14, 10, 8, 8));
+            new AbilityScores(15, 14, 15, 10, 8, 8));
         helper.assertTrue(state.created() && state.progression().level() == 1, "level-1 character not created");
-        helper.assertTrue(state.abilities().strength() == 16 && state.abilities().intelligence() == 11,
+        helper.assertTrue(state.abilities().constitution() == 16 && state.abilities().strength() == 16 && state.abilities().intelligence() == 11,
             "racial ability boosts were not applied");
         helper.assertTrue(Math.abs(player.getMaxHealth() - 13.0F) < 0.001F, "class hit-die max health not applied");
         var persisted = ServerRuntime.encounters(player.level().getServer()).actorStates()
@@ -26,5 +26,6 @@ public final class PlayerCharacterChecks {
         var levelled = PlayerCharacterService.addExperience(player, 300);
         helper.assertTrue(levelled.progression().level() == 2, "XP threshold did not raise the level");
         helper.assertTrue(Math.abs(player.getMaxHealth() - 22.0F) < 0.001F, "level-up max health expectation mismatch");
+        helper.succeed();
     }
 }

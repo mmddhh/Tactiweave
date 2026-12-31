@@ -22,6 +22,7 @@ public final class MovementPorts {
     public interface Driver {
         boolean owns(Mob actor);
         boolean done(Mob actor);
+        boolean controlsVerticalMotion(Mob actor);
         int nextStepBudget(Mob actor);
         void release(Mob actor);
     }

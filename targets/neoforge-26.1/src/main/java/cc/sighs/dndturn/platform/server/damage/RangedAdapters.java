@@ -9,8 +9,8 @@ import net.minecraft.world.entity.LivingEntity;
 /** Audited native drivers; only the bound execution port invokes a driver. */
 public final class RangedAdapters {
     @FunctionalInterface public interface Driver { void shoot(LiveActorContext actor, LivingEntity target); }
-    public record Adapter(String id, int version, Predicate<LiveActorContext> matches, Driver driver) {
-        public Adapter { FactKey.requireId(id); Objects.requireNonNull(matches); Objects.requireNonNull(driver);
+    public record Adapter(String id, int version, net.minecraft.world.item.Item weapon, Predicate<LiveActorContext> matches, Driver driver) {
+        public Adapter { FactKey.requireId(id); Objects.requireNonNull(weapon); Objects.requireNonNull(matches); Objects.requireNonNull(driver);
             if (version < 1) throw new IllegalArgumentException("ranged adapter version"); }
     }
     private static final Map<String, Adapter> entries = new LinkedHashMap<>();

@@ -2,52 +2,40 @@ package cc.sighs.dndturn.domain.character;
 
 import java.util.Objects;
 
-/** Pure creation rule shared by the server command and the future character-creation screen. */
+/** Pure creation rule shared by the server command and the character-creation screen. */
 public final class CharacterCreation {
     private CharacterCreation() {}
 
-    /** Validates the 27-point buy, applies racial boosts and creates a level-1 character. */
-    public static CharacterState create(CharacterClass characterClass, CharacterRace race,
-                                        AbilityScores boughtScores, String subclassId) {
-        Objects.requireNonNull(characterClass);
-        Objects.requireNonNull(race);
-        Objects.requireNonNull(boughtScores);
-        if (!PointBuy.isValid(boughtScores)) throw new IllegalArgumentException("point buy must spend exactly 27 points");
-        if (subclassId != null && !subclassId.isBlank()
-                && (!subclassId.startsWith("dndturn:") || subclassId.length() > 128))
-            throw new IllegalArgumentException("subclass id");
-        AbilityScores finalScores = race.apply(boughtScores);
-        Progression progression = new Progression(race.id(), null, characterClass.id(),
-                subclassId == null ? null : subclassId, 1, 0, 0, java.util.Set.of());
-        return new CharacterState(progression, finalScores);
+    public record Choice(String classId, String raceId, String subrace, String subclass,
+                         AbilityScores bought, java.util.List<Ability> picks, int kit) {
+        public Choice {
+            Objects.requireNonNull(bought);
+            picks = java.util.List.copyOf(picks);
+            for (String id : java.util.List.of(classId, raceId, subrace, subclass))
+                if (id.length() > 128) throw new IllegalArgumentException("character id");
+            if (picks.size() > 6 || kit < 0) throw new IllegalArgumentException("character choices");
+        }
     }
 
-    /** Creation from the classes page: the page already selected the complete racial bonus multiset. */
-    public static CharacterState createFromScreen(CharacterClass characterClass, CharacterRace race,
-                                                  AbilityScores boughtScores, java.util.Map<Ability, Integer> racialBonuses,
-                                                  String subraceId, String subclassId) {
-        Objects.requireNonNull(characterClass);
-        Objects.requireNonNull(race);
-        Objects.requireNonNull(boughtScores);
-        Objects.requireNonNull(racialBonuses);
-        if (!PointBuy.isValid(boughtScores)) throw new IllegalArgumentException("point buy must spend exactly 27 points");
-        if (subraceId != null && !subraceId.isBlank()
-                && (!subraceId.startsWith("dndturn:") || subraceId.length() > 128))
-            throw new IllegalArgumentException("subrace id");
-        if (subclassId != null && !subclassId.isBlank()
-                && (!subclassId.startsWith("dndturn:") || subclassId.length() > 128))
-            throw new IllegalArgumentException("subclass id");
-        AbilityScores finalScores = boughtScores;
-        for (var entry : racialBonuses.entrySet()) {
-            if (entry.getValue() == null || entry.getValue() < 0 || entry.getValue() > 3)
-                throw new IllegalArgumentException("racial bonus");
-            finalScores = finalScores.plus(entry.getKey(), entry.getValue());
-            if (finalScores.score(entry.getKey()) > 20) throw new IllegalArgumentException("racial bonus cap");
+    public static CharacterState create(CharacterClass characterClass, CharacterRace race, Choice choice,
+                                        java.util.List<Integer> bonuses, CharacterState.Creation receipt) {
+        if (choice.kit() != receipt.kit()) throw new IllegalArgumentException("kit mismatch");
+        if (!characterClass.id().equals("dndturn:" + choice.classId()) || !race.id().equals("dndturn:" + choice.raceId()))
+            throw new IllegalArgumentException("character content mismatch");
+        if (!PointBuy.isValid(choice.bought())) throw new IllegalArgumentException("point buy must spend exactly 27 points");
+        if (bonuses.size() != choice.picks().size() || new java.util.HashSet<>(choice.picks()).size() != bonuses.size())
+            throw new IllegalArgumentException("invalid ability selection");
+        AbilityScores scores = choice.bought();
+        for (int i = 0; i < bonuses.size(); i++) {
+            Ability ability = choice.picks().get(i);
+            int bonus = bonuses.get(i);
+            if (bonus < 1 || bonus > 3 || scores.score(ability) + bonus > 20)
+                throw new IllegalArgumentException("invalid ability increase");
+            scores = scores.plus(ability, bonus);
         }
-        Progression progression = new Progression(race.id(), subraceId == null || subraceId.isBlank() ? null : subraceId,
-                characterClass.id(), subclassId == null || subclassId.isBlank() ? null : subclassId,
-                1, 0, 0, java.util.Set.of());
-        return new CharacterState(progression, finalScores);
+        var progression = new Progression(race.id(), "dndturn:" + choice.subrace(), characterClass.id(),
+                choice.subclass().isEmpty() ? null : choice.subclass(), 1, 0, 0, java.util.Set.of());
+        return new CharacterState(progression, scores, receipt);
     }
 
     public static int maxHp(CharacterClass characterClass, CharacterState character) {

@@ -6,10 +6,18 @@ import java.util.*;
 /** Detached, immutable instance of a standardized actor effect. */
 public record EffectInstance(UUID id, UUID sourceOperation, EffectDefinition definition, int stacks,
                         long remaining, long revision, int rank, UUID sourceActor, String sourceAbility,
-                        long grantRevision) {
+                        long grantRevision, Focus focus) {
+    public record Focus(UUID ownerInstance, UUID target, UUID targetInstance, String action) {
+        public Focus {
+            Objects.requireNonNull(ownerInstance);
+            Objects.requireNonNull(target);
+            Objects.requireNonNull(targetInstance);
+            if (action == null || !action.matches("[a-z0-9_./-]{1,100}")) throw new IllegalArgumentException("focus action");
+        }
+    }
     public EffectInstance(UUID id, UUID sourceOperation, EffectDefinition definition, int stacks,
                      long remaining, long revision, int rank, UUID sourceActor, String sourceAbility) {
-        this(id, sourceOperation, definition, stacks, remaining, revision, rank, sourceActor, sourceAbility, revision);
+        this(id, sourceOperation, definition, stacks, remaining, revision, rank, sourceActor, sourceAbility, revision, null);
     }
     public EffectInstance(UUID id, UUID sourceOperation, EffectDefinition definition, int stacks, long remaining, long revision) {
         this(id, sourceOperation, definition, stacks, remaining, revision, 1, null, null);
@@ -38,6 +46,6 @@ public record EffectInstance(UUID id, UUID sourceOperation, EffectDefinition def
     }
     public EffectInstance withValues(int count, long duration, long nextRevision) {
         return new EffectInstance(id, sourceOperation, definition, count, duration, nextRevision, rank, sourceActor, sourceAbility,
-                count == stacks ? grantRevision : nextRevision);
+                count == stacks ? grantRevision : nextRevision, focus);
     }
 }

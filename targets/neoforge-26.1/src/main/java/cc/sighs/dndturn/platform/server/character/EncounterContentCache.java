@@ -2,7 +2,9 @@ package cc.sighs.dndturn.platform.server.character;
 
 import cc.sighs.dndturn.platform.server.actor.ActorDefinitions;
 import cc.sighs.dndturn.platform.server.actor.ActorStateAuthority;
-import cc.sighs.dndturn.platform.server.actor.MobAttackProfiles;
+import cc.sighs.dndturn.domain.mob.MobDefinition;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.entity.Mob;
 import cc.sighs.dndturn.platform.server.entity.LiveActorContext;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -43,10 +45,57 @@ public final class EncounterContentCache {
         if (character.created() && (characterClass == null || characterRace == null))
             throw new IllegalStateException("character content is not present in the encounter snapshot");
         var participant = new ParticipantContent(actor, definition.id(), definition.version(), character,
-                characterClass, characterRace, MobAttackProfiles.of(entity));
+                characterClass, characterRace, entity instanceof Mob && content.mobs().containsKey(
+                    BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString()), entity instanceof Mob
+                    ? content.mobOrFallback(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString()) : null);
         var participants = new LinkedHashMap<>(current.participants());
         participants.put(actor, participant);
         byEncounter.put(encounterId, new EncounterContent(encounterId.toString(), content, participants));
+    }
+
+    public ParticipantContent participant(UUID encounter, UUID actor) {
+        EncounterContent content = byEncounter.get(encounter);
+        return content == null ? null : content.participants().get(actor);
+    }
+
+    public MobDefinition configuredMob(UUID encounter, Entity entity) {
+        var binding = participant(encounter, entity.getUUID());
+        if (binding != null) return binding.configuredMob() ? binding.mob() : null;
+        var session = byEncounter.get(encounter);
+        var content = session == null ? CharacterContentService.current() : session.content();
+        return content.mobs().get(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString());
+    }
+
+    public MobDefinition mob(UUID encounter, Entity entity) {
+        var participant = participant(encounter, entity.getUUID());
+        if (participant != null) return participant.mob();
+        var session = byEncounter.get(encounter);
+        var content = session == null ? CharacterContentService.current() : session.content();
+        return entity instanceof Mob ? content.mobOrFallback(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString()) : null;
+    }
+
+    public int movement(UUID encounter, Entity entity) {
+        if (entity == null || !(entity instanceof Mob)) return 30;
+        return mob(encounter, entity).speedTicks().values().stream().mapToInt(Integer::intValue).max().orElse(0);
+    }
+
+    public EncounterContent prepareMerge(UUID primary, Set<UUID> sources, Set<UUID> members) {
+        var base = Objects.requireNonNull(find(primary), "missing primary content");
+        var participants = new LinkedHashMap<UUID, ParticipantContent>();
+        for (UUID source : sources) {
+            var content = Objects.requireNonNull(find(source), "missing merge content");
+            content.participants().forEach((actor, evidence) -> {
+                if (members.contains(actor) && participants.putIfAbsent(actor, evidence) != null)
+                    throw new IllegalStateException("duplicate actor binding");
+            });
+        }
+        if (!participants.keySet().equals(members)) throw new IllegalStateException("incomplete merge content");
+        return new EncounterContent(primary.toString(), base.content(), participants);
+    }
+
+    public void commitMerge(UUID primary, Set<UUID> sources, EncounterContent merged) {
+        sources.forEach(byEncounter::remove);
+        byEncounter.put(primary, merged);
     }
 
     public EncounterContent find(UUID encounterId) { return byEncounter.get(encounterId); }
@@ -62,7 +111,16 @@ public final class EncounterContentCache {
 
     public void restore(Map<UUID, EncounterContent> values) {
         byEncounter.clear();
-        if (values != null) byEncounter.putAll(values);
+        byEncounter.putAll(values);
+    }
+
+    public void leave(UUID encounter, UUID actor) {
+        var current = byEncounter.get(encounter);
+        if (current == null || !current.participants().containsKey(actor)) return;
+        var remaining = new LinkedHashMap<>(current.participants());
+        remaining.remove(actor);
+        if (remaining.isEmpty()) byEncounter.remove(encounter);
+        else byEncounter.put(encounter, new EncounterContent(encounter.toString(), current.content(), remaining));
     }
 
     public void retain(Set<UUID> encounters) {

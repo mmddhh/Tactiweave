@@ -9,12 +9,12 @@ import java.util.Set;
 import java.util.UUID;
 
 /** Platform-free save boundary. Every collection is detached from live rule state. */
-public record EncounterStateSnapshot(int movementTicksPerTurn, int environmentTicks,
+public record EncounterStateSnapshot(int roundTicks,
                                   List<EncounterState> encounters, List<ClosedState> closed,
                                   Map<UUID, UUID> mergedInto, List<MergeReceiptState> mergeReceipts) {
 
     public EncounterStateSnapshot {
-        if (movementTicksPerTurn < 1 || environmentTicks < 1)
+        if (roundTicks < 1 || roundTicks > 1_000_000)
             throw new IllegalArgumentException("invalid combat snapshot budget");
         encounters = List.copyOf(encounters);
         closed = List.copyOf(closed);
@@ -30,7 +30,7 @@ public record EncounterStateSnapshot(int movementTicksPerTurn, int environmentTi
             anchors = List.copyOf(anchors);
         }
         public static RegionState capture(EncounterRegion region) {
-            return region == null ? null : new RegionState(region.dimension(), region.discovery(),
+            return new RegionState(region.dimension(), region.discovery(),
                 region.anchors(), region.radius(), region.version());
         }
         public EncounterRegion restore() {
@@ -41,7 +41,7 @@ public record EncounterStateSnapshot(int movementTicksPerTurn, int environmentTi
     public record MemberState(UUID id, int initiative, int tieBreak, long eligibleRound,
                               int movementTicks, int movementTicksPerTurn, boolean action, boolean reaction,
                               boolean dodging, boolean disengaged,
-                              boolean preserveSpentActionOnNextTurn) {}
+                              boolean preserveSpentActionOnNextTurn, UUID summoner) {}
 
     public record Hostility(UUID source, UUID target) {}
 
@@ -66,11 +66,12 @@ public record EncounterStateSnapshot(int movementTicksPerTurn, int environmentTi
                                  List<PermitState> permits, Map<UUID, Integer> childrenByRoot,
                                  Set<UUID> completedEnvironmentSteps,
                                  Set<UUID> causalMergeNeighbors,
-                                 int movementTicksPerTurn, int environmentTicks, long environmentTime) {
+                                 int roundTicks, long environmentTime) {
         public EncounterState {
+            Objects.requireNonNull(region);
             Objects.requireNonNull(id);
             Objects.requireNonNull(phase);
-            if (movementTicksPerTurn < 1 || environmentTicks < 1 || environmentTime < 0)
+            if (roundTicks < 1 || roundTicks > 1_000_000 || environmentTime < 0)
                 throw new IllegalArgumentException("invalid captured encounter budgets");
             members = List.copyOf(members);
             hostile = List.copyOf(hostile);
@@ -91,6 +92,7 @@ public record EncounterStateSnapshot(int movementTicksPerTurn, int environmentTi
                               Map<UUID, MemberView> members,
                               List<OperationRecord.Result> results) {
         public ClosedState {
+            Objects.requireNonNull(region);
             Objects.requireNonNull(id);
             order = List.copyOf(order);
             members = Map.copyOf(members);
@@ -109,7 +111,7 @@ public record EncounterStateSnapshot(int movementTicksPerTurn, int environmentTi
         public static MergePlanState capture(EncounterAuthority.MergePlan plan) {
             return new MergePlanState(plan.encounters(), plan.versions(),
                 plan.structuralRevisions(), plan.primary(), plan.targetEnvironmentRound(),
-                RegionState.capture(plan.projectedRegion()));
+                plan.projectedRegion() == null ? null : RegionState.capture(plan.projectedRegion()));
         }
         public EncounterAuthority.MergePlan restore() {
             return new EncounterAuthority.MergePlan(encounters, versions, structuralRevisions,

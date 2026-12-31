@@ -24,7 +24,6 @@ import cc.sighs.dndturn.domain.encounter.operation.ActionFailure;
 import cc.sighs.dndturn.domain.encounter.operation.OperationRecord;
 import cc.sighs.dndturn.domain.spatial.GridCell;
 import cc.sighs.dndturn.platform.network.EncounterProtocol;
-import cc.sighs.dndturn.platform.server.actor.MobMovementBudgets;
 import cc.sighs.dndturn.platform.server.character.EncounterContentCache;
 import cc.sighs.dndturn.platform.projection.PresentationIdentity;
 import cc.sighs.dndturn.platform.server.ability.AbilityAdapterRegistry;
@@ -399,12 +398,16 @@ public final class EncounterLifecycleCoordinator {
                     CombatPersistenceEnvelope.MergePhase.PREPARED, mergedProjectionSequence);
                 mergeBindings.put(working.primary(), binding);
                 host.persistNow();
+                var contentMembers = new java.util.HashSet<UUID>();
+                for (UUID source : working.encounters()) contentMembers.addAll(engine.stateView(source).members().keySet());
+                var mergedContent = EncounterContentCache.server().prepareMerge(working.primary(),
+                        Set.copyOf(working.encounters()), contentMembers);
                 engine.commitMerge(working, sampled,
                     mergeOperation, host.clock());
                 ruleCommitted = true;
+                EncounterContentCache.server().commitMerge(working.primary(), Set.copyOf(working.encounters()), mergedContent);
                 mergeBindings.put(working.primary(), binding.at(CombatPersistenceEnvelope.MergePhase.RULES_COMMITTED));
                 host.persistNow();
-                ruleCommitted = true;
                 bindMergedOwners(level, binding, sampled);
                 projectionCommitted = true;
                 pendingMerges.remove(working.primary());
@@ -456,7 +459,7 @@ public final class EncounterLifecycleCoordinator {
             settings.regionRadius(), Math.addExact(version, 1), settings.maxSampledChunks(), settings.maxAnchors());
     }
     /** Successful insertion evidence is supplied by the bounded item execution scope. */
-    public void joinGeneratedMob(ServerPlayer owner, Mob mob, UUID encounter) {
+    public void joinGeneratedMob(ServerPlayer owner, Mob mob, UUID encounter, UUID summonStep) {
         requireThread();
         if (!encounter.equals(engine.encounterOf(owner.getUUID())) || mob.level() != owner.level()
             || mob.isRemoved() || !mob.isAlive()) throw new IllegalStateException("spawn membership context changed");
@@ -465,7 +468,9 @@ public final class EncounterLifecycleCoordinator {
             throw new IllegalStateException("spawn outside encounter");
         UUID existing = engine.encounterOf(mob.getUUID());
         if (existing != null && !existing.equals(encounter)) throw new IllegalStateException("spawn already belongs to another encounter");
-        if (engine.join(encounter, mob.getUUID(), MobMovementBudgets.of(mob))) {
+        int movement = EncounterContentCache.server().movement(encounter, mob);
+        if (summonStep != null ? engine.joinSummon(encounter, mob.getUUID(), movement, summonStep, owner.getUUID())
+                : engine.join(encounter, mob.getUUID(), movement)) {
             EncounterContentCache.server().capture(encounter, mob, actorStates);
             vanillaEffects.capture(mob);
             persistence.changed();
@@ -603,9 +608,8 @@ public final class EncounterLifecycleCoordinator {
         // that observer re-anchors the field through settingsFor.
         capturedSettings.put(encounterId, captured);
         Map<UUID, Integer> budgets = new HashMap<>();
-        for (UUID id : members) budgets.put(id, movementBudget(id));
-        engine.beginCandidate(encounterId, region, members, budgets,
-            config.time().ticks());
+        for (UUID id : members) budgets.put(id, movementBudget(encounterId, id));
+        engine.beginCandidate(encounterId, region, members, budgets, config.time());
         for (UUID member : members) {
             Entity entity = resolve(member);
             if (entity != null) EncounterContentCache.server().capture(encounterId, entity, actorStates);
@@ -785,6 +789,7 @@ public final class EncounterLifecycleCoordinator {
         if(host.active() && resolve(entityId) instanceof LivingEntity living) vanillaEffects.release(living);
         else vanillaEffects.forget(entityId);
         engine.leave(encounterId, entityId);
+        EncounterContentCache.server().leave(encounterId, entityId);
         projectiles.revokeEndedProjectileDomains();
         movement.forgetForce(entityId);
         EncounterAuthority.View closed = engine.closedView(encounterId);
@@ -927,11 +932,11 @@ public final class EncounterLifecycleCoordinator {
         // A player's participation still requires the consent / attack-intrusion paths.
         if (targetDomain == null && target instanceof ServerPlayer) return;
         boolean changed = false;
-        if (sourceDomain == null && engine.join(domain, mob.getUUID(), MobMovementBudgets.of(mob))) {
+        if (sourceDomain == null && engine.join(domain, mob.getUUID(), EncounterContentCache.server().movement(domain, mob))) {
             EncounterContentCache.server().capture(domain, mob, actorStates);
             vanillaEffects.capture(mob); changed = true;
         }
-        if (targetDomain == null && engine.join(domain, target.getUUID(), MobMovementBudgets.of(target))) {
+        if (targetDomain == null && engine.join(domain, target.getUUID(), EncounterContentCache.server().movement(domain, target))) {
             EncounterContentCache.server().capture(domain, target, actorStates);
             vanillaEffects.capture(target); changed = true;
         }
@@ -952,7 +957,7 @@ public final class EncounterLifecycleCoordinator {
         if (attackerId.equals(targetId)) return false;
         UUID encounterId = engine.encounterOf(targetId);
         if (encounterId == null || recovering(encounterId) || engine.encounterOf(attackerId) != null) return false;
-        if (!engine.join(encounterId, attackerId, movementBudget(attackerId))) return false;
+        if (!engine.join(encounterId, attackerId, movementBudget(encounterId, attackerId))) return false;
         if (resolve(attackerId) instanceof LivingEntity attacker)
             EncounterContentCache.server().capture(encounterId, attacker, actorStates);
         engine.setHostile(encounterId, attackerId, targetId, true);
@@ -1158,12 +1163,12 @@ public final class EncounterLifecycleCoordinator {
         turnStartedAt.clear(); pendingDeaths.clear(); completedPlayerDeaths.clear(); departuresDuringWorldOutcome.clear();
     }
 
-    private int movementBudget(UUID id) {
+    private int movementBudget(UUID encounterId, UUID id) {
         for (ServerLevel level : server.getAllLevels()) {
             Entity entity = level.getEntity(id);
-            if (entity != null) return MobMovementBudgets.of(entity);
+            if (entity != null) return EncounterContentCache.server().movement(encounterId, entity);
         }
-        return MobMovementBudgets.of((Entity) null);
+        return 30;
     }
 
     private void endIfNoPlayersRemain(UUID encounterId) {

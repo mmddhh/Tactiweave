@@ -171,6 +171,6 @@ class TacticalEffectStateTest {
         assertThrows(IllegalArgumentException.class, () -> new ActorSnapshot(actor, UUID.randomUUID(), actorDefinition,
                 snapshot.revision(), facts, List.of(), List.of(nativeEffect, nativeEffect)));
         assertThrows(IllegalArgumentException.class, () -> new EffectInstance(value.id(), value.sourceOperation(),
-                d, 2, 4, 1, 3, source, "test:ability", 2));
+                d, 2, 4, 1, 3, source, "test:ability", 2, null));
     }
 }

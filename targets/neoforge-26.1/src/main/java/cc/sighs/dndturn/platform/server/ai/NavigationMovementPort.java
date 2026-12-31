@@ -16,27 +16,43 @@ import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
+import net.minecraft.world.entity.ai.navigation.WaterBoundPathNavigation;
+import net.minecraft.world.entity.ai.navigation.FlyingPathNavigation;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-/** Fixed .84 ground translation; path weights are estimates, never movement charges. */
-public final class GroundMovementPort implements MovementPorts.Port {
-    public boolean matches(Mob actor) { return actor instanceof PathfinderMob && actor.getNavigation() instanceof GroundPathNavigation; }
+/** Ground, water and flying navigation share one lease. Path weights only estimate travel. */
+public final class NavigationMovementPort implements MovementPorts.Port {
+    public boolean matches(Mob actor) {
+        return actor instanceof PathfinderMob && (actor.getNavigation() instanceof GroundPathNavigation
+                || actor.getNavigation() instanceof WaterBoundPathNavigation
+                || actor.getNavigation() instanceof FlyingPathNavigation);
+    }
     public ActionIntent opportunity(LiveActorContext actor, StateView encounter, OperationRecord.Result previous) {
         return MinecraftMovementOpportunities.movement(actor, encounter, previous);
     }
     public List<GridCell> plan(LiveActorContext actor, StateView state, ActionIntent intent,
                                GridCell target, Runnable budget) {
         var world = new MinecraftCellProbe(actor.level(), actor.body(), state.region());
+        var navigation = ((Mob)actor.body()).getNavigation();
+        boolean water = navigation instanceof WaterBoundPathNavigation;
+        boolean volume = water || navigation instanceof FlyingPathNavigation;
         MovementPlanner.CellProbe probe = new MovementPlanner.CellProbe() {
-            public boolean canOccupy(GridCell cell) { budget.run(); return world.canOccupy(cell); }
-            public int traversalCost(GridCell from, GridCell to) { budget.run(); return world.traversalCost(from, to); }
+            public boolean canOccupy(GridCell cell) {
+                budget.run();
+                return volume ? world.canOccupyVolume(cell, water) : world.canOccupy(cell);
+            }
+            public int traversalCost(GridCell from, GridCell to) {
+                budget.run();
+                return volume ? world.volumeTraversalCost(from, to, water) : world.traversalCost(from, to);
+            }
         };
         var goals = new HashSet<GridCell>();
         int radius = AbilityAdapterRegistry.facts(intent).approachRadius();
         if (radius < 0 || radius > 16) throw new IllegalStateException("approach radius bound");
-        for (int x = -radius; x <= radius; x++) for (int y = -1; y <= 1; y++) for (int z = -radius; z <= radius; z++) {
+        int vertical = volume ? Math.min(radius, 3) : 1;
+        for (int x = -radius; x <= radius; x++) for (int y = -vertical; y <= vertical; y++) for (int z = -radius; z <= radius; z++) {
             if (radius == 0 && y != 0) continue;
             var goal = new GridCell(target.x() + x, target.y() + y, target.z() + z);
             if (probe.canOccupy(goal) && AbilityAdapterRegistry.facts(intent).canPlanExecutionFrom(actor, intent,
@@ -51,9 +67,13 @@ public final class GroundMovementPort implements MovementPorts.Port {
     public MovementPorts.Driver start(Mob actor, GridCell goal) {
         if (!matches(actor) || !actor.getNavigation().moveTo(goal.x() + .5, goal.y(), goal.z() + .5, 0, 1.0))
             throw new IllegalStateException("vanilla navigation found no path");
-        Path path = Objects.requireNonNull(actor.getNavigation().getPath());
+        var navigation = actor.getNavigation();
+        Path path = Objects.requireNonNull(navigation.getPath());
         return new MovementPorts.Driver() {
-            public boolean owns(Mob mob) { return mob.getNavigation().getPath() == path; }
+            public boolean owns(Mob mob) { return mob.getNavigation() == navigation && navigation.getPath() == path; }
+            public boolean controlsVerticalMotion(Mob mob) {
+                return owns(mob) && !(navigation instanceof GroundPathNavigation) && !navigation.isDone();
+            }
             public boolean done(Mob mob) { return !owns(mob) || mob.getNavigation().isDone(); }
             public int nextStepBudget(Mob mob) { return owns(mob) ? stepBudget(mob, path) : -1; }
             public void release(Mob mob) { if (owns(mob)) mob.getNavigation().stop(); }
@@ -68,7 +88,9 @@ public final class GroundMovementPort implements MovementPorts.Port {
                 || mob.getMoveControl().hasWanted() && mob.getMoveControl().getWantedY() > mob.getY() + .25);
         for (int node = index; node <= last; node++) {
             Vec3 delta = path.getEntityPosAtNode(mob, node).subtract(mob.position());
-            if (delta.lengthSqr() > 9) return -1;
+            // Swim/fly navigation may shortcut multiple nodes. Audit its full loaded corridor.
+            double maxDistance = mob.getNavigation() instanceof GroundPathNavigation ? 3 : 8;
+            if (!Double.isFinite(delta.lengthSqr()) || delta.lengthSqr() > maxDistance * maxDistance) return -1;
             if (delta.y > .25) jump = true;
             if (!mob.level().noCollision(mob, mob.getBoundingBox().expandTowards(delta.x, Math.max(0, delta.y), delta.z))) jump = true;
             int samples = Math.max(1, (int)Math.ceil(delta.length() * 4));

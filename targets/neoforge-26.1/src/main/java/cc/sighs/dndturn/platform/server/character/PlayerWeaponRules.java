@@ -1,6 +1,10 @@
 package cc.sighs.dndturn.platform.server.character;
 
 import cc.sighs.dndturn.domain.character.Ability;
+import cc.sighs.dndturn.domain.mob.DamageComponent;
+import cc.sighs.dndturn.domain.mob.DamagePacket;
+import cc.sighs.dndturn.domain.mob.DamageType;
+import java.util.List;
 import cc.sighs.dndturn.domain.character.CharacterState;
 import cc.sighs.dndturn.domain.resolution.AttackProfile;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -35,6 +39,7 @@ public final class PlayerWeaponRules {
         int sides = spec.versatileSides() > 0 && offhandEmpty ? spec.versatileSides() : spec.sides();
         int attackBonus = character.progression().proficiencyBonus() + character.modifier(ability);
         int damageBonus = Math.max(0, character.modifier(ability));
-        return new AttackProfile(attackBonus, spec.dice(), sides, damageBonus, spec.damageType());
+        var segment = new DamageComponent(spec.dice(), sides, damageBonus, DamageType.byId(spec.damageType()));
+        return new AttackProfile(attackBonus, new DamagePacket(List.of(segment)), false);
     }
 }

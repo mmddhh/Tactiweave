@@ -9,6 +9,6 @@ import net.minecraft.world.entity.Mob;
 public interface ActionEffects {
     cc.sighs.dndturn.platform.server.effect.vanilla.VanillaEffectRoundController.ApplicationScope applications(java.util.function.Supplier<cc.sighs.dndturn.domain.encounter.operation.OperationRecord.Snapshot> root, java.util.List<LivingEntity> targets);
     void drainImmediateTriggers(LiveActorContext actor, UUID encounter, UUID parent);
-    void joinGeneratedMob(ServerPlayer owner, Mob mob, UUID encounter);
+    void joinGeneratedMob(ServerPlayer owner, Mob mob, UUID encounter, UUID summonStep);
     void swing(LivingEntity actor, UUID encounter, UUID operation, net.minecraft.world.InteractionHand hand);
 }

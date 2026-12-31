@@ -36,10 +36,10 @@ class AiControlModelTest {
         var snapshot = new ActorSnapshot(actor, instance, new ActorDefinition("test:actor", 1, Set.of(), new FactSlice(Map.of(), Map.of()), List.of(), ActorDefinition.Classification.unspecified(), Map.of()),
             new ActorSnapshot.Revision(UUID.randomUUID(), 0, CombatRules.RULES_REVISION), new FactSlice(Map.of(), Map.of()), List.of(binding));
         return new AiDecisionContext(snapshot, d, EncounterPhase.ACTIVE, true, "minecraft:overworld",
-            new PerceptionSnapshot(List.of(new PerceptionSnapshot.ObservedActor(target, visible, current, true, true, 4,
+            new PerceptionSnapshot(List.of(new PerceptionSnapshot.ObservedActor(target, visible, current, true, true, 4, 4,
                 new PerceptionSnapshot.Evidence(null, 0, "test:sensor", visible ? 1 : 0, Set.of())))),
             hostile ? Set.of(target) : Set.of(), List.of(new AiDecisionContext.Option(target, binding, legal, tags)), null,
-            new AiRuntimeState(actor, instance, 1, 0, null));
+            new AiRuntimeState(actor, instance, 1, 0, null), null, Set.of());
     }
     private static final Set<AiAffordance> MELEE = Set.of(AiAffordance.DAMAGE, AiAffordance.MELEE);
     @Test void mobTargetsNeedACommitmentOrHostilityAndRespectExplicitPlayerOnlyPolicies() {
@@ -50,9 +50,9 @@ class AiControlModelTest {
             for (boolean committed : List.of(false, true)) for (boolean hostile : List.of(false, true)) {
                 var c = new AiDecisionContext(original.actor(), original.definition(), EncounterPhase.CANDIDATE, true,
                     original.dimension(), new PerceptionSnapshot(List.of(new PerceptionSnapshot.ObservedActor(
-                        target, true, committed, false, true, 4,
+                        target, true, committed, false, true, 4, 4,
                         new PerceptionSnapshot.Evidence(null, 0, "test:sensor", 1, Set.of())))), hostile ? Set.of(target) : Set.of(),
-                    original.options(), null, original.runtime());
+                    original.options(), null, original.runtime(), original.mob(), original.depleted());
                 assertEquals(preference != AiDefinition.TargetPreference.COMMITTED_OR_HOSTILE_PLAYERS && (committed || hostile),
                     AiPlanner.decide(c) instanceof AiPlanner.Propose);
             }
@@ -72,7 +72,7 @@ class AiControlModelTest {
                 new ActionIntent.Target(ActionIntent.TargetKind.GROUND, "minecraft:overworld", null,
                         new GridCell(1, 0, 0), -1, 0, 0, 0), GrantEvidence.basic());
         var spent = new AiDecisionContext(c.actor(), c.definition(), c.phase(), false, c.dimension(), c.perception(),
-                c.hostile(), c.options(), move, c.runtime());
+                c.hostile(), c.options(), move, c.runtime(), c.mob(), c.depleted());
         assertEquals(new AiPlanner.Propose(move), AiPlanner.decide(spent));
     }
     @Test void decisionVocabularyDoesNotCarryExecutableAuthority() {

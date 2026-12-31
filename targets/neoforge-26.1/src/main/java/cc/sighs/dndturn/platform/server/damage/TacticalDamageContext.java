@@ -34,6 +34,8 @@ public final class TacticalDamageContext {
         final DamageSource source;
         final boolean knockback;
         final UUID operationId;
+        SurvivalRules survival;
+        DamageTrace.Survival prevention;
         boolean sawKnockback;
         ItemStack blockingItem;
         InteractionHand blockingHand;
@@ -55,7 +57,7 @@ public final class TacticalDamageContext {
 
     public record HurtObservation(boolean accepted, float shieldBlockedContribution,
                                   boolean shieldWearCalled, boolean knockbackEventObserved,
-                                  boolean knockbackMoved, boolean knockbackEnabled, DamageTrace.Displacement displacement) {}
+                                  boolean knockbackMoved, boolean knockbackEnabled, DamageTrace.Displacement displacement, DamageTrace.Survival survival) {}
 
     private TacticalDamageContext() {}
 
@@ -125,14 +127,15 @@ public final class TacticalDamageContext {
     }
 
     public static HurtObservation hurtObserved(ServerLevel level, LivingEntity target, DamageSource source,
-                                               float amount, boolean knockback, UUID operationId, DamageAttempt runtime) {
+                                               float amount, boolean knockback, UUID operationId, DamageAttempt runtime, SurvivalRules survival) {
         if (!level.getServer().isSameThread() || target.level() != level
             || !source.is(DAMAGE_TYPE) || !Float.isFinite(amount) || amount < 0)
             throw new IllegalArgumentException("invalid tactical damage call");
         if (CURRENT.get() != null) throw new IllegalStateException("nested tactical damage needs a child operation");
         if (runtime != null && runtime.cancelDamageAttempt(target, source, amount, operationId))
-            return new HurtObservation(false, 0, false, false, false, knockback, null);
+            return new HurtObservation(false, 0, false, false, false, knockback, null, null);
         Frame frame = new Frame(target, source, knockback, operationId);
+        frame.survival = survival;
         CURRENT.set(frame);
         try {
             Vec3 velocityBefore = target.getDeltaMovement();
@@ -168,13 +171,28 @@ public final class TacticalDamageContext {
             }
             if (accepted) target.invulnerableTime = 0;
             return new HurtObservation(accepted, frame.blockedContribution, frame.shieldWearCalled,
-                frame.sawKnockback, frame.knockbackMoved, frame.knockback, frame.displacement);
+                frame.sawKnockback, frame.knockbackMoved, frame.knockback, frame.displacement, frame.prevention);
         } finally {
             CURRENT.remove();
         }
     }
 
 
+
+    public static boolean appliedType(net.neoforged.neoforge.event.entity.living.LivingDamageEvent.Post event,
+                                      cc.sighs.dndturn.domain.mob.DamageType type) {
+        var frame = CURRENT.get();
+        return frame != null && frame.target == event.getEntity() && frame.source == event.getSource()
+                && frame.survival != null && frame.survival.parts().stream()
+                .anyMatch(segment -> segment.component().type() == type && segment.applied() > 0);
+    }
+
+    public static void beforeDamage(net.neoforged.neoforge.event.entity.living.LivingDamageEvent.Pre event) {
+        var frame = CURRENT.get();
+        if (frame == null || frame.survival == null || frame.target != event.getEntity()
+                || frame.source != event.getSource() || frame.prevention != null) return;
+        frame.prevention = frame.survival.apply(event);
+    }
 
     public static void onKnockback(LivingKnockBackEvent event) {
         Frame frame = CURRENT.get();

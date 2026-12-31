@@ -18,6 +18,7 @@ import cc.sighs.dndturn.domain.action.ExecutionRequest;
 import cc.sighs.dndturn.domain.encounter.EncounterAuthority;
 import cc.sighs.dndturn.domain.encounter.operation.ActionFailure;
 import cc.sighs.dndturn.domain.encounter.operation.DamageTrace;
+import cc.sighs.dndturn.domain.mob.MobAction;
 import cc.sighs.dndturn.domain.encounter.operation.ExecutionConclusion;
 import cc.sighs.dndturn.domain.encounter.operation.OperationRecord;
 import cc.sighs.dndturn.domain.resolution.ResolutionContext;
@@ -108,6 +109,20 @@ public final class ActionExecutionCoordinator {
         UUID movement, action;
         UUID releaseAction;
         int actionStep;
+        float damage;
+        OperationRecord.Outcome damageOutcome = OperationRecord.Outcome.COMPLETED;
+
+        public void recordOutcome(OperationRecord.Outcome result) {
+            if (result == OperationRecord.Outcome.UNKNOWN) damageOutcome = result;
+            else if (result != OperationRecord.Outcome.COMPLETED && damageOutcome != OperationRecord.Outcome.UNKNOWN)
+                damageOutcome = OperationRecord.Outcome.PARTIAL;
+        }
+
+        OperationRecord.Outcome aggregate(OperationRecord.Outcome result) {
+            if (result == OperationRecord.Outcome.UNKNOWN || damageOutcome == OperationRecord.Outcome.UNKNOWN)
+                return OperationRecord.Outcome.UNKNOWN;
+            return damageOutcome == OperationRecord.Outcome.PARTIAL ? damageOutcome : result;
+        }
         DamageTrace launchTrace;
         AbilityCheckpoint.Phase phase = AbilityCheckpoint.Phase.APPROACH;
         long executionSteps;
@@ -386,7 +401,7 @@ public final class ActionExecutionCoordinator {
             }
             else {
                 String reason = failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
-                if (mayRecordRejection) {
+                if (mayRecordRejection && !created && engine.encounterIds().contains(encounter)) {
                     var intent = invocation;
                     var rejected = new OperationRecord.Snapshot(operation, null, encounter, player.getUUID(), player.getUUID(),
                         intent.target().entity(), evidence.planClock(), version, cell(player.blockPosition()), intent.target().cell(),
@@ -401,6 +416,9 @@ public final class ActionExecutionCoordinator {
         }
     }
     void validate(LivingEntity player, ActionIntent intent, StateView state) {
+        if (actorStates.pendingTurnStart(player.getUUID()))
+            throw new ActionFailure(ActionFailure.Code.EVALUATION_DEFERRED, ActionFailure.Retry.REFRESH_AND_REPROPOSE, "turn start pending");
+        if (actorStates.incapacitated(player.getUUID())) throw new IllegalStateException("actor incapacitated");
         if (!intent.target().dimension().equals(player.level().dimension().identifier().toString()))
             throw new IllegalStateException("target dimension changed");
         var source = intent.source();
@@ -636,7 +654,7 @@ public final class ActionExecutionCoordinator {
         checkpoint(execution);
         DebugDiagnostics.log("EXECUTE", () -> "op=" + root.operationId() + " actor=" + root.owner()
             + " instance=" + execution.ownerInstance + " " + DebugDiagnostics.intent(intent));
-        behavior.start(this, actor, execution);
+        worldOutcomes.completeWorldOutcome(() -> behavior.start(this, actor, execution));
             }
     }
     private void tickAction(LivingEntity player, Execution execution) {
@@ -669,17 +687,34 @@ public final class ActionExecutionCoordinator {
             + " actor=" + root.owner() + " target=" + root.target() + " kind=" + snapshot.kind());
     }
 
-    /** Apply a data-driven damage amount through a bounded damage child, never a raw target.hurt call. */
-    public void damage(LiveActorContext actor, Execution execution, LivingEntity target, float amount, boolean knockback) {
-        UUID parent = execution.actionOperation();
-        if (parent == null) throw new IllegalStateException("damage requires an accepted action step");
-        combat.damagePlan(actor, target.getUUID(), UUID.randomUUID(), parent, amount, knockback, result -> {});
+    public boolean legalDamageTarget(Execution execution, LivingEntity target, boolean creatures) {
+        var actor = execution.root.owner();
+        var encounter = execution.root.encounterId();
+        var state = engine.stateView(encounter);
+        var id = target.getUUID();
+        return !actor.equals(id) && target.isAlive() && state.members().containsKey(id)
+                && (creatures || engine.isHostile(encounter, actor, id) || engine.isHostile(encounter, id, actor));
+    }
+
+    public int roundTicks(Execution execution) {
+        return engine.roundTime(execution.root.encounterId()).ticks();
+    }
+
+    public DamageTrace damage(LiveActorContext actor, Execution execution, LivingEntity target,
+                              MobAction action, boolean advantage) {
+        if (execution.action == null || executions.get(actor.id()) != execution
+                || !actor.id().equals(execution.root.owner()) || actor.level().getEntity(target.getUUID()) != target)
+            throw new IllegalStateException("damage requires the current execution and target");
+        var result = combat.damagePlan(actor, target.getUUID(), UUID.randomUUID(), execution.action, action, advantage);
+        execution.damage += result.actualDamage();
+        execution.recordOutcome(result.outcome());
+        return result.damageTrace();
     }
 
     /** Admit a mob created by a summon action into the current encounter. */
     public void joinGeneratedMob(net.minecraft.server.level.ServerPlayer owner, net.minecraft.world.entity.Mob mob,
-                                 UUID encounter) {
-        effects.joinGeneratedMob(owner, mob, encounter);
+                                 Execution execution) {
+        effects.joinGeneratedMob(owner, mob, execution.root.encounterId(), Objects.requireNonNull(execution.action));
     }
     public void accept(LivingEntity player, Execution execution, String reason) {
         DebugDiagnostics.log("BEHAVIOR_ACCEPTED", () -> "op=" + execution.root.operationId()
@@ -695,8 +730,9 @@ public final class ActionExecutionCoordinator {
             effects.drainImmediateTriggers(actorStates.context(player), execution.root.encounterId(), execution.action);
         observe(player, execution);
         release(player, execution);
+        outcome = execution.aggregate(outcome);
         if (!execution.observationFailure.isEmpty()) outcome = OperationRecord.Outcome.UNKNOWN;
-        engine.publish(execution.root.encounterId(), execution.action, execution.actionStep++, outcome, reason, 0, 0, true);
+        engine.publish(execution.root.encounterId(), execution.action, execution.actionStep++, outcome, reason, 0, execution.damage, true);
         execution.action = null;
         if (player instanceof ServerPlayer inventory) VanillaInputPolicy.correctInventory(inventory);
         finish(player, execution, outcome, reason);
@@ -754,7 +790,7 @@ public final class ActionExecutionCoordinator {
                     new ProcessState.Owner(
                             ProcessState.Ownership.ACTOR, e.root.owner()),
                     e.root.operationId(), e.root.operationId(), e.root.encounterId(), e.ownerInstance,
-                    engine.movementTicksPerTurn(e.root.encounterId()), e.phase.name());
+                    engine.roundTime(e.root.encounterId()).ticks(), e.phase.name());
         var terminal = e.phase == AbilityCheckpoint.Phase.TERMINAL ? engine.resultFor(e.root.encounterId(), e.root.operationId()) : null;
         processes.observe(e.root.operationId(), e.phase.name(), e.executionSteps,
                 e.phase == AbilityCheckpoint.Phase.EXECUTE,
@@ -861,9 +897,17 @@ public final class ActionExecutionCoordinator {
         }
         finish(player, execution, OperationRecord.Outcome.INTERRUPTED, reason == null ? "interrupted" : reason);
     }
+    void finishAttack(LivingEntity player, Execution execution, OperationRecord.Result result) {
+        if (!result.terminal() || !execution.root.operationId().equals(result.snapshot().parentId())
+                || executions.get(player.getUUID()) != execution) throw new IllegalStateException("attack parent changed");
+        execution.damage += result.actualDamage();
+        finish(player, execution, result.outcome(), result.reason());
+    }
+
     void finish(LivingEntity player, Execution execution, OperationRecord.Outcome outcome, String reason) {
         var root = execution.root;
         observe(player, execution);
+        outcome = execution.aggregate(outcome);
         if (!execution.observationFailure.isEmpty()) outcome = OperationRecord.Outcome.UNKNOWN;
         release(player, execution);
         var conclusion = new ExecutionConclusion(outcome, execution.releaseFailure.isEmpty()
@@ -875,7 +919,7 @@ public final class ActionExecutionCoordinator {
             : execution.failure.code() != ActionFailure.Code.NONE ? execution.failure
             : outcome == OperationRecord.Outcome.REJECTED ? ActionFailure.Details.REJECTED : ActionFailure.Details.NONE;
         if (engine.encounterIds().contains(root.encounterId()) && engine.pendingOperation(root.encounterId(), root.operationId()) != null)
-            engine.publish(root.encounterId(), root.operationId(), 0, conclusion.outcome(), reason, 0, 0, true, null, conclusion, failure);
+            engine.publish(root.encounterId(), root.operationId(), 0, conclusion.outcome(), reason, 0, execution.damage, true, null, conclusion, failure);
         execution.phase = AbilityCheckpoint.Phase.TERMINAL;
         checkpoint(execution);
         executions.remove(root.owner());

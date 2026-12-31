@@ -3,18 +3,16 @@ package cc.sighs.dndturn.platform.client.ui;
 import cc.sighs.dndturn.platform.network.CharacterProtocol;
 import com.sighs.apricityui.init.Document;
 import com.sighs.apricityui.init.Element;
-import com.sighs.apricityui.screen.ApricityScreen;
 import net.minecraft.client.Minecraft;
-import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /** Subclass choice page migrated from classes. */
-public final class CharacterSubclassScreen extends ApricityScreen {
+public final class CharacterSubclassScreen extends CharacterChoiceScreen {
     private static final String PAGE = "dndturn/subclass.html";
     private final String json;
 
-    public CharacterSubclassScreen(String json) {
-        super(PAGE);
+    public CharacterSubclassScreen(CharacterProtocol.Page page, String json) {
+        super(PAGE, page);
         this.json = json;
     }
 
@@ -22,7 +20,7 @@ public final class CharacterSubclassScreen extends ApricityScreen {
         context.enqueueWork(() -> {
             Minecraft minecraft = Minecraft.getInstance();
             if (minecraft.player != null && minecraft.level != null) {
-                minecraft.setScreen(new CharacterSubclassScreen(payload.json()));
+                minecraft.setScreen(new CharacterSubclassScreen(payload.page(), payload.json()));
             }
         });
     }
@@ -42,7 +40,7 @@ public final class CharacterSubclassScreen extends ApricityScreen {
         if (value == null || value.isBlank()) return;
         payload.setValue("");
         if (Minecraft.getInstance().getConnection() != null) {
-            ClientPacketDistributor.sendToServer(new CharacterProtocol.SubclassChoice(value));
+            submit(new CharacterProtocol.Specialize(value));
         }
     }
 }

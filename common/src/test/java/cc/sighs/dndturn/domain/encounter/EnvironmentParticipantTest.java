@@ -1,5 +1,6 @@
 package cc.sighs.dndturn.domain.encounter;
 
+import cc.sighs.dndturn.domain.encounter.time.RoundTime;
 import java.util.*;
 import cc.sighs.dndturn.domain.encounter.operation.OperationRecord;
 import cc.sighs.dndturn.domain.spatial.GridCell;
@@ -11,20 +12,20 @@ class EnvironmentParticipantTest {
     @org.junit.jupiter.params.provider.ValueSource(ints = {-1, -5, Integer.MIN_VALUE})
     void negativeInitiativeStillPrecedesTypedEnvironment(int initiative) {
         UUID id = UUID.randomUUID(), member = UUID.randomUUID();
-        var engine = new EncounterAuthority(new Random(1), 7, 1);
+        var engine = new EncounterAuthority(new Random(1), new RoundTime(1));
         engine.beginCandidate(id, EncounterRegion.generate("test:world",
             new EncounterRegion.Discovery(-4,-4,-4,4,4,4),
             List.of(new EncounterRegion.Anchor(member, new EncounterRegion.Point(0,0,0))), 3, 1), Set.of(member));
         var saved = engine.exportSnapshot(); var s = saved.encounters().get(0); var m = s.members().get(0);
         var negative = new EncounterStateSnapshot.MemberState(m.id(), initiative, m.tieBreak(), m.eligibleRound(),
             m.movementTicks(), m.movementTicksPerTurn(), m.action(), m.reaction(), m.dodging(), m.disengaged(),
-            m.preserveSpentActionOnNextTurn());
+            m.preserveSpentActionOnNextTurn(), m.summoner());
         var changed = new EncounterStateSnapshot.EncounterState(s.id(), s.bounds(), s.region(), s.phase(), s.version(),
             s.structuralRevision(), s.round(), s.cursor(), s.environmentRemaining(), s.authorizedEnvironmentStep(),
             s.environmentStepAuthorized(), s.boundaryInitiative(), s.boundaryTieBreak(), List.of(negative), s.hostile(),
             s.order(), s.history(), s.pending(), s.causes(), s.attackersWithRegisteredAttempt(), s.permits(),
-            s.childrenByRoot(), s.completedEnvironmentSteps(), s.causalMergeNeighbors(), s.movementTicksPerTurn(), s.environmentTicks(), s.environmentTime());
-        engine = EncounterAuthority.restoreSnapshot(new EncounterStateSnapshot(7, 1,
+            s.childrenByRoot(), s.completedEnvironmentSteps(), s.causalMergeNeighbors(), s.roundTicks(), s.environmentTime());
+        engine = EncounterAuthority.restoreSnapshot(new EncounterStateSnapshot(1,
             List.of(changed), saved.closed(), saved.mergedInto(), saved.mergeReceipts()), new Random(1));
         engine.endTurn(id, member);
         UUID step = UUID.randomUUID(); engine.authorizeEnvironmentStep(id, step); engine.commitEnvironmentStep(id, step);
@@ -32,7 +33,7 @@ class EnvironmentParticipantTest {
         assertEquals(member, engine.stateView(id).current());
     }
     @Test void nativeCallbackRequiresCurrentEnvironmentStepAndFiniteTargetPermit() {
-        var engine=new EncounterAuthority(new Random(1),30,3);
+        var engine=new EncounterAuthority(new Random(1), new RoundTime(3));
         UUID id=UUID.randomUUID(), actor=UUID.randomUUID(), source=UUID.randomUUID(), step=UUID.randomUUID();
         var region=EncounterRegion.generate("test:world",new EncounterRegion.Discovery(-4,-4,-4,4,4,4),
             List.of(new EncounterRegion.Anchor(actor,new EncounterRegion.Point(0,0,0))),3,1);
@@ -66,7 +67,7 @@ class EnvironmentParticipantTest {
         UUID encounter = UUID.randomUUID(), first = UUID.randomUUID(), second = UUID.randomUUID();
         var region = EncounterRegion.generate("test:world", new EncounterRegion.Discovery(-4,-4,-4,4,4,4),
             List.of(new EncounterRegion.Anchor(first, new EncounterRegion.Point(0,0,0))), 3, 1);
-        var engine = new EncounterAuthority(new Random(12), 7, 3);
+        var engine = new EncounterAuthority(new Random(12), new RoundTime(3));
         engine.beginCandidate(encounter, region, Set.of(first, second));
         var environment = TurnParticipant.environment(encounter);
         assertEquals(environment, engine.stateView(encounter).participants().get(2));

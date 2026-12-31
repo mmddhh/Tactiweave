@@ -113,7 +113,7 @@ public final class CombatStructureChecks {
                 var actor = new LiveActorContext(defender); var states = runtime.actorStates();
                 UUID effect = UUID.randomUUID();
                 states.command(actor, new ActorStates.Command(UUID.randomUUID(), actor.id(), states.state(actor.id()).revision(),
-                        List.of(new ActorStates.Apply(new EffectInstance(effect, UUID.randomUUID(), DEFENSE, 1, 0, 1)))));
+                        List.of(new ActorStates.Apply(new EffectInstance(effect, UUID.randomUUID(), DEFENSE, 1, 0, states.state(actor.id()).revision() + 1)))));
                 UUID attack = UUID.randomUUID(), permit = UUID.randomUUID();
                 var parent = new OperationRecord.Snapshot(attack, null, encounter, attacker.getUUID(), attacker.getUUID(), defender.getUUID(),
                         0, engine.view(encounter).version(), null, null, OperationRecord.Kind.ATTACK, runtime.generation());

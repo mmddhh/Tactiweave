@@ -11,6 +11,13 @@ public record DefenseProfile(Set<DamageType> resistances, Set<DamageType> immuni
         vulnerabilities = Set.copyOf(vulnerabilities);
     }
 
+    public static DefenseProfile from(MobDefinition definition, boolean magical) {
+        if (definition == null) return new DefenseProfile(Set.of(), Set.of(), Set.of(), magical);
+        var resistances = new java.util.HashSet<>(definition.resistances());
+        if (!magical) resistances.addAll(definition.nonmagicalResistances());
+        return new DefenseProfile(resistances, definition.immunities(), definition.vulnerabilities(), magical);
+    }
+
     public int apply(DamageType type, int amount) {
         if (amount < 0) throw new IllegalArgumentException("negative damage");
         if (immunities.contains(type)) return 0;

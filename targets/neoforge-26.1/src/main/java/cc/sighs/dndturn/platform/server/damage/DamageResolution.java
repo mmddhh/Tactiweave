@@ -3,6 +3,9 @@ import cc.sighs.dndturn.domain.encounter.StateView;
 import cc.sighs.dndturn.domain.encounter.operation.DamageTrace;
 import cc.sighs.dndturn.domain.encounter.operation.ProjectileOrigin;
 import cc.sighs.dndturn.domain.resolution.AttackProfile;
+import cc.sighs.dndturn.domain.mob.DamagePacket;
+import cc.sighs.dndturn.domain.mob.DefenseProfile;
+import cc.sighs.dndturn.platform.server.character.EncounterContentCache;
 import cc.sighs.dndturn.domain.resolution.AttackResolution;
 import cc.sighs.dndturn.domain.resolution.CombatRules;
 import cc.sighs.dndturn.platform.diagnostics.DebugDiagnostics;
@@ -25,22 +28,27 @@ public final class DamageResolution {
     private final Random attackRandom = new Random();
     private final Map<UUID, Random> gameTestAttackRandom = new HashMap<>();
 
-    public AttackResolution.Plan resolveAttack(UUID encounter, int ac, int reduction,
-            double damage, CombatRules.RollMode mode, DamageTrace captured) {
-        return resolveAttack(encounter, ac, reduction, damage, mode, captured, CombatRules.ATTACK_BONUS, null);
+    public record Attack(AttackResolution.Plan plan, List<DamagePacket.Resolved> segments) {
+        public DamageTrace.DamageEvidence evidence(DamageTrace.DamageEvidence observation) {
+            return observation.withSegments(segments, null);
+        }
     }
 
-    /** {@code profile} replaces the supplied base damage with its own dice roll on the captured attack random. */
-    public AttackResolution.Plan resolveAttack(UUID encounter, int ac, int reduction,
-            double damage, CombatRules.RollMode mode, DamageTrace captured, int attackBonus,
-            AttackProfile profile) {
-        var random = gameTestAttackRandom.getOrDefault(encounter, attackRandom);
-        if (profile != null) damage = profile.roll(random);
+    public Attack resolveAttack(UUID encounter, LivingEntity target, int ac, int reduction, double damage,
+            CombatRules.RollMode mode, DamageTrace captured, int attackBonus, AttackProfile profile) {
+        var random = random(encounter);
         int first = captured == null ? 1 + random.nextInt(20) : captured.firstDie();
         int second = captured == null ? mode == CombatRules.RollMode.NORMAL ? first : 1 + random.nextInt(20) : captured.secondDie();
-        return AttackResolution.resolve(new AttackResolution.Input(
-                CombatRules.RULES_REVISION, new AttackResolution.Defense(ac, reduction), damage, mode,
-                new AttackResolution.Dice(first, second), attackBonus));
+        var dice = new AttackResolution.Dice(first, second);
+        var defense = new AttackResolution.Defense(ac, reduction);
+        var plan = AttackResolution.resolve(new AttackResolution.Input(
+                CombatRules.RULES_REVISION, defense, damage, mode, dice, attackBonus));
+        if (profile == null || !plan.roll().hit()) return new Attack(plan, List.of());
+        var mob = EncounterContentCache.server().mob(encounter, target);
+        var segments = profile.damage().resolve(DefenseProfile.from(mob, profile.magical()), random, null, 0, false);
+        int applied = segments.stream().mapToInt(DamagePacket.Resolved::applied).sum();
+        return new Attack(AttackResolution.resolve(new AttackResolution.Input(
+                CombatRules.RULES_REVISION, defense, applied, mode, dice, attackBonus)), segments);
     }
 
     public static DamageTrace attackTrace(UUID operationId, UUID targetId,
@@ -73,7 +81,8 @@ public final class DamageResolution {
             observed != null && observed.knockbackMoved(), equipmentChanges,
             origin == null ? actor.getUUID() : origin.ownerId(),
             origin == null ? state.id() : origin.sourceEncounterId(),
-            origin == null ? null : origin.rootOperationId(), observed == null ? null : observed.displacement());
+            origin == null ? null : origin.rootOperationId(), observed == null ? null : observed.displacement(), List.of(), null,
+            observed == null ? null : observed.survival());
     }
 
     public record EquipmentKey(UUID ownerId, String slot) {}
@@ -110,6 +119,7 @@ public final class DamageResolution {
         }
         return List.copyOf(changes);
     }
+    public Random random(UUID encounter) { return gameTestAttackRandom.getOrDefault(encounter, attackRandom); }
     public void seed(UUID encounter, Random random) { gameTestAttackRandom.put(encounter, random); }
     public void forget(UUID encounter) { gameTestAttackRandom.remove(encounter); }
 

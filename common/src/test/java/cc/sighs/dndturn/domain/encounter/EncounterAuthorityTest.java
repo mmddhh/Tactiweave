@@ -1,5 +1,6 @@
 package cc.sighs.dndturn.domain.encounter;
 
+import cc.sighs.dndturn.domain.encounter.time.RoundTime;
 import cc.sighs.dndturn.application.planning.MovementPlanner;
 import cc.sighs.dndturn.domain.encounter.operation.OperationRecord;
 import cc.sighs.dndturn.domain.encounter.operation.ProjectileOrigin;
@@ -14,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class EncounterAuthorityTest {
     @Test
     void exitUsesOnlyLivingHostileMembersAndRequiresAnIdleOwnTurn() {
-        var rules = new EncounterAuthority(new Random(5), 28, 20);
+        var rules = new EncounterAuthority(new Random(5), new RoundTime(28));
         UUID id = UUID.randomUUID(), a = UUID.randomUUID(), b = UUID.randomUUID();
         rules.beginCandidate(id, bounds(0), Set.of(a, b));
         UUID actor = rules.view(id).current(), enemy = actor.equals(a) ? b : a;
@@ -50,7 +51,7 @@ class EncounterAuthorityTest {
 
     @Test
     void candidateRerollsOnHostilityAndMembersCannotJoinTwice() {
-        EncounterAuthority rules = new EncounterAuthority(new Random(5), 28, 20);
+        EncounterAuthority rules = new EncounterAuthority(new Random(5), new RoundTime(28));
         UUID a = UUID.randomUUID(), b = UUID.randomUUID(), id = UUID.randomUUID();
         rules.beginCandidate(id, bounds(0), Set.of(a, b));
         assertThrows(IllegalStateException.class, () -> rules.beginCandidate(UUID.randomUUID(), bounds(30), Set.of(a)));
@@ -63,7 +64,7 @@ class EncounterAuthorityTest {
 
     @Test
     void duplicateOperationAndStepNeverSpendAgain() {
-        EncounterAuthority rules = new EncounterAuthority(new Random(3), 28, 20);
+        EncounterAuthority rules = new EncounterAuthority(new Random(3), new RoundTime(28));
         UUID a = UUID.randomUUID(), b = UUID.randomUUID(), id = UUID.randomUUID(), op = UUID.randomUUID();
         rules.beginCandidate(id, bounds(0), Set.of(a, b));
         rules.setHostile(id, a, b, true);
@@ -85,7 +86,7 @@ class EncounterAuthorityTest {
 
     @Test
     void environmentTurnHasExactConfiguredLength() {
-        EncounterAuthority rules = new EncounterAuthority(new Random(1), 28, 20);
+        EncounterAuthority rules = new EncounterAuthority(new Random(1), new RoundTime(20));
         UUID a = UUID.randomUUID(), id = UUID.randomUUID();
         rules.beginCandidate(id, bounds(0), Set.of(a));
         rules.endTurn(id, rules.view(id).current());
@@ -104,7 +105,7 @@ class EncounterAuthorityTest {
 
     @Test
     void failedWorldTickKeepsUnknownStepWithoutSpendingEnvironmentBudget() {
-        EncounterAuthority rules = new EncounterAuthority(new Random(1), 28, 20);
+        EncounterAuthority rules = new EncounterAuthority(new Random(1), new RoundTime(28));
         UUID member = UUID.randomUUID(), encounter = UUID.randomUUID(), step = UUID.randomUUID();
         rules.beginCandidate(encounter, bounds(0), Set.of(member));
         rules.endTurn(encounter, member);
@@ -126,7 +127,7 @@ class EncounterAuthorityTest {
 
     @Test
     void externalArrowNeedsAuthorizedEnvironmentStepAndCannotSpendMemberAction() {
-        EncounterAuthority rules = new EncounterAuthority(new Random(1), 28, 20);
+        EncounterAuthority rules = new EncounterAuthority(new Random(1), new RoundTime(28));
         UUID target = UUID.randomUUID(), shooter = UUID.randomUUID(), encounter = UUID.randomUUID();
         rules.beginCandidate(encounter, bounds(0), Set.of(target));
         rules.endTurn(encounter, target);
@@ -150,7 +151,7 @@ class EncounterAuthorityTest {
 
     @Test
     void unauthorizedArrowImpactHasOneTerminalRejectionWithoutSpendingEnvironmentBudget() {
-        EncounterAuthority rules = new EncounterAuthority(new Random(1), 28, 2);
+        EncounterAuthority rules = new EncounterAuthority(new Random(1), new RoundTime(2));
         UUID member = UUID.randomUUID(), encounter = UUID.randomUUID();
         rules.beginCandidate(encounter, bounds(0), Set.of(member));
         rules.endTurn(encounter, member);
@@ -174,7 +175,7 @@ class EncounterAuthorityTest {
 
     @Test
     void defensiveActionsSpendOneActionAndExpireAtTheirOwnBoundaries() {
-        EncounterAuthority dodgeRules = new EncounterAuthority(new Random(4), 28, 1);
+        EncounterAuthority dodgeRules = new EncounterAuthority(new Random(4), new RoundTime(1));
         UUID a = UUID.randomUUID(), b = UUID.randomUUID(), encounter = UUID.randomUUID();
         dodgeRules.beginCandidate(encounter, bounds(0), Set.of(a, b));
         dodgeRules.setHostile(encounter, a, b, true);
@@ -203,7 +204,7 @@ class EncounterAuthorityTest {
             dodgeRules.endTurn(encounter, dodgeRules.stateView(encounter).current());
         assertFalse(dodgeRules.stateView(encounter).members().get(dodger).dodging());
 
-        EncounterAuthority disengageRules = new EncounterAuthority(new Random(5), 28, 1);
+        EncounterAuthority disengageRules = new EncounterAuthority(new Random(5), new RoundTime(1));
         UUID otherEncounter = UUID.randomUUID();
         disengageRules.beginCandidate(otherEncounter, bounds(0), Set.of(a, b));
         disengageRules.setHostile(otherEncounter, a, b, true);
@@ -223,7 +224,7 @@ class EncounterAuthorityTest {
 
     @Test
     void valueSnapshotRestoresPendingStepsAndImmutableRetryLedger() {
-        EncounterAuthority rules = new EncounterAuthority(new Random(8), 28, 20);
+        EncounterAuthority rules = new EncounterAuthority(new Random(8), new RoundTime(28));
         UUID a = UUID.randomUUID(), b = UUID.randomUUID(), encounter = UUID.randomUUID();
         rules.beginCandidate(encounter, bounds(0), Set.of(a, b));
         rules.setHostile(encounter, a, b, true);
@@ -250,7 +251,7 @@ class EncounterAuthorityTest {
 
     @Test
     void restoredExecutingWorkBecomesUnknownWithoutAnotherEffect() {
-        EncounterAuthority rules = new EncounterAuthority(new Random(5), 28, 1);
+        EncounterAuthority rules = new EncounterAuthority(new Random(5), new RoundTime(1));
         UUID member = UUID.randomUUID(), encounter = UUID.randomUUID();
         rules.beginCandidate(encounter, bounds(0), Set.of(member));
         rules.endTurn(encounter, member);
@@ -272,7 +273,7 @@ class EncounterAuthorityTest {
 
     @Test
     void restoredEncounterUnknownAcceptsNoTargetAndRemainsIdempotent() {
-        EncounterAuthority rules = new EncounterAuthority(new Random(5), 28, 1);
+        EncounterAuthority rules = new EncounterAuthority(new Random(5), new RoundTime(1));
         UUID member = UUID.randomUUID(), encounter = UUID.randomUUID(), operation = UUID.randomUUID();
         rules.beginCandidate(encounter, bounds(0), Set.of(member));
         EncounterAuthority restored = EncounterAuthority.restoreSnapshot(rules.exportSnapshot(), new Random(6));
@@ -335,7 +336,7 @@ class EncounterAuthorityTest {
 
     @Test
     void endingDuringWorldExecutionKeepsAnUnknownResult() {
-        EncounterAuthority rules = new EncounterAuthority(new Random(2), 28, 20);
+        EncounterAuthority rules = new EncounterAuthority(new Random(2), new RoundTime(28));
         UUID a = UUID.randomUUID(), b = UUID.randomUUID(), id = UUID.randomUUID(), op = UUID.randomUUID();
         rules.beginCandidate(id, bounds(0), Set.of(a, b));
         rules.setHostile(id, a, b, true);
@@ -353,7 +354,7 @@ class EncounterAuthorityTest {
 
     @Test
     void closedHistoryExpiresOnlyAfterRetentionUnlessReferenced() {
-        EncounterAuthority rules = new EncounterAuthority(new Random(1), 28, 20);
+        EncounterAuthority rules = new EncounterAuthority(new Random(1), new RoundTime(28));
         UUID member = UUID.randomUUID(), encounter = UUID.randomUUID(), op = UUID.randomUUID();
         rules.beginCandidate(encounter, bounds(0), Set.of(member));
         var snapshot = new OperationRecord.Snapshot(op, null, encounter, member, member, null,

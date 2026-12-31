@@ -1,5 +1,6 @@
 package cc.sighs.dndturn.gametest;
 
+import cc.sighs.dndturn.domain.encounter.time.RoundTime;
 import cc.sighs.dndturn.domain.encounter.EncounterAuthority;
 import cc.sighs.dndturn.domain.encounter.EncounterPhase;
 import cc.sighs.dndturn.domain.encounter.EncounterRegion;
@@ -123,7 +124,7 @@ public final class RepairGameTests {
         cc.sighs.dndturn.platform.server.persistence.EncounterPersistenceChecks.verify(helper);
         MeleeAdapterChecks.run(helper);
         UUID member = UUID.randomUUID(), encounter = UUID.randomUUID(), arrow = UUID.randomUUID();
-        EncounterAuthority rules = new EncounterAuthority(new Random(1), 28, 20);
+        EncounterAuthority rules = new EncounterAuthority(new Random(1), new RoundTime(28));
         rules.beginCandidate(encounter, EncounterRegion.generate("minecraft:overworld",
             new EncounterRegion.Discovery(0, 0, 0, 4, 4, 4),
             List.of(new EncounterRegion.Anchor(member, new EncounterRegion.Point(2, 2, 2))), 2, 1), Set.of(member));
@@ -258,8 +259,8 @@ public final class RepairGameTests {
         player.setPos(position.getX() + 0.5, position.getY(), position.getZ() + 0.5);
         player.setNoGravity(true);
         Set<Long> forcedChunks = new java.util.HashSet<>();
-        for (int x = (position.getX() - 24) >> 4; x <= (position.getX() + 24) >> 4; x++)
-            for (int z = (position.getZ() - 24) >> 4; z <= (position.getZ() + 24) >> 4; z++) {
+        for (int x = (position.getX() - 36) >> 4; x <= (position.getX() + 36) >> 4; x++)
+            for (int z = (position.getZ() - 36) >> 4; z <= (position.getZ() + 36) >> 4; z++) {
                 helper.getLevel().getChunk(x, z);
                 if (helper.getLevel().setChunkForced(x, z, true))
                     forcedChunks.add(net.minecraft.world.level.ChunkPos.pack(x, z));

@@ -1,8 +1,8 @@
-# 原版 Mob 设计数据（设计输入，不是活动合同）
+# 原版 Mob 设计数据（有效战斗设计，规范运行来源见 default-mobs.json）
 # 来源：C:/Users/mdh/Desktop/原版怪物数据.md（用户提供，2026-11-03）
 # 规则：HP/AC 使用 Minecraft 原生值 1:1；speed_ticks 为每回合移动预算 tick（数据集中的“尺”按 tick 读）。
 # design 字段保留原始 5e 图鉴数据，仅作设计参考，不代表已实现。
-# status: integrated=已有专用适配；generic=仅通用兜底；deferred=Boss/飞行等暂缓
+# status 仅记录原设计分类，不表示交付进度。距离默认按尺，每 5 尺为一格，明确写格的保持原值。
 mobs:
   - entity: minecraft:creeper
     name: "苦力怕"

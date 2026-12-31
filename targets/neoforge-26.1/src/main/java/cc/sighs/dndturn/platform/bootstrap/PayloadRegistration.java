@@ -7,7 +7,6 @@ public final class PayloadRegistration {
     public static void register(RegisterPayloadHandlersEvent event) {
         var registrar = event.registrar("dndturn");
         event.registrar("dndturn").playToClient(InspectionProtocol.Reply.TYPE, InspectionProtocol.Reply.CODEC);
-        registrar.playToClient(CharacterProtocol.Options.TYPE, CharacterProtocol.Options.CODEC);
         registrar.playToClient(CharacterProtocol.Open.TYPE, CharacterProtocol.Open.CODEC);
         registrar.playToClient(CharacterProtocol.Sheet.TYPE, CharacterProtocol.Sheet.CODEC);
         registrar.playToClient(CharacterProtocol.AsiOpen.TYPE, CharacterProtocol.AsiOpen.CODEC);

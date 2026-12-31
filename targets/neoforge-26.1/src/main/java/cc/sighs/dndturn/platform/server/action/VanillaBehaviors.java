@@ -92,7 +92,7 @@ public final class VanillaBehaviors {
         }
         public void start(ActionExecutionCoordinator a, ServerPlayer p, Execution e) {
             a.combat.attackPlan(a.actorStates.context(p), e.root.target(), UUID.randomUUID(), e.root.operationId(),
-                result -> a.finish(p, e, result.outcome(), result.reason()));
+                result -> a.finishAttack(p, e, result));
         }
         public void tick(ActionExecutionCoordinator a, ServerPlayer p, Execution e) { throw new IllegalStateException("melee already terminal"); }
     }

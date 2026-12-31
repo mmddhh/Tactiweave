@@ -1,5 +1,6 @@
 package cc.sighs.dndturn.domain.encounter;
 
+import cc.sighs.dndturn.domain.encounter.time.RoundTime;
 import cc.sighs.dndturn.domain.ability.*;
 import cc.sighs.dndturn.domain.action.*;
 import cc.sighs.dndturn.domain.actor.ActorActivations;
@@ -80,7 +81,7 @@ class CombatStructureTest {
         final AbilityDefinition paid = ability("paid", ActionCost.REACTION);
         final AbilityDefinition deferred = ability("deferred", new ActionCost(ActionCost.Resource.REACTION, ActionCost.CommitPoint.ACCEPTED_EFFECT));
         final AbilityDefinition free = ability("free", ActionCost.FREE);
-        final EncounterAuthority engine = new EncounterAuthority(new Random(3), 30, 30);
+        final EncounterAuthority engine = new EncounterAuthority(new Random(3), new RoundTime(30));
         final UUID encounter = id(20), actor, attacker;
         final OperationRecord.Snapshot parent;
         Fixture() {

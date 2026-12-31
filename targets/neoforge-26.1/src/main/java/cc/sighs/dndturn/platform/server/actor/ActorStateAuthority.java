@@ -216,6 +216,17 @@ public final class ActorStateAuthority {
             invocationStatus(invocation.operation(), TriggeredExecutionRecord.Status.REJECTED, "actor died before triggered execution");
         dirty |= before != owner.state(actor); detach(actor);
     }
+    public boolean pendingTurnStart(UUID actor) {
+        return invocations(actor).stream().anyMatch(i -> i.invocation().timing()
+                == cc.sighs.dndturn.domain.actor.TriggeredAbilityInvocation.Timing.OWNER_TURN_START
+                && i.status() == cc.sighs.dndturn.domain.encounter.operation.TriggeredExecutionRecord.Status.PENDING);
+    }
+
+    public boolean incapacitated(UUID actor) {
+        return state(actor).runtime().effects().values().stream()
+                .anyMatch(e -> e.definition().tags().contains("dndturn:incapacitated"));
+    }
+
     public void detach(UUID actor) { thread(); advanced.remove(actor); }
     public void endServerTick(long tick) {
         thread();
@@ -396,24 +407,45 @@ public final class ActorStateAuthority {
             throw failure;
         } finally { draining = false; reactionRoot = null; reactionQueue.clear(); }
     }
-    public void turnStarted(UUID encounter, long round, UUID actor) {
+    public void turnStarted(UUID encounter, long round, UUID actor, java.util.Random random) {
         thread();
         if (recoveryFailure != null) return;
         if (actor == null || owner.state(actor).revision() == 0 || owner.faultReason(actor) != null) return;
-        try { turnStartedChecked(encounter, round, actor); }
+        try { turnStartedChecked(encounter, round, actor, random); }
         catch (RuntimeException failure) {
             owner.fault(actor, "TURN_START_FAILED:" + failure.getClass().getSimpleName()); dirty = true;
             com.mojang.logging.LogUtils.getLogger().error("Actor turn boundary quarantined: actor={}, encounter={}", actor, encounter, failure);
         }
     }
-    private void turnStartedChecked(UUID encounter, long round, UUID actor) {
-        var operation = UUID.nameUUIDFromBytes(("turn-start:" + encounter + ":" + round + ":" + actor).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    private void turnStartedChecked(UUID encounter, long round, UUID actor, java.util.Random random) {
+        var operation = new cc.sighs.dndturn.domain.encounter.EncounterAuthority.TurnBoundary(encounter, round, actor).operation();
         if (owner.receipt(operation) != null) return;
         var entity = find(actor);
         if (entity == null) return;
         var context = new LiveActorContext(entity);
-        command(context, new ActorStates.Command(operation, actor, owner.state(actor).revision(),
-                List.of(new ActorStates.Advance(EffectDefinition.Clock.TURN_START))));
+        var changes = new ArrayList<ActorStates.Change>();
+        changes.add(new ActorStates.Advance(EffectDefinition.Clock.TURN_START));
+        var captured = cc.sighs.dndturn.platform.server.character.EncounterContentCache.server().participant(encounter, actor);
+        if (captured != null && captured.mob() != null) {
+            var resources = owner.state(actor).persistent().resources();
+            if (captured.mob().legendaryResistance() > 0) {
+                String day = cc.sighs.dndturn.domain.mob.MobDefinition.DAY_PROGRESS;
+                String used = cc.sighs.dndturn.domain.mob.MobDefinition.LEGENDARY_USED;
+                double elapsed = resources.getOrDefault(day, 0.0);
+                boolean reset = elapsed + 1 >= 14_400;
+                changes.add(new ActorStates.Resource(new cc.sighs.dndturn.domain.fact.ResourceKey(day),
+                        reset ? -elapsed : 1, !resources.containsKey(day)));
+                if (reset && resources.containsKey(used))
+                    changes.add(new ActorStates.Resource(new cc.sighs.dndturn.domain.fact.ResourceKey(used), -resources.get(used), false));
+            }
+            for (var action : captured.mob().actions()) {
+                int threshold = action.rechargeMin();
+                if (threshold > 0 && resources.getOrDefault(action.rechargeKey(), 0.0) > 0
+                        && random.nextInt(6) + 1 >= threshold)
+                    changes.add(new ActorStates.Resource(new cc.sighs.dndturn.domain.fact.ResourceKey(action.rechargeKey()), -1, false));
+            }
+        }
+        command(context, new ActorStates.Command(operation, actor, owner.state(actor).revision(), changes));
         dispatch(context, new ActorActivations.Event(operation, operation, actor, null, ActivationSpec.Event.TURN_START,
                 EffectDefinition.Clock.TURN_START, owner.state(actor).clocks().get(EffectDefinition.Clock.TURN_START)));
     }

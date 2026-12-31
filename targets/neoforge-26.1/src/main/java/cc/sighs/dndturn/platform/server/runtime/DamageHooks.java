@@ -24,7 +24,7 @@ public final class DamageHooks {
             float amount, boolean knockback, UUID operation) {
         var runtime = ServerRuntime.existingEncounter(level.getServer());
         return TacticalDamageContext.hurtObserved(level, target, source, amount, knockback, operation,
-            runtime == null ? UNSCOPED : runtime.combat());
+            runtime == null ? UNSCOPED : runtime.combat(), null);
     }
     public static boolean hurt(ServerLevel level, LivingEntity target, DamageSource source, float amount) {
         return hurtObserved(level, target, source, amount, false, null).accepted();

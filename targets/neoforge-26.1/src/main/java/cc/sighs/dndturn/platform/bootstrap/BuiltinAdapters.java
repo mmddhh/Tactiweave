@@ -1,6 +1,6 @@
 package cc.sighs.dndturn.platform.bootstrap;
 
-import cc.sighs.dndturn.platform.server.ai.GroundMovementPort;
+import cc.sighs.dndturn.platform.server.ai.NavigationMovementPort;
 import cc.sighs.dndturn.platform.server.ai.MovementPorts;
 
 import cc.sighs.dndturn.platform.server.action.VanillaBehaviors;
@@ -25,7 +25,7 @@ public final class BuiltinAdapters {
         SkeletonFamily.register();
         VanillaAiFamilies.register();
         MovementPorts.register(new MovementPorts.Registration(
-                "dndturn:ground_navigation", 1, 0, new GroundMovementPort()));
+                "dndturn:native_navigation", 1, 0, new NavigationMovementPort()));
         installed = true;
     }
 }

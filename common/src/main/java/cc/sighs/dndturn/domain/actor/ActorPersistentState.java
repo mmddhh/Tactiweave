@@ -13,12 +13,9 @@ public record ActorPersistentState(Map<UUID, Learned> grants, Set<UUID> prepared
             if (version < 1 || revision < 1) throw new IllegalArgumentException("ability version");
         }
     }
-    public ActorPersistentState(Map<UUID, Learned> grants, Set<UUID> prepared, Map<String, Double> resources) {
-        this(grants, prepared, resources, CharacterState.empty());
-    }
     public ActorPersistentState {
         grants = Map.copyOf(grants); prepared = Set.copyOf(prepared); resources = Map.copyOf(resources);
-        if (character == null) character = CharacterState.empty();
+        Objects.requireNonNull(character);
         if (grants.size() > 256 || resources.size() > 128 || !grants.keySet().containsAll(prepared))
             throw new IllegalArgumentException("actor state bounds or unknown prepared grant");
         grants.forEach((id, grant) -> { if (!id.equals(grant.id())) throw new IllegalArgumentException("grant identity"); });
@@ -28,6 +25,6 @@ public record ActorPersistentState(Map<UUID, Learned> grants, Set<UUID> prepared
         });
     }
     public static ActorPersistentState empty() {
-        return new ActorPersistentState(Map.of(), Set.of(), Map.of());
+        return new ActorPersistentState(Map.of(), Set.of(), Map.of(), CharacterState.empty());
     }
 }

@@ -1,6 +1,7 @@
 package cc.sighs.dndturn.domain.encounter.operation;
 
 import cc.sighs.dndturn.domain.resolution.CombatRules;
+import cc.sighs.dndturn.domain.mob.DamagePacket;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -14,26 +15,28 @@ public record DamageTrace(UUID operationId, UUID targetId, CombatRules.RollMode 
                           DamageEvidence evidence) {
     public enum Stage { MISS, ZERO_DAMAGE, VANILLA_ACCEPTED, VANILLA_REJECTED, UNKNOWN }
 
+    public record Survival(boolean stabilizedByVenom, DamagePacket.Save fortitude) {}
+
     /** Value-only observations made after the authorized vanilla call. */
     public record DamageEvidence(UUID sourceId, String rulesRevision, long regionVersion,
                                  boolean knockbackEnabled, Stage stage,
                                  float shieldBlockedContribution, boolean shieldWearCalled,
                                  boolean knockbackEventObserved, boolean knockbackMoved,
                                  List<EquipmentChange> equipmentChanges,
-                                 UUID historicalOwnerId, UUID sourceEncounterId, UUID rootOperationId, Displacement displacement) {
-        public DamageEvidence(UUID sourceId, String rulesRevision, long regionVersion,
-                              boolean knockbackEnabled, Stage stage,
-                              float shieldBlockedContribution, boolean shieldWearCalled,
-                              boolean knockbackEventObserved, boolean knockbackMoved,
-                              List<EquipmentChange> equipmentChanges) {
-            this(sourceId, rulesRevision, regionVersion, knockbackEnabled, stage,
-                shieldBlockedContribution, shieldWearCalled, knockbackEventObserved,
-                knockbackMoved, equipmentChanges, null, null, null, null);
+                                 UUID historicalOwnerId, UUID sourceEncounterId, UUID rootOperationId, Displacement displacement,
+                                 List<DamagePacket.Resolved> segments, DamagePacket.Save save, Survival survival) {
+        public DamageEvidence withSegments(List<DamagePacket.Resolved> segments, DamagePacket.Save save) {
+            return new DamageEvidence(sourceId, rulesRevision, regionVersion, knockbackEnabled, stage,
+                    shieldBlockedContribution, shieldWearCalled, knockbackEventObserved, knockbackMoved,
+                    equipmentChanges, historicalOwnerId, sourceEncounterId, rootOperationId, displacement, segments, save, survival);
         }
+
         public DamageEvidence {
             Objects.requireNonNull(sourceId);
             Objects.requireNonNull(rulesRevision);
             Objects.requireNonNull(stage);
+            segments = List.copyOf(segments);
+            if (segments.size() > 8) throw new IllegalArgumentException("damage segment bound");
             equipmentChanges = List.copyOf(equipmentChanges);
             if (rulesRevision.isBlank() || regionVersion < 0
                 || !Float.isFinite(shieldBlockedContribution) || shieldBlockedContribution < 0)
@@ -65,22 +68,14 @@ public record DamageTrace(UUID operationId, UUID targetId, CombatRules.RollMode 
         }
     }
 
-    public DamageTrace(UUID operationId, UUID targetId, CombatRules.RollMode rollMode,
-                       int firstDie, int secondDie, int selectedDie, int rollTotal,
-                       int targetArmorClass, boolean hit, boolean critical,
-                       double weaponDamage, int toughnessReduction, int tacticalDamage,
-                       boolean vanillaAccepted, float absorptionLoss, float healthLoss) {
-        this(operationId, targetId, rollMode, firstDie, secondDie, selectedDie, rollTotal,
-            targetArmorClass, hit, critical, weaponDamage, toughnessReduction, tacticalDamage,
-            vanillaAccepted, absorptionLoss, healthLoss, null);
-    }
-
     public DamageTrace {
         Objects.requireNonNull(operationId);
         Objects.requireNonNull(targetId);
         Objects.requireNonNull(rollMode);
-        if (firstDie < 1 || firstDie > 20 || secondDie < 1 || secondDie > 20
-            || selectedDie < 1 || selectedDie > 20 || targetArmorClass < 0
+        boolean automatic = firstDie == 0 && secondDie == 0 && selectedDie == 0 && rollTotal == 0
+                && hit && !critical && evidence != null && (!evidence.segments().isEmpty() || evidence.save() != null);
+        if (!automatic && (firstDie < 1 || firstDie > 20 || secondDie < 1 || secondDie > 20
+            || selectedDie < 1 || selectedDie > 20) || targetArmorClass < 0
             || !Double.isFinite(weaponDamage) || weaponDamage < 0
             || toughnessReduction < 0 || tacticalDamage < 0
             || !Float.isFinite(absorptionLoss) || absorptionLoss < 0

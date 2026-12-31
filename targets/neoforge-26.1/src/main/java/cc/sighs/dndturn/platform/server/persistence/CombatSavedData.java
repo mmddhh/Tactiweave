@@ -128,8 +128,7 @@ public final class CombatSavedData extends SavedData {
             closed.add(cached.json());
         }
         closedEncoding.keySet().retainAll(closedIds);
-        return "{\"movementTicksPerTurn\":" + rules.movementTicksPerTurn()
-            + ",\"environmentTicks\":" + rules.environmentTicks()
+        return "{\"roundTicks\":" + rules.roundTicks()
             + ",\"encounters\":[" + String.join(",", active)
             + "],\"closed\":[" + String.join(",", closed)
             + "],\"mergedInto\":" + GSON.toJson(rules.mergedInto())

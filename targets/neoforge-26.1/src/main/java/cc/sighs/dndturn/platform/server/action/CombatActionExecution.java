@@ -1,4 +1,5 @@
 package cc.sighs.dndturn.platform.server.action;
+import cc.sighs.dndturn.platform.server.damage.SurvivalRules;
 import cc.sighs.dndturn.domain.encounter.StateView;
 import cc.sighs.dndturn.platform.server.damage.DamageResolution;
 import static cc.sighs.dndturn.platform.server.damage.DamageResolution.*;
@@ -13,6 +14,10 @@ import cc.sighs.dndturn.domain.encounter.EncounterPhase;
 import cc.sighs.dndturn.domain.encounter.EncounterRegion;
 import cc.sighs.dndturn.domain.encounter.operation.ActionFailure;
 import cc.sighs.dndturn.domain.encounter.operation.DamageTrace;
+import cc.sighs.dndturn.domain.mob.MobAction;
+import cc.sighs.dndturn.domain.mob.DamagePacket;
+import cc.sighs.dndturn.domain.mob.DefenseProfile;
+import cc.sighs.dndturn.platform.server.character.SaveService;
 import cc.sighs.dndturn.domain.encounter.operation.OperationRecord;
 import cc.sighs.dndturn.domain.encounter.operation.ProjectileOrigin;
 import cc.sighs.dndturn.domain.fact.RuleFacts;
@@ -23,17 +28,13 @@ import cc.sighs.dndturn.domain.resolution.RuleResolver;
 import cc.sighs.dndturn.domain.spatial.GridCell;
 import cc.sighs.dndturn.platform.diagnostics.DebugDiagnostics;
 import cc.sighs.dndturn.platform.server.ability.AbilityAdapterRegistry;
-import cc.sighs.dndturn.platform.server.action.AbilityExecutor;
-import cc.sighs.dndturn.platform.server.action.ActionExecutionCoordinator;
 import cc.sighs.dndturn.platform.server.entity.LiveActorContext;
 import cc.sighs.dndturn.platform.server.actor.ActorStateAuthority;
-import cc.sighs.dndturn.platform.server.actor.MobAttackProfiles;
 import cc.sighs.dndturn.platform.server.character.EncounterContentCache;
 import cc.sighs.dndturn.platform.server.character.PlayerArmorRules;
 import cc.sighs.dndturn.platform.server.damage.DamageReceivers;
 import cc.sighs.dndturn.platform.server.damage.MeleeAdapters;
 import cc.sighs.dndturn.platform.server.damage.TacticalDamageContext;
-import cc.sighs.dndturn.platform.server.action.TriggeredAbilities;
 import cc.sighs.dndturn.platform.server.effect.vanilla.VanillaEffectRoundController;
 import com.mojang.logging.LogUtils;
 import java.util.List;
@@ -103,6 +104,39 @@ public final class CombatActionExecution implements cc.sighs.dndturn.platform.se
         return DamageResolution.damageEvidence(actor, state, stage, observed, changes,
             host.origin(actor.getUUID()), host.knockback(state.id()));
     }
+    /** Run due reactions after the preceding operation closes and before the next AI submission. */
+    public void settleTurnStart(UUID encounter) {
+        if (engine.hasPendingOperations(encounter)) return;
+        var state = engine.stateView(encounter);
+        UUID owner = state.current();
+        if (state.phase() == EncounterPhase.ENVIRONMENT || owner == null
+                || !(host.resolve(owner) instanceof LivingEntity actor) || !actor.isAlive()) return;
+        if (!actorStates.pendingTurnStart(owner)) {
+            if (actorStates.incapacitated(owner)) endCurrentTurn(encounter, UUID.randomUUID(), state.version());
+            return;
+        }
+        var timing = TriggeredAbilityInvocation.Timing.OWNER_TURN_START;
+        var id = new EncounterAuthority.TurnBoundary(encounter, state.round(), owner).operation();
+        var snapshot = host.operationSnapshot(id, null, encounter, owner, owner, null, host.clock(),
+                state.version(), cc.sighs.dndturn.platform.spatial.MinecraftCoordinates.cell(actor.blockPosition()), null, OperationRecord.Kind.TURN_START);
+        if (!engine.beginOperation(snapshot)) return;
+        outcomes.enterOutcome();
+        try {
+            int cursor = engine.resultCursor(encounter);
+            triggers.drain(actorStates.context(actor), snapshot, timing);
+            var children = engine.childOutcome(snapshot, cursor, OperationRecord.Outcome.COMPLETED);
+            engine.publish(encounter, id, 0, children.outcome(), "turn start settled", 0, children.damage(), true);
+        } catch (RuntimeException failure) {
+            if (engine.pendingOperation(encounter, id) != null)
+                engine.publish(encounter, id, 0, OperationRecord.Outcome.UNKNOWN, "turn start interrupted", 0, 0, true);
+            throw failure;
+        } finally {
+            outcomes.exitOutcome();
+            if (outcomes.outcomeDepth() == 0) outcomes.flushWorldOutcome();
+            if (engine.encounterIds().contains(encounter)) host.sync(engine.stateView(encounter));
+        }
+    }
+
     public void drainImmediateTriggers(LiveActorContext actor, UUID encounter, UUID parent) {
         requireThread();
         var operation = engine.pendingOperation(encounter, parent);
@@ -195,7 +229,7 @@ public final class CombatActionExecution implements cc.sighs.dndturn.platform.se
         if (!engine.beginOperation(snapshot)) throw new IllegalStateException("DASH action is unavailable");
         OperationRecord.Result result = engine.publish(encounterId, operationId, 0,
             OperationRecord.Outcome.COMPLETED,
-            "DASH granted " + engine.movementTicksPerTurn(encounterId) + " movement ticks", 0, 0, true);
+            "DASH granted " + engine.roundTime(encounterId).ticks() + " movement ticks", 0, 0, true);
         host.sync(engine.stateView(encounterId));
         return result;
     }
@@ -344,46 +378,94 @@ public final class CombatActionExecution implements cc.sighs.dndturn.platform.se
         }
     }
 
+    OperationRecord.Result periodicPoison(LiveActorContext victim, UUID parent) {
+        var cause = engine.pendingOperation(engine.encounterOf(victim.id()), parent);
+        if (cause == null || cause.kind() != OperationRecord.Kind.TRIGGERED || !cause.owner().equals(victim.id())
+                || !cause.intent().behaviorId().equals("dndturn:arrow_condition_tick"))
+            throw new IllegalStateException("missing poison interval");
+        return damagePlan(victim, victim.id(), UUID.randomUUID(), parent, ArrowConditions.POISON_DAMAGE, false);
+    }
+
     public OperationRecord.Result damagePlan(LiveActorContext context, UUID target, UUID operation, UUID parent,
-                                             float amount, boolean knockback,
-                                             java.util.function.Consumer<OperationRecord.Result> complete) {
+                                             MobAction action, boolean advantage) {
         requireThread();
         context.verifyCurrent();
-        LivingEntity actor = context.body();
-        if (!(actor.level().getEntity(target) instanceof LivingEntity living) || !living.isAlive())
-            throw new IllegalStateException("damage target unavailable");
-        UUID encounterId = engine.encounterOf(actor.getUUID());
-        if (encounterId == null || parent == null) throw new IllegalStateException("damage has no plan parent");
-        StateView state = engine.stateView(encounterId);
-        UUID permitId = UUID.randomUUID();
-        OperationRecord.Snapshot snapshot = host.operationSnapshot(operation, parent, encounterId,
-            actor.getUUID(), actor.getUUID(), target, host.clock(), state.version(),
-            new GridCell(actor.blockPosition().getX(), actor.blockPosition().getY(), actor.blockPosition().getZ()),
-            new GridCell(living.blockPosition().getX(), living.blockPosition().getY(), living.blockPosition().getZ()),
-            OperationRecord.Kind.DAMAGE);
-        engine.issueOutcomePermit(new EncounterAuthority.OutcomePermit(permitId, encounterId, operation,
-            actor.getUUID(), Set.of(target), Set.of(EncounterPhase.ACTIVE), 1, state.round()));
-        if (!engine.beginOperation(snapshot, permitId)) throw new IllegalStateException("damage permit rejected");
-        host.swing(actor, encounterId, operation, net.minecraft.world.InteractionHand.MAIN_HAND);
-        if (!(actor.level() instanceof net.minecraft.server.level.ServerLevel level))
-            throw new IllegalStateException("damage requires a server level");
+        var actor = context.body();
+        var level = context.level();
+        UUID encounter = engine.encounterOf(context.id());
+        if (encounter == null || !(level.getEntity(target) instanceof LivingEntity living) || !living.isAlive()
+                || (actor == living || actor instanceof ServerPlayer) && action != ArrowConditions.POISON_DAMAGE
+                || DamageReceivers.server().find(living) == null)
+            throw new IllegalStateException("damage source or target unavailable");
+        var cause = engine.pendingOperation(encounter, parent);
+        StateView state = engine.stateView(encounter);
+        if (cause == null || !cause.owner().equals(context.id()) || !state.members().containsKey(target)
+                || state.phase() != EncounterPhase.ACTIVE || action.damage().isEmpty() && action.saveAbility() == null)
+            throw new IllegalStateException("missing damage cause or target");
         var source = level.damageSources().source(TacticalDamageContext.DAMAGE_TYPE, actor);
-        float before = living.getHealth();
+        var defense = actorStates.snapshots().defense(living);
+        var targetDefinition = EncounterContentCache.server().mob(encounter, living);
+        int ac = armorClass(living, defense);
+        int reduction = RuleResolver.reduction(defense);
+        boolean attack = action.kind() == MobAction.Kind.ATTACK;
+        var mode = CombatRules.mode(attack && advantage, attack && (state.members().get(target).dodging()
+                || action.longRange() > 0 && actor.distanceTo(living) > action.range()));
+        UUID permit = UUID.randomUUID();
+        engine.issueOutcomePermit(new EncounterAuthority.OutcomePermit(permit, encounter, parent,
+                context.id(), Set.of(target), Set.of(EncounterPhase.ACTIVE), 1, state.round()));
+        try {
+            var snapshot = host.operationSnapshot(operation, parent, encounter, context.id(), context.id(),
+                    target, host.clock(), engine.stateView(encounter).version(),
+                    new GridCell(actor.getBlockX(), actor.getBlockY(), actor.getBlockZ()),
+                    new GridCell(living.getBlockX(), living.getBlockY(), living.getBlockZ()), OperationRecord.Kind.DAMAGE);
+            if (!engine.beginOperation(snapshot, permit)) throw new IllegalStateException("damage permit rejected");
+        } finally {
+            engine.revokeEffectPermit(encounter, permit);
+        }
         outcomes.enterOutcome();
         try {
-            var observed = TacticalDamageContext.hurtObserved(level, living, source, amount, knockback, operation, this);
+            var random = damageResolution.random(encounter);
+            var roll = attack ? CombatRules.rollAttack(random, mode, ac, action.attackBonus())
+                    : new CombatRules.AttackRoll(0, 0, 0, 0, true, false);
+            DamagePacket.Save save = null;
+            if (roll.hit() && action.saveAbility() != null) {
+                var check = SaveService.roll(living, action.saveAbility(), action.saveDc(), action.id(), random);
+                save = new DamagePacket.Save(check.die(), check.bonus(), check.dc(), check.success());
+            }
+            var parts = roll.hit() && !action.damage().isEmpty() ? new DamagePacket(action.damage()).resolve(
+                    DefenseProfile.from(targetDefinition, action.magical()), random, save,
+                    action.saveFrom(), action.halfOnSave()) : List.<DamagePacket.Resolved>of();
+            int base = parts.stream().mapToInt(DamagePacket.Resolved::applied).sum();
+            int amount = CombatRules.damageAfterReduction(base, reduction, roll.critical());
+            context.verifyCurrent();
+            if (level.getEntity(target) != living || !living.isAlive() || !encounter.equals(engine.encounterOf(target)))
+                throw new IllegalStateException("damage target changed during resolution");
+            var equipment = equipmentSnapshot(actor, living);
+            float before = living.getHealth(), absorption = living.getAbsorptionAmount();
+            var attacker = EncounterContentCache.server().mob(encounter, actor);
+            boolean venom = attacker != null && attacker.passives().contains(
+                    cc.sighs.dndturn.domain.mob.MobDefinition.Trait.STABILIZING_VENOM);
+            var observed = amount == 0 ? null
+                    : TacticalDamageContext.hurtObserved(level, living, source, amount, false, operation, this,
+                            new SurvivalRules(encounter, roll.critical(), reduction, parts, venom, random));
             float loss = Math.max(0, before - living.getHealth());
-            OperationRecord.Outcome outcome = observed.accepted() ? OperationRecord.Outcome.COMPLETED
-                : loss > 0 ? OperationRecord.Outcome.PARTIAL : OperationRecord.Outcome.REJECTED;
-            var result = engine.publish(encounterId, operation, 0, outcome,
-                "content damage amount=" + amount + " accepted=" + observed.accepted(), 0, loss, true);
-            complete.accept(result);
+            float absorbed = Math.max(0, absorption - living.getAbsorptionAmount());
+            boolean accepted = observed != null && observed.accepted();
+            var stage = !roll.hit() ? DamageTrace.Stage.MISS : amount == 0 ? DamageTrace.Stage.ZERO_DAMAGE
+                    : accepted ? DamageTrace.Stage.VANILLA_ACCEPTED : DamageTrace.Stage.VANILLA_REJECTED;
+            var evidence = DamageResolution.damageEvidence(actor, state, stage, observed,
+                    equipmentChanges(equipment, equipmentSnapshot(actor, living)), null, false).withSegments(parts, save);
+            var trace = attackTrace(operation, target, mode, roll, ac, base, reduction, amount, accepted, absorbed, loss, evidence);
+            var outcome = amount == 0 || accepted ? OperationRecord.Outcome.COMPLETED
+                    : loss + absorbed > 0 ? OperationRecord.Outcome.PARTIAL : OperationRecord.Outcome.REJECTED;
+            var result = engine.publish(encounter, operation, 0, outcome, action.id() + " " + stage, 0, loss, true, trace);
+            if (observed != null) actorStates.observedHit(operation, actor, living, accepted, loss + absorbed);
             return result;
         } catch (RuntimeException failure) {
-            var result = engine.publish(encounterId, operation, 0, OperationRecord.Outcome.UNKNOWN,
-                "content damage outcome unknown: " + failure.getClass().getSimpleName(), 0, 0, true);
-            complete.accept(result);
-            return result;
+            LOGGER.error("Damage operation {} requires reconciliation", operation, failure);
+            if (engine.resultFor(encounter, operation) != null) throw failure;
+            return engine.publish(encounter, operation, 0, OperationRecord.Outcome.UNKNOWN,
+                    "damage outcome unknown", 0, 0, true);
         } finally {
             outcomes.exitOutcome();
             if (outcomes.outcomeDepth() == 0) outcomes.flushWorldOutcome();
@@ -442,7 +524,6 @@ public final class CombatActionExecution implements cc.sighs.dndturn.platform.se
                 actorStates.state(player.getUUID()).persistent().character());
         } else {
             profile = EncounterContentCache.server().attackProfile(encounterId, actor.getUUID());
-            if (profile == null) profile = MobAttackProfiles.of(actor);
         }
         double directMeleeDamage = plan != null || profile != null ? 0 : actor instanceof ServerPlayer
             ? actor.getMainHandItem().getOrDefault(DataComponents.ATTRIBUTE_MODIFIERS, ItemAttributeModifiers.EMPTY)
@@ -488,14 +569,15 @@ public final class CombatActionExecution implements cc.sighs.dndturn.platform.se
         host.swing(actor, encounterId, operationId, net.minecraft.world.InteractionHand.MAIN_HAND);
         CombatRules.RollMode rollMode = CombatRules.mode(openingAdvantage,
             state.members().get(targetId).dodging());
-        var damagePlan = damageResolution.resolveAttack(encounterId, ac, reduction, weaponDamage, rollMode, null,
+        var resolved = damageResolution.resolveAttack(encounterId, target, ac, reduction, weaponDamage, rollMode, null,
             profile == null ? CombatRules.ATTACK_BONUS : profile.attackBonus(), profile);
+        var damagePlan = resolved.plan();
         double baseDamage = damagePlan.input().baseDamage();
         CombatRules.AttackRoll roll = damagePlan.roll();
         if (!roll.hit()) {
             DamageTrace trace = attackTrace(operationId, targetId, rollMode, roll, ac,
                 baseDamage, reduction, 0, false, 0, 0,
-                damageEvidence(actor, state, DamageTrace.Stage.MISS, null, List.of()));
+                resolved.evidence(damageEvidence(actor, state, DamageTrace.Stage.MISS, null, List.of())));
             OperationRecord.Result result = engine.publish(encounterId, operationId, 0,
                 OperationRecord.Outcome.COMPLETED, "miss: die=" + roll.die() + " AC=" + ac, 0, 0, true, trace);
             host.sync(engine.stateView(encounterId));
@@ -505,7 +587,7 @@ public final class CombatActionExecution implements cc.sighs.dndturn.platform.se
         if (tacticalDamage == 0 && !effects.observeZeroDamage()) {
             DamageTrace trace = attackTrace(operationId, targetId, rollMode, roll, ac,
                 baseDamage, reduction, 0, false, 0, 0,
-                damageEvidence(actor, state, DamageTrace.Stage.ZERO_DAMAGE, null, List.of()));
+                resolved.evidence(damageEvidence(actor, state, DamageTrace.Stage.ZERO_DAMAGE, null, List.of())));
             OperationRecord.Result result = engine.publish(encounterId, operationId, 0,
                 OperationRecord.Outcome.COMPLETED, "hit with zero tactical damage", 0, 0, true, trace);
             host.sync(engine.stateView(encounterId));
@@ -529,7 +611,8 @@ public final class CombatActionExecution implements cc.sighs.dndturn.platform.se
         outcomes.enterOutcome();
         try {
             var observed = TacticalDamageContext.hurtObserved(level, target, source, tacticalDamage,
-                effects.knockback(), damageId, this);
+                effects.knockback(), damageId, this,
+                    new SurvivalRules(encounterId, roll.critical(), reduction, resolved.segments(), false, damageResolution.random(encounterId)));
             boolean accepted = observed.accepted();
             if (accepted && roll.critical()) level.getChunkSource().sendToTrackingPlayersAndSelf(target,
                 new net.minecraft.network.protocol.game.ClientboundAnimatePacket(target,
@@ -545,14 +628,15 @@ public final class CombatActionExecution implements cc.sighs.dndturn.platform.se
                 : OperationRecord.Outcome.REJECTED;
             DamageTrace trace = attackTrace(operationId, targetId, rollMode, roll, ac,
                 baseDamage, reduction, tacticalDamage, accepted, absorptionLoss, healthLoss,
-                damageEvidence(actor, state, accepted ? DamageTrace.Stage.VANILLA_ACCEPTED
+                resolved.evidence(damageEvidence(actor, state, accepted ? DamageTrace.Stage.VANILLA_ACCEPTED
                     : DamageTrace.Stage.VANILLA_REJECTED, observed,
-                    equipmentChanges(equipmentBefore, equipmentSnapshot(actor, target))));
+                    equipmentChanges(equipmentBefore, equipmentSnapshot(actor, target)))));
             engine.publish(encounterId, damageId, 0, effectOutcome,
                 "vanilla hurtServer=" + accepted + " absorptionLoss=" + absorptionLoss
                     + " healthLoss=" + healthLoss, 0, healthLoss, true);
             actorStates.observedHit(damageId, actor, target, accepted, healthLoss + absorptionLoss);
-            return engine.publish(encounterId, operationId, 0, OperationRecord.Outcome.COMPLETED,
+            return engine.publish(encounterId, operationId, 0, effectOutcome == OperationRecord.Outcome.PARTIAL
+                    ? effectOutcome : OperationRecord.Outcome.COMPLETED,
                 "attack hit: die=" + roll.die() + " effect=" + effectOutcome, 0, healthLoss, true, trace);
         } catch (RuntimeException error) {
             if (engine.resultFor(encounterId, damageId) == null)
@@ -565,7 +649,6 @@ public final class CombatActionExecution implements cc.sighs.dndturn.platform.se
             return engine.resultFor(encounterId, operationId);
         } finally {
             outcomes.exitOutcome();
-            outcomes.flushWorldOutcome();
             outcomes.flushWorldOutcome();
             if (engine.encounterIds().contains(encounterId)) host.sync(engine.stateView(encounterId));
         }
@@ -601,7 +684,10 @@ public final class CombatActionExecution implements cc.sighs.dndturn.platform.se
         LivingEntity target = (LivingEntity) player.level().getEntity(targetId);
         var defenseFacts = actorStates.snapshots().defense(target);
         int ac = armorClass(target, defenseFacts);
-        var mode = CombatRules.mode(opening, state.members().get(targetId).dodging());
+        var binding = EncounterContentCache.server().participant(state.id(), player.getUUID());
+        var ranged = binding == null ? null : binding.rangedAction();
+        var mode = CombatRules.mode(opening, state.members().get(targetId).dodging()
+                || ranged != null && ranged.longRange() > 0 && player.distanceTo(target) > ranged.range());
         int reduction = RuleResolver.reduction(defenseFacts);
         // The launch intent captures the roll; actual projectile base damage is captured at insertion.
         AttackProfile profile;
@@ -609,12 +695,11 @@ public final class CombatActionExecution implements cc.sighs.dndturn.platform.se
             profile = cc.sighs.dndturn.platform.server.character.PlayerWeaponRules.profile(shooter,
                 actorStates.state(shooter.getUUID()).persistent().character());
         } else {
-            profile = EncounterContentCache.server().attackProfile(state.id(), player.getUUID());
-            if (profile == null) profile = MobAttackProfiles.of(player);
+            profile = binding == null ? null : binding.rangedProfile();
         }
         double base = 0;
-        var plan = damageResolution.resolveAttack(state.id(), ac, reduction, base, mode, null,
-            profile == null ? CombatRules.ATTACK_BONUS : profile.attackBonus(), profile);
+        var plan = damageResolution.resolveAttack(state.id(), target, ac, reduction, base, mode, null,
+            profile == null ? CombatRules.ATTACK_BONUS : profile.attackBonus(), null).plan();
         var roll = plan.roll();
         return attackTrace(operation, targetId, mode, roll, ac, base, reduction,
             plan.damage(), false, 0, 0, null);

@@ -4,7 +4,6 @@ import cc.sighs.dndturn.platform.network.EncounterProtocol;
 import cc.sighs.dndturn.platform.projection.PresentationState;
 import cc.sighs.dndturn.platform.server.damage.MeleeAdapters;
 import java.nio.file.Files;
-import java.util.Properties;
 import java.util.Set;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.EntitySpawnReason;
@@ -16,18 +15,17 @@ public final class RoundTimeChecks {
             var directory = Files.createTempDirectory("dndturn-round-config-");
             var file = directory.resolve("world.properties");
             try {
-                Files.writeString(file, "movementTicks=28\nenvironmentTicks=20\nregionRadius=7\ncustom=value\n");
                 var first = ServerCombatConfig.load(file);
-                helper.assertTrue(first.roundTicks() == 30 && first.regionRadius() == 7, "old config did not adopt unified default");
-                var values = new Properties();
-                try (var input = Files.newInputStream(file)) { values.load(input); }
-                helper.assertTrue(values.getProperty("movementTicks").equals("28")
-                    && values.getProperty("environmentTicks").equals("20")
-                    && values.getProperty("custom").equals("value") && values.getProperty("roundTicks").equals("30"),
-                    "config conversion lost old values or unrelated settings");
+                helper.assertTrue(first.roundTicks() == 30 && first.regionRadius() == 35, "incorrect defaults");
                 Files.writeString(file, Files.readString(file).replace("roundTicks=30", "roundTicks=17"));
                 helper.assertTrue(ServerCombatConfig.load(file).roundTicks() == 17, "nondefault time ignored");
-                Files.writeString(file, "roundTicks=0\ncustom=unchanged\n");
+                Files.writeString(file, Files.readString(file).replace("roundTicks=17", "roundTicks=0"));
+                var invalid = Files.readString(file);
+                try { ServerCombatConfig.load(file); helper.fail("invalid round length accepted"); }
+                catch (IllegalArgumentException expected) {
+                    helper.assertTrue(Files.readString(file).equals(invalid), "invalid config changed");
+                }
+                Files.writeString(file, "roundTicks=17\n");
                 var before = Files.readString(file);
                 boolean rejected = false;
                 try { ServerCombatConfig.load(file); } catch (IllegalArgumentException expected) { rejected = true; }

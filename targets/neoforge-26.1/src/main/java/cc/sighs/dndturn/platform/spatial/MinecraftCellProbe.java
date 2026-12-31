@@ -38,6 +38,24 @@ public final class MinecraftCellProbe implements CellProbe {
         return level.noCollision(mover, footprint);
     }
 
+    public boolean canOccupyVolume(GridCell cell, boolean water) {
+        checkServerThread();
+        var box = footprint(cell);
+        if (!region.dimension().equals(level.dimension().identifier().toString()) || !isLoaded(box)
+                || !level.getWorldBorder().isWithinBounds(box) || !level.noCollision(mover, box)) return false;
+        var feet = new BlockPos(cell.x(), cell.y(), cell.z());
+        if (level.isOutsideBuildHeight(feet) || level.isOutsideBuildHeight((int)Math.floor(Math.nextDown(box.maxY))))
+            return false;
+        var fluid = level.getFluidState(feet);
+        return water ? fluid.is(FluidTags.WATER) : fluid.isEmpty();
+    }
+
+    public int volumeTraversalCost(GridCell from, GridCell to, boolean water) {
+        if (from.chebyshev(to) != 1 || !canOccupyVolume(to, water)) return 0;
+        AABB swept = footprint(from).minmax(footprint(to));
+        return isLoaded(swept) && level.noCollision(mover, swept) ? water ? 2 : 1 : 0;
+    }
+
     @Override
     public int traversalCost(GridCell from, GridCell to) {
         checkServerThread();

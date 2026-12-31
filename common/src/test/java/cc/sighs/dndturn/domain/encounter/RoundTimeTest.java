@@ -36,12 +36,12 @@ class RoundTimeTest {
     }
     @Test void capturedTimeSurvivesRestoreAndDoesNotFollowEngineDefaults() {
         UUID id = UUID.randomUUID(), member = UUID.randomUUID();
-        var engine = new EncounterAuthority(new Random(184), 28, 20);
+        var engine = new EncounterAuthority(new Random(184), new RoundTime(28));
         var region = EncounterRegion.generate("test:world", new EncounterRegion.Discovery(-4,-4,-4,4,4,4),
             List.of(new EncounterRegion.Anchor(member, new EncounterRegion.Point(0,0,0))), 3, 1);
         engine.beginCandidate(id, region, Set.of(member), new RoundTime(17));
-        assertEquals(17, engine.movementTicksPerTurn(id));
-        assertEquals(17, engine.environmentTicks(id));
+        assertEquals(17, engine.roundTime(id).ticks());
+        assertEquals(17, engine.stateView(id).members().get(member).movementTicks());
         engine.endTurn(id, member);
         UUID step = UUID.randomUUID();
         engine.authorizeEnvironmentStep(id, step); engine.commitEnvironmentStep(id, step);

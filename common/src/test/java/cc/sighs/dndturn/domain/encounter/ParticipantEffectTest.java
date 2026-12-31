@@ -24,7 +24,7 @@ class ParticipantEffectTest {
         assertThrows(IllegalArgumentException.class,()->RoundDuration.capture(new RoundTime(30),-2));
     }
     @Test void endTurnCanAuthorizeOnlyItsOwnerAndDuplicateBoundaryDoesNotAdvanceAgain() {
-        var engine=new EncounterAuthority(new Random(40),30,30);
+        var engine=new EncounterAuthority(new Random(40), new RoundTime(30));
         UUID id=UUID.randomUUID(),a=UUID.randomUUID(),b=UUID.randomUUID();
         var region=EncounterRegion.generate("test:world",new EncounterRegion.Discovery(-4,-4,-4,4,4,4),
             List.of(new EncounterRegion.Anchor(a,new EncounterRegion.Point(0,0,0))),3,1);

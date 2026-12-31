@@ -14,7 +14,7 @@ import cc.sighs.dndturn.domain.encounter.EncounterAuthority.*;
 final class EncounterSnapshots {
  private EncounterSnapshots() {}
  record Restored(Map<UUID, Encounter> encounters, Map<UUID, View> closedEncounters, Map<UUID, UUID> membership, Map<UUID, MergeReceipt> committedMerges, Map<UUID, UUID> mergedInto) {}
-    static EncounterStateSnapshot exportSnapshot(int movementTicksPerTurn, int environmentTicks,
+    static EncounterStateSnapshot exportSnapshot(int roundTicks,
             Map<UUID, Encounter> encounters, Map<UUID, View> closedEncounters,
             Map<UUID, MergeReceipt> committedMerges, Map<UUID, UUID> mergedInto) {
         List<EncounterStateSnapshot.EncounterState> active = new ArrayList<>();
@@ -24,7 +24,7 @@ final class EncounterSnapshots {
                 member.id, member.initiative, member.tieBreak, member.eligibleRound,
                 member.economy.movementTicks(), member.movementBudget, member.economy.hasAction(),
                 member.economy.hasReaction(), member.dodging, member.disengaged,
-                member.preserveSpentActionOnNextTurn));
+                member.preserveSpentActionOnNextTurn, member.summoner));
             List<EncounterStateSnapshot.Hostility> hostile = encounter.hostile.stream()
                 .map(relation -> new EncounterStateSnapshot.Hostility(relation.source(), relation.target()))
                 .toList();
@@ -41,7 +41,7 @@ final class EncounterSnapshots {
                 members, hostile, encounter.order, encounter.operations.history, encounter.operations.pending,
                 encounter.operations.causes, encounter.attackersWithRegisteredAttempt, permits,
                 encounter.operations.childrenByRoot, encounter.completedEnvironmentSteps,
-                encounter.causalMergeNeighbors, encounter.movementTicksPerTurn, encounter.environmentTicks, encounter.environmentTime));
+                encounter.causalMergeNeighbors, encounter.time.ticks(), encounter.environmentTime));
         }
         List<EncounterStateSnapshot.ClosedState> closed = new ArrayList<>();
         for (View view : closedEncounters.values()) closed.add(new EncounterStateSnapshot.ClosedState(
@@ -55,7 +55,7 @@ final class EncounterSnapshots {
                 EncounterStateSnapshot.RegionState.capture(receipt.region()),
                 receipt.serverTick(), receipt.primary()));
         }
-        return new EncounterStateSnapshot(movementTicksPerTurn, environmentTicks, active, closed, mergedInto, receipts);
+        return new EncounterStateSnapshot(roundTicks, active, closed, mergedInto, receipts);
     }
     static Restored restoreSnapshot(EncounterStateSnapshot saved) {
         Objects.requireNonNull(saved);
@@ -67,8 +67,8 @@ final class EncounterSnapshots {
                 || (state.boundaryInitiative() == null) != (state.boundaryTieBreak() == null))
                 throw new IllegalArgumentException("invalid active encounter snapshot");
             Encounter encounter = new Encounter(state.id(),
-                state.region() == null ? null : state.region().restore(),
-                state.movementTicksPerTurn(), state.environmentTicks());
+                state.region().restore(),
+                new cc.sighs.dndturn.domain.encounter.time.RoundTime(state.roundTicks()));
             if (engine.encounters.putIfAbsent(state.id(), encounter) != null)
                 throw new IllegalArgumentException("duplicate encounter snapshot");
             encounter.phase = state.phase();
@@ -84,7 +84,7 @@ final class EncounterSnapshots {
                 encounter.boundaryPriority = new InitiativeRoll(state.boundaryInitiative(),
                     state.boundaryTieBreak());
             for (EncounterStateSnapshot.MemberState value : state.members()) {
-                int budget = value.movementTicksPerTurn() > 0 ? value.movementTicksPerTurn() : state.movementTicksPerTurn();
+                int budget = value.movementTicksPerTurn();
                 if (value.id() == null || value.eligibleRound() < 0 || value.movementTicks() < 0
                     || value.movementTicks() > budget
                     || value.eligibleRound() > state.round() && value.eligibleRound() - state.round() != 1)
@@ -94,6 +94,7 @@ final class EncounterSnapshots {
                 member.initiative = value.initiative();
                 member.tieBreak = value.tieBreak();
                 member.eligibleRound = value.eligibleRound();
+                member.summoner = value.summoner();
                 if (!value.action()) member.economy.spendAction();
                 if (!value.reaction()) member.economy.spendReaction();
                 member.dodging = value.dodging();
@@ -102,6 +103,12 @@ final class EncounterSnapshots {
                 if (encounter.members.putIfAbsent(member.id, member) != null
                     || engine.membership.putIfAbsent(member.id, encounter.id) != null)
                     throw new IllegalArgumentException("duplicate member snapshot");
+            }
+            for (Member member : encounter.members.values()) {
+                if (member.summoner == null) continue;
+                var leader = encounter.members.get(member.summoner);
+                if (leader == null || leader.summoner != null || leader.eligibleRound > member.eligibleRound)
+                    throw new IllegalArgumentException("invalid summon owner");
             }
             Set<UUID> eligible = new HashSet<>();
             for (Member member : encounter.members.values())
@@ -165,7 +172,7 @@ final class EncounterSnapshots {
                 throw new IllegalArgumentException("invalid closed encounter snapshot");
             View view = new View(state.id(), EncounterPhase.ENDED, state.version(), state.bounds(),
                 state.order(), null, state.members(), state.results(),
-                state.region() == null ? null : state.region().restore(), state.round());
+                state.region().restore(), state.round());
             if (engine.closedEncounters.putIfAbsent(state.id(), view) != null)
                 throw new IllegalArgumentException("duplicate closed encounter snapshot");
         }

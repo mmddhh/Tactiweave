@@ -21,7 +21,7 @@ import java.util.Set;
 final class MobDefinitionLoader {
     private static final Set<String> FIELDS = Set.of("id", "version", "abilities", "saves", "speeds",
         "resistances", "immunities", "vulnerabilities", "condition_immunities", "traits", "actions",
-        "multiattack", "recharge_min", "legendary_resistance");
+        "nonmagical_resistances", "senses", "passives", "legendary_resistance");
 
     private MobDefinitionLoader() {}
 
@@ -46,10 +46,18 @@ final class MobDefinitionLoader {
             actions.add(action(value.getAsJsonObject(), file));
         return new MobDefinition(id, version, abilities, saves, speeds,
             damageTypes(json, "resistances"), damageTypes(json, "immunities"), damageTypes(json, "vulnerabilities"),
+            damageTypes(json, "nonmagical_resistances"),
             new HashSet<>(strings(json, "condition_immunities", file)), traits, actions,
-            json.has("multiattack") ? json.get("multiattack").getAsInt() : 1,
-            json.has("recharge_min") ? json.get("recharge_min").getAsInt() : 0,
-            json.has("legendary_resistance") ? json.get("legendary_resistance").getAsInt() : 0);
+            senses(json.getAsJsonObject("senses"), file), strings(json, "passives", file).stream()
+                    .map(MobDefinition.Trait::valueOf).collect(java.util.stream.Collectors.toSet()),
+            CharacterContentLoader.integer(json, "legendary_resistance", file));
+    }
+
+    private static MobDefinition.Senses senses(JsonObject value, Path file) {
+        CharacterContentLoader.requireFields(value, Set.of("darkvision", "blindsight", "truesight", "blind_outside", "sound"), file);
+        return new MobDefinition.Senses(CharacterContentLoader.integer(value, "darkvision", file),
+                CharacterContentLoader.integer(value, "blindsight", file), CharacterContentLoader.integer(value, "truesight", file),
+                value.get("blind_outside").getAsBoolean(), value.get("sound").getAsBoolean());
     }
 
     private static MobAction action(JsonObject json, Path file) {
@@ -66,18 +74,21 @@ final class MobDefinitionLoader {
         }
         return new MobAction(id, kind,
             json.has("attack_bonus") ? json.get("attack_bonus").getAsInt() : 0,
-            json.has("reach_ticks") ? json.get("reach_ticks").getAsInt() : 0,
-            json.has("range_ticks") ? json.get("range_ticks").getAsInt() : 0,
+            json.get("reach").getAsDouble(),
+            json.get("range").getAsDouble(), json.get("long_range").getAsDouble(),
             damage,
             json.has("save_ability") ? Ability.byId(json.get("save_ability").getAsString()) : null,
             json.has("save_dc") ? json.get("save_dc").getAsInt() : 0,
             json.has("half_on_save") && json.get("half_on_save").getAsBoolean(),
             json.has("condition") ? json.get("condition").getAsString() : null,
             json.has("duration_rounds") ? json.get("duration_rounds").getAsInt() : 0,
-            json.has("radius_ticks") ? json.get("radius_ticks").getAsInt() : 0,
+            json.get("radius").getAsDouble(),
             json.has("recharge_min") ? json.get("recharge_min").getAsInt() : 0,
             json.has("summon_id") ? json.get("summon_id").getAsString() : null,
-            json.has("summon_count") ? json.get("summon_count").getAsInt() : 0);
+            json.has("summon_count") ? json.get("summon_count").getAsInt() : 0,
+            json.get("magical").getAsBoolean(), CharacterContentLoader.integer(json, "save_from", file),
+            MobAction.Shape.valueOf(CharacterContentLoader.string(json, "shape", file)),
+            json.get("creatures").getAsBoolean(), strings(json, "combo", file));
     }
 
     private static Set<DamageType> damageTypes(JsonObject json, String key) {

@@ -1,4 +1,5 @@
 package cc.sighs.dndturn.platform.server.projectile;
+import cc.sighs.dndturn.platform.server.damage.SurvivalRules;
 import cc.sighs.dndturn.domain.encounter.StateView;
 import cc.sighs.dndturn.platform.server.action.AbilityExecutors;
 import cc.sighs.dndturn.platform.server.damage.DamageResolution;
@@ -19,8 +20,6 @@ import cc.sighs.dndturn.platform.spatial.MinecraftCoordinates;
 import cc.sighs.dndturn.platform.server.entity.MinecraftProjectiles;
 import cc.sighs.dndturn.platform.server.action.TacticalLaunchContext;
 import cc.sighs.dndturn.platform.server.actor.ActorStateAuthority;
-import cc.sighs.dndturn.platform.server.actor.MobAttackProfiles;
-import cc.sighs.dndturn.platform.server.actor.MobMovementBudgets;
 import cc.sighs.dndturn.platform.server.character.EncounterContentCache;
 import cc.sighs.dndturn.platform.server.character.PlayerArmorRules;
 import cc.sighs.dndturn.platform.server.control.SimulationPolicy;
@@ -495,7 +494,7 @@ public final class ProjectileExecutionCoordinator {
         }
         if (owner instanceof LivingEntity living && !living.isDeadOrDying()
             && shooterDomain == null && owner.level() == level)
-            if (engine.join(encounterId, ownerId, MobMovementBudgets.of(owner)))
+            if (engine.join(encounterId, ownerId, EncounterContentCache.server().movement(encounterId, owner)))
                 EncounterContentCache.server().capture(encounterId, living, actorStates);
         UUID operationId = arrowOperationId(arrow.getUUID(), target.getUUID());
         OperationRecord.Result previous = engine.resultFor(encounterId, operationId);
@@ -545,22 +544,22 @@ public final class ProjectileExecutionCoordinator {
                 profile = cc.sighs.dndturn.platform.server.character.PlayerWeaponRules.profileFor(
                     actorStates.state(player.getUUID()).persistent().character(), origin.weaponId());
             } else {
-                profile = ownerId == null ? null : EncounterContentCache.server().attackProfile(encounterId, ownerId);
-                if (profile == null && !origin.ownerWasPlayer() && owner instanceof LivingEntity livingOwner)
-                    profile = MobAttackProfiles.of(livingOwner);
+                var bound = ownerId == null ? null : EncounterContentCache.server().participant(encounterId, ownerId);
+                profile = bound == null ? null : bound.rangedProfile();
             }
             // A captured launch already fixed the total with its own bonus; recompute from those dice only.
-            int attackBonus = profile != null ? profile.attackBonus()
-                : launchTrace != null ? launchTrace.rollTotal() - launchTrace.selectedDie()
+            int attackBonus = launchTrace != null ? launchTrace.rollTotal() - launchTrace.selectedDie()
+                : profile != null ? profile.attackBonus()
                 : CombatRules.ATTACK_BONUS;
-            var damagePlan = damageResolution.resolveAttack(encounterId, armorClass, reduction, origin.arrowBaseDamage(),
+            var resolved = damageResolution.resolveAttack(encounterId, target, armorClass, reduction, origin.arrowBaseDamage(),
                 mode, launchTrace, attackBonus, profile);
+            var damagePlan = resolved.plan();
             double baseDamage = damagePlan.input().baseDamage();
             CombatRules.AttackRoll roll = damagePlan.roll();
             if (!roll.hit()) {
                 DamageTrace trace = attackTrace(operationId, target.getUUID(), mode, roll, armorClass,
                     baseDamage, reduction, 0, false, 0, 0,
-                    damageEvidence(arrow, state, DamageTrace.Stage.MISS, null, List.of()));
+                    resolved.evidence(damageEvidence(arrow, state, DamageTrace.Stage.MISS, null, List.of())));
                 engine.publish(encounterId, operationId, 0, OperationRecord.Outcome.COMPLETED,
                     "arrow missed: die=" + roll.die() + " AC=" + armorClass, 0, 0, true, trace);
                 arrow.discard();
@@ -570,11 +569,11 @@ public final class ProjectileExecutionCoordinator {
             int tacticalDamage = damagePlan.damage();
             attempted = attackTrace(operationId, target.getUUID(), mode, roll, armorClass,
                 baseDamage, reduction, tacticalDamage, false, 0, 0,
-                damageEvidence(arrow, state, DamageTrace.Stage.UNKNOWN, null, List.of()));
+                resolved.evidence(damageEvidence(arrow, state, DamageTrace.Stage.UNKNOWN, null, List.of())));
             if (tacticalDamage == 0) {
                 DamageTrace trace = attackTrace(operationId, target.getUUID(), mode, roll, armorClass,
                     baseDamage, reduction, 0, false, 0, 0,
-                    damageEvidence(arrow, state, DamageTrace.Stage.ZERO_DAMAGE, null, List.of()));
+                    resolved.evidence(damageEvidence(arrow, state, DamageTrace.Stage.ZERO_DAMAGE, null, List.of())));
                 engine.publish(encounterId, operationId, 0, OperationRecord.Outcome.COMPLETED,
                     "arrow hit with zero tactical damage", 0, 0, true, trace);
                 arrow.discard();
@@ -596,15 +595,19 @@ public final class ProjectileExecutionCoordinator {
                 DamageSource source = level.damageSources().source(TacticalDamageContext.DAMAGE_TYPE,
                     arrow, owner);
                 var observation = TacticalDamageContext.hurtObserved(level, target, source,
-                    tacticalDamage, host.knockback(encounterId), damageId, host.damageAttempt());
+                    tacticalDamage, host.knockback(encounterId), damageId, host.damageAttempt(),
+                        new SurvivalRules(encounterId, roll.critical(), reduction, resolved.segments(), false, damageResolution.random(encounterId)));
                 float healthLoss = Math.max(0, healthBefore - target.getHealth());
                 float absorptionLoss = Math.max(0, absorptionBefore - target.getAbsorptionAmount());
+                var save = observation.accepted() && ownerId != null && !origin.ownerWasPlayer()
+                        ? cc.sighs.dndturn.platform.server.action.ArrowConditions.impact(actorStates,
+                            encounterId, damageId, ownerId, target, damageResolution.random(encounterId)) : null;
                 DamageTrace trace = attackTrace(operationId, target.getUUID(), mode, roll, armorClass,
                     baseDamage, reduction, tacticalDamage, observation.accepted(),
                     absorptionLoss, healthLoss,
                     damageEvidence(arrow, state, observation.accepted() ? DamageTrace.Stage.VANILLA_ACCEPTED
                         : DamageTrace.Stage.VANILLA_REJECTED, observation,
-                        equipmentChanges(equipmentBefore, equipmentSnapshot(equipmentOwner, target))));
+                        equipmentChanges(equipmentBefore, equipmentSnapshot(equipmentOwner, target))).withSegments(resolved.segments(), save));
                 engine.publish(encounterId, damageId, 0,
                     observation.accepted() ? OperationRecord.Outcome.COMPLETED
                         : healthLoss > 0 || absorptionLoss > 0 ? OperationRecord.Outcome.PARTIAL

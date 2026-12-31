@@ -1,5 +1,6 @@
 package cc.sighs.dndturn.platform.server.encounter;
 
+import cc.sighs.dndturn.domain.encounter.time.RoundTime;
 import cc.sighs.dndturn.domain.encounter.EncounterAuthority;
 import cc.sighs.dndturn.domain.encounter.EncounterRegion;
 import cc.sighs.dndturn.platform.server.control.ExitAuthorizations;
@@ -11,7 +12,7 @@ import net.minecraft.server.level.ServerPlayer;
 public final class ExitAuthorizationChecks {
     private ExitAuthorizationChecks() {}
     public static void verify(GameTestHelper helper, ServerPlayer player) {
-        var engine = new EncounterAuthority(new Random(8), 28, 20);
+        var engine = new EncounterAuthority(new Random(8), new RoundTime(28));
         UUID domain = UUID.randomUUID(), remaining = UUID.randomUUID();
         var region = EncounterRegion.generate(player.level().dimension().identifier().toString(),
             new EncounterRegion.Discovery(0, 0, 0, 4, 4, 4),

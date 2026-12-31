@@ -52,7 +52,11 @@ class CharacterRulesTest {
                 java.util.Set.of(Ability.STR, Ability.CON));
         var mountainDwarf = new CharacterRace("dndturn:mountain_dwarf", 1, "Mountain Dwarf", 25, "medium",
                 java.util.Map.of(Ability.CON, 2, Ability.STR, 2));
-        var state = CharacterCreation.create(fighter, mountainDwarf, new AbilityScores(15, 15, 14, 10, 8, 8), null);
+        var state = CharacterCreation.create(fighter, mountainDwarf,
+                new CharacterCreation.Choice("fighter", "mountain_dwarf", "mountain_dwarf", "",
+                    new AbilityScores(15, 15, 14, 10, 8, 8), java.util.List.of(Ability.STR, Ability.CON), 0),
+                java.util.List.of(2, 2),
+                new cc.sighs.dndturn.domain.character.CharacterState.Creation(java.util.UUID.randomUUID(), 0, java.util.List.of()));
         assertEquals(17, state.abilities().strength());
         assertEquals(16, state.abilities().constitution());
         assertEquals(15, state.abilities().dexterity());
@@ -66,7 +70,10 @@ class CharacterRulesTest {
         var fighter = new CharacterClass("dndturn:fighter", 1, "Fighter", 10,
                 java.util.Set.of(Ability.STR, Ability.CON));
         var race = new CharacterRace("dndturn:human", 1, "Human", 30, "medium", java.util.Map.of());
-        var state = CharacterCreation.create(fighter, race, new AbilityScores(15, 15, 14, 10, 8, 8), null);
+        var state = CharacterCreation.create(fighter, race,
+                new CharacterCreation.Choice("fighter", "human", "standard_human", "",
+                    new AbilityScores(15, 15, 14, 10, 8, 8), java.util.List.of(), 0), java.util.List.of(),
+                new cc.sighs.dndturn.domain.character.CharacterState.Creation(java.util.UUID.randomUUID(), 0, java.util.List.of()));
         int bonus = CharacterRules.savingThrowBonus(fighter, state, Ability.CON);
         assertEquals(4, bonus); // +2 CON, +2 proficiency
         var low = SavingThrow.resolve(1, 1, cc.sighs.dndturn.domain.resolution.CombatRules.RollMode.NORMAL, bonus, 10);

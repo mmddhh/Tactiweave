@@ -370,6 +370,17 @@ public final class LocalTimeGameTests {
         return player;
     }
 
+    private static StateView candidateOpener(GameTestHelper helper, ServerPlayer player, Zombie zombie) {
+        var service = ServerRuntime.encounters(helper.getLevel().getServer());
+        zombie.setTarget(player);
+        UUID encounter = startEncounter(helper, player).id();
+        zombie.setTarget(null);
+        var authority = cc.sighs.dndturn.platform.server.action.ActionTestAccess.authority(service.actions());
+        authority.setHostile(encounter, player.getUUID(), zombie.getUUID(), false);
+        authority.setHostile(encounter, zombie.getUUID(), player.getUUID(), false);
+        return service.state(encounter);
+    }
+
     private static StateView startEncounter(GameTestHelper helper, ServerPlayer player) {
         EncounterRuntime service = ServerRuntime.encounters(helper.getLevel().getServer());
         UUID request = UUID.randomUUID();
@@ -396,8 +407,8 @@ public final class LocalTimeGameTests {
             var level = helper.getLevel();
             var service = ServerRuntime.encounters(level.getServer());
             BlockPos anchor = helper.absolutePos(new BlockPos(30000, 121, 0));
-            for (int x = (anchor.getX() - 32) >> 4; x <= (anchor.getX() + 32) >> 4; x++)
-                for (int z = (anchor.getZ() - 32) >> 4; z <= (anchor.getZ() + 32) >> 4; z++) {
+            for (int x = (anchor.getX() - 36) >> 4; x <= (anchor.getX() + 36) >> 4; x++)
+                for (int z = (anchor.getZ() - 36) >> 4; z <= (anchor.getZ() + 36) >> 4; z++) {
                     level.getChunk(x, z); level.setChunkForced(x, z, true);
                 }
             level.waitForEntities(net.minecraft.world.level.ChunkPos.containing(anchor), 1);
@@ -415,7 +426,7 @@ public final class LocalTimeGameTests {
             initialized[0] = true;
             helper.assertTrue(level.getEntity(cow.getUUID()) == cow && level.getEntity(sheep.getUUID()) == sheep,
                 "waiting for neutral fixture entity registration");
-            ServerPlayer player = helper.makeMockServerPlayerInLevel();
+            ServerPlayer player = TestPlayers.survival(helper);
             player.connection.markClientLoaded();
             player.setPos(anchor.getX() + .5, anchor.getY(), anchor.getZ() + .5);
             player.setNoGravity(true);
@@ -425,9 +436,18 @@ public final class LocalTimeGameTests {
                 "neutral fixture has no vanilla path");
             helper.assertTrue(service.encounterOf(cow.getUUID()) == null && service.encounterOf(sheep.getUUID()) == null,
                 "neutral fixture was already claimed");
+            cow.setTarget(player);
+            sheep.setTarget(player);
             UUID id = startEncounter(helper, player).id();
+            cow.setTarget(null);
+            sheep.setTarget(null);
+            var authority = cc.sighs.dndturn.platform.server.action.ActionTestAccess.authority(service.actions());
+            for (var mob : List.of(cow, sheep)) {
+                authority.setHostile(id, mob.getUUID(), player.getUUID(), false);
+                authority.setHostile(id, player.getUUID(), mob.getUUID(), false);
+            }
             helper.assertTrue(id.equals(service.encounterOf(cow.getUUID())) && id.equals(service.encounterOf(sheep.getUUID())),
-                "non-hostile mobs missing from turn roster");
+                "explicitly admitted mobs missing from turn roster");
             for (int n = 0; n < 3 && !cow.getUUID().equals(service.state(id).current()); n++)
                 service.combat().endCurrentTurn(id, UUID.randomUUID(), service.state(id).version());
             helper.assertTrue(cow.getUUID().equals(service.state(id).current()), "cow turn not reached");
@@ -459,8 +479,8 @@ public final class LocalTimeGameTests {
                     } finally {
                         service.lifecycle().stop(id);
                         cow.discard(); sheep.discard();
-                        for (int x = (anchor.getX() - 32) >> 4; x <= (anchor.getX() + 32) >> 4; x++)
-                            for (int z = (anchor.getZ() - 32) >> 4; z <= (anchor.getZ() + 32) >> 4; z++)
+                        for (int x = (anchor.getX() - 36) >> 4; x <= (anchor.getX() + 36) >> 4; x++)
+                            for (int z = (anchor.getZ() - 36) >> 4; z <= (anchor.getZ() + 36) >> 4; z++)
                                 level.setChunkForced(x, z, false);
                     }
                 });
@@ -473,11 +493,12 @@ public final class LocalTimeGameTests {
     private LocalTimeGameTests() {}
 
     private static void combatSaveValues(GameTestHelper helper) {
-        EncounterAuthority engine = new EncounterAuthority(new Random(3), 28, 20);
+        EncounterAuthority engine = new EncounterAuthority(new Random(3), new RoundTime(20));
         UUID member = UUID.randomUUID(), encounter = UUID.randomUUID();
         engine.beginCandidate(encounter,
             EncounterRegion.generate("minecraft:overworld", new EncounterRegion.Discovery(0, 0, 0, 4, 4, 4),
-                List.of(new EncounterRegion.Anchor(member, new EncounterRegion.Point(2, 2, 2))), 2, 1), Set.of(member));
+                List.of(new EncounterRegion.Anchor(member, new EncounterRegion.Point(2, 2, 2))), 2, 1), Set.of(member),
+            java.util.Map.of(member, 28), new RoundTime(20));
         UUID departing = UUID.randomUUID(), late = UUID.randomUUID(), emptyOrder = UUID.randomUUID();
         engine.beginCandidate(emptyOrder,
             EncounterRegion.generate("minecraft:overworld", new EncounterRegion.Discovery(20, 0, 0, 24, 4, 4),
@@ -763,22 +784,24 @@ public final class LocalTimeGameTests {
 
     private static void arrowTacticalImpact(GameTestHelper helper, int scenario) {
         helper.runAtTickTime(5, () -> {
-            int arenaX = scenario == 0 ? 128 : 4096 + scenario * 128;
+            // Place the whole arrow flight in one loaded chunk, independent of the test structure origin.
+            int offset = 50000 + scenario * 256;
+            int arenaX = offset + 1 - Math.floorMod(helper.absolutePos(new BlockPos(offset, 121, 1)).getX(), 16);
             int arenaY = 121;
-            ServerPlayer player = helper.makeMockServerPlayerInLevel();
+            ServerPlayer player = TestPlayers.survival(helper);
             player.connection.markClientLoaded();
             BlockPos anchor = helper.absolutePos(new BlockPos(arenaX + 1, arenaY, 1));
             player.teleportTo(anchor.getX() + 0.5, anchor.getY(), anchor.getZ() + 0.5);
-            for (int x = (anchor.getX() - 32) >> 4; x <= (anchor.getX() + 32) >> 4; x++)
-                for (int z = (anchor.getZ() - 32) >> 4; z <= (anchor.getZ() + 32) >> 4; z++) {
+            for (int x = (anchor.getX() - 36) >> 4; x <= (anchor.getX() + 36) >> 4; x++)
+                for (int z = (anchor.getZ() - 36) >> 4; z <= (anchor.getZ() + 36) >> 4; z++) {
                     helper.getLevel().getChunk(x, z);
                     helper.getLevel().setChunkForced(x, z, true);
                 }
             // Forced tickets become entity/block ticking asynchronously; elapsed test ticks
             // alone do not prove that an off-structure arena is ready for collision.
             helper.startSequence().thenWaitUntil(() -> {
-                for (int x = (anchor.getX() - 32) >> 4; x <= (anchor.getX() + 32) >> 4; x++)
-                    for (int z = (anchor.getZ() - 32) >> 4; z <= (anchor.getZ() + 32) >> 4; z++) {
+                for (int x = (anchor.getX() - 36) >> 4; x <= (anchor.getX() + 36) >> 4; x++)
+                    for (int z = (anchor.getZ() - 36) >> 4; z <= (anchor.getZ() + 36) >> 4; z++) {
                         long chunk = new net.minecraft.world.level.ChunkPos(x, z).pack();
                         helper.assertTrue(helper.getLevel().shouldTickBlocksAt(chunk)
                             && helper.getLevel().areEntitiesLoaded(chunk), "arrow arena not ticking yet");
@@ -788,6 +811,7 @@ public final class LocalTimeGameTests {
                 helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(x, arenaY - 1, 1)),
                     Blocks.STONE.defaultBlockState());
             Zombie target = helper.spawn(EntityType.ZOMBIE, new BlockPos(arenaX + 2, arenaY, 1));
+            target.setBaby(false);
             target.setNoGravity(true);
             target.setNoAi(true);
             if (scenario == 2) target.getAttribute(Attributes.ARMOR_TOUGHNESS).setBaseValue(64);
@@ -798,7 +822,9 @@ public final class LocalTimeGameTests {
             }
             player.teleportTo(anchor.getX() + 0.5, anchor.getY(), anchor.getZ() + 0.5);
             EncounterRuntime service = ServerRuntime.encounters(helper.getLevel().getServer());
+            target.setTarget(player);
             StateView created = startEncounter(helper, player);
+            target.setTarget(null);
             service.useAttackRandomForGameTest(created.id(), new Random() {
                 @Override public int nextInt(int bound) { return scenario == 1 ? 0 : bound - 1; }
             });
@@ -817,7 +843,10 @@ public final class LocalTimeGameTests {
             helper.startSequence().thenWaitUntil(() -> helper.assertTrue(
                 service.lifecycle().results(created.id(), 0, 100).results().stream().anyMatch(result ->
                     result.snapshot().kind() == OperationRecord.Kind.ATTACK
-                        && result.snapshot().source().equals(arrow.getUUID())), "waiting for scheduled arrow collision"))
+                        && result.snapshot().source().equals(arrow.getUUID())), "waiting for scheduled arrow collision, arrow=" + arrow.position()
+                        + " removed=" + arrow.isRemoved() + " phase=" + service.state(created.id()).phase()
+                        + " results=" + service.lifecycle().results(created.id(), 0, 100).results().stream()
+                            .map(OperationRecord.Result::reason).toList()))
                 .thenExecute(() -> {
                 try {
                     var attacks = service.lifecycle().results(created.id(), 0, 100).results().stream()
@@ -857,8 +886,8 @@ public final class LocalTimeGameTests {
                     helper.succeed();
                 } finally {
                     service.lifecycle().stop(created.id());
-                    for (int x = (anchor.getX() - 32) >> 4; x <= (anchor.getX() + 32) >> 4; x++)
-                        for (int z = (anchor.getZ() - 32) >> 4; z <= (anchor.getZ() + 32) >> 4; z++)
+                    for (int x = (anchor.getX() - 36) >> 4; x <= (anchor.getX() + 36) >> 4; x++)
+                        for (int z = (anchor.getZ() - 36) >> 4; z <= (anchor.getZ() + 36) >> 4; z++)
                             helper.getLevel().setChunkForced(x, z, false);
                 }
             });
@@ -870,11 +899,11 @@ public final class LocalTimeGameTests {
         helper.runAtTickTime(5, () -> {
             int arenaX = 256;
             int arenaY = 121;
-            ServerPlayer player = helper.makeMockServerPlayerInLevel();
+            ServerPlayer player = TestPlayers.survival(helper);
             BlockPos anchor = helper.absolutePos(new BlockPos(arenaX + 1, arenaY, 1));
             player.teleportTo(anchor.getX() + 0.5, anchor.getY(), anchor.getZ() + 0.5);
-            for (int x = (anchor.getX() - 32) >> 4; x <= (anchor.getX() + 32) >> 4; x++)
-                for (int z = (anchor.getZ() - 32) >> 4; z <= (anchor.getZ() + 32) >> 4; z++) {
+            for (int x = (anchor.getX() - 36) >> 4; x <= (anchor.getX() + 36) >> 4; x++)
+                for (int z = (anchor.getZ() - 36) >> 4; z <= (anchor.getZ() + 36) >> 4; z++) {
                     helper.getLevel().getChunk(x, z);
                     helper.getLevel().setChunkForced(x, z, true);
                 }
@@ -882,12 +911,15 @@ public final class LocalTimeGameTests {
                 helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(x, arenaY - 1, 1)),
                     Blocks.STONE.defaultBlockState());
             Zombie target = helper.spawn(EntityType.ZOMBIE, new BlockPos(arenaX + 2, arenaY, 1));
+            target.setBaby(false);
             target.setNoGravity(true);
             target.setNoAi(true);
             helper.getLevel().setBlockAndUpdate(anchor.offset(6, 1, 0), Blocks.STONE.defaultBlockState());
             helper.runAtTickTime(6, () -> {
             EncounterRuntime service = ServerRuntime.encounters(helper.getLevel().getServer());
+            target.setTarget(player);
             StateView created = startEncounter(helper, player);
+            target.setTarget(null);
             Arrow arrow = new Arrow(helper.getLevel(), anchor.getX() + 13, anchor.getY() + 1,
                 anchor.getZ() + 0.5, new ItemStack(Items.ARROW), null);
             arrow.setNoGravity(true);
@@ -1295,7 +1327,7 @@ public final class LocalTimeGameTests {
                     "test target was rejected by vanilla Mob validation: mode=" + player.gameMode()
                         + " invulnerable=" + player.isInvulnerable() + " canAttack=" + zombie.canAttack(player)
                         + " difficulty=" + helper.getLevel().getDifficulty());
-                service.combat().endCurrentTurn(candidate.id(), UUID.randomUUID(), candidate.version());
+                service.combat().endCurrentTurn(candidate.id(), UUID.randomUUID(), service.state(candidate.id()).version());
                 helper.assertTrue(service.state(candidate.id()).phase() == EncounterPhase.ACTIVE,
                     "player turn end did not review another member's directed target");
             } finally {
@@ -1308,18 +1340,20 @@ public final class LocalTimeGameTests {
     }
 
     private static void candidateAttackMiss(GameTestHelper helper) {
-        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        ServerPlayer player = TestPlayers.survival(helper);
         BlockPos playerPos = helper.absolutePos(new BlockPos(1025, 261, 1));
         for (int x = 1024; x <= 1028; x++) for (int z = 0; z <= 4; z++)
             helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(x, 260, z)),
                 Blocks.STONE.defaultBlockState());
         player.setPos(playerPos.getX() + 0.5, playerPos.getY(), playerPos.getZ() + 0.5);
-        for (int chunkX = (playerPos.getX() - 16) >> 4; chunkX <= (playerPos.getX() + 16) >> 4; chunkX++)
-            for (int chunkZ = (playerPos.getZ() - 16) >> 4; chunkZ <= (playerPos.getZ() + 16) >> 4; chunkZ++)
+        for (int chunkX = (playerPos.getX() - 36) >> 4; chunkX <= (playerPos.getX() + 36) >> 4; chunkX++)
+            for (int chunkZ = (playerPos.getZ() - 36) >> 4; chunkZ <= (playerPos.getZ() + 36) >> 4; chunkZ++)
                 helper.getLevel().getChunk(chunkX, chunkZ);
         Zombie zombie = helper.spawn(EntityType.ZOMBIE, new BlockPos(1026, 261, 1));
         EncounterRuntime service = ServerRuntime.encounters(helper.getLevel().getServer());
-        StateView candidate = startEncounter(helper, player);
+        UUID encounter = startEncounter(helper, player).id();
+        service.lifecycle().joinGeneratedMob(player, zombie, encounter, null);
+        var candidate = service.state(encounter);
         try {
             if (!candidate.current().equals(player.getUUID())) {
                 zombie.setTarget(null);
@@ -1429,24 +1463,27 @@ public final class LocalTimeGameTests {
     }
 
     private static void completedRetryAfterLeave(GameTestHelper helper) {
-        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        ServerPlayer player = TestPlayers.survival(helper);
         player.connection.markClientLoaded();
         BlockPos playerPos = helper.absolutePos(new BlockPos(4097, 201, 1));
         for (int x = 4096; x <= 4101; x++) for (int z = 0; z <= 4; z++)
             helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(x, 200, z)),
                 Blocks.STONE.defaultBlockState());
         player.setPos(playerPos.getX() + 0.5, playerPos.getY(), playerPos.getZ() + 0.5);
-        for (int chunkX = (playerPos.getX() - 24) >> 4; chunkX <= (playerPos.getX() + 24) >> 4; chunkX++)
-            for (int chunkZ = (playerPos.getZ() - 24) >> 4; chunkZ <= (playerPos.getZ() + 24) >> 4; chunkZ++)
+        for (int chunkX = (playerPos.getX() - 36) >> 4; chunkX <= (playerPos.getX() + 36) >> 4; chunkX++)
+            for (int chunkZ = (playerPos.getZ() - 36) >> 4; chunkZ <= (playerPos.getZ() + 36) >> 4; chunkZ++)
                 helper.getLevel().getChunk(chunkX, chunkZ);
         Zombie zombie = helper.spawn(EntityType.ZOMBIE, new BlockPos(4098, 201, 1));
-        ServerPlayer other = helper.makeMockServerPlayerInLevel();
+        ServerPlayer other = TestPlayers.survival(helper);
+        other.setPos(player.getX() + 2, player.getY(), player.getZ());
         EncounterRuntime service = ServerRuntime.encounters(helper.getLevel().getServer());
+        zombie.setTarget(player);
         var state = startEncounter(helper, player);
+        zombie.setTarget(null);
         UUID encounterId = state.id();
         UUID nextId = null;
         try {
-            if (!player.getUUID().equals(state.current())) {
+            for (int i = 0; i < 3 && !player.getUUID().equals(state.current()); i++) {
                 service.combat().endCurrentTurn(encounterId, UUID.randomUUID(), state.version());
                 state = service.state(encounterId);
             }
@@ -1490,6 +1527,7 @@ public final class LocalTimeGameTests {
                 && player.getHealth() == playerHealth && zombie.getHealth() == zombieHealth,
                 "old receipt lookup changed rules or world effects");
             service.lifecycle().leave(zombie.getUUID());
+            service.lifecycle().leave(other.getUUID());
             helper.assertTrue(original.equals(service.lifecycle().completedRetry(player, encounterId, operationId,
                 OperationRecord.Kind.END_TURN, version, null)),
                 "departed owner could not query the closed encounter");
@@ -1513,8 +1551,8 @@ public final class LocalTimeGameTests {
             helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(x, 120, z)),
                 Blocks.STONE.defaultBlockState());
         player.setPos(playerPos.getX() + 0.5, playerPos.getY(), playerPos.getZ() + 0.5);
-        for (int chunkX = (playerPos.getX() - 24) >> 4; chunkX <= (playerPos.getX() + 24) >> 4; chunkX++)
-            for (int chunkZ = (playerPos.getZ() - 24) >> 4; chunkZ <= (playerPos.getZ() + 24) >> 4; chunkZ++)
+        for (int chunkX = (playerPos.getX() - 36) >> 4; chunkX <= (playerPos.getX() + 36) >> 4; chunkX++)
+            for (int chunkZ = (playerPos.getZ() - 36) >> 4; chunkZ <= (playerPos.getZ() + 36) >> 4; chunkZ++)
                 helper.getLevel().getChunk(chunkX, chunkZ);
         player.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);
         player.setHealth(1000);
@@ -1522,7 +1560,7 @@ public final class LocalTimeGameTests {
         zombie.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);
         zombie.setHealth(1000);
         EncounterRuntime service = ServerRuntime.encounters(helper.getLevel().getServer());
-        var started = startEncounter(helper, player);
+        var started = candidateOpener(helper, player, zombie);
         EncounterRegion region = started.region();
         int minX = Math.floorDiv((int) Math.floor(region.discovery().minX() - region.radius()), 16);
         int maxX = Math.floorDiv((int) Math.floor(region.discovery().maxX() + region.radius()), 16);
@@ -1666,16 +1704,18 @@ public final class LocalTimeGameTests {
     }
 
     private static void canceledDeath(GameTestHelper helper) {
-        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        ServerPlayer player = TestPlayers.survival(helper);
         player.connection.markClientLoaded();
         BlockPos playerPos = helper.absolutePos(new BlockPos(1, 81, 1));
         player.setPos(playerPos.getX() + 0.5, playerPos.getY(), playerPos.getZ() + 0.5);
-        for (int x = (playerPos.getX() - 16) >> 4; x <= (playerPos.getX() + 16) >> 4; x++)
-            for (int z = (playerPos.getZ() - 16) >> 4; z <= (playerPos.getZ() + 16) >> 4; z++)
+        for (int x = (playerPos.getX() - 36) >> 4; x <= (playerPos.getX() + 36) >> 4; x++)
+            for (int z = (playerPos.getZ() - 36) >> 4; z <= (playerPos.getZ() + 36) >> 4; z++)
                 helper.getLevel().getChunk(x, z);
         Zombie zombie = helper.spawn(EntityType.ZOMBIE, new BlockPos(2, 81, 2));
         EncounterRuntime service = ServerRuntime.encounters(helper.getLevel().getServer());
+        zombie.setTarget(player);
         var state = startEncounter(helper, player);
+        zombie.setTarget(null);
         Consumer<LivingDeathEvent> cancel = event -> {
             if (event.getEntity() == zombie) {
                 event.setCanceled(true);
@@ -1715,7 +1755,7 @@ public final class LocalTimeGameTests {
             BlockPos pos = helper.absolutePos(new BlockPos(22001, 121, 1));
             player.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
             player.connection.resetPosition();
-            for (int x = (pos.getX() - 32) >> 4; x <= (pos.getX() + 32) >> 4; x++)
+            for (int x = (pos.getX() - 36) >> 4; x <= (pos.getX() + 36) >> 4; x++)
                 for (int z = (pos.getZ() - 32) >> 4; z <= (pos.getZ() + 32) >> 4; z++)
                     helper.getLevel().getChunk(x, z);
             for (int x = 22000; x <= 22004; x++) for (int z = 0; z <= 4; z++)
@@ -1867,10 +1907,10 @@ public final class LocalTimeGameTests {
             probe.playerPos = helper.absolutePos(new BlockPos(arenaX + 1, arenaY, 1));
             probe.player.teleportTo(probe.playerPos.getX() + 0.5, probe.playerPos.getY(),
                 probe.playerPos.getZ() + 0.5);
-            for (int chunkX = (probe.playerPos.getX() - 32) >> 4;
-                 chunkX <= (probe.playerPos.getX() + 32) >> 4; chunkX++)
-                for (int chunkZ = (probe.playerPos.getZ() - 32) >> 4;
-                     chunkZ <= (probe.playerPos.getZ() + 32) >> 4; chunkZ++) {
+            for (int chunkX = (probe.playerPos.getX() - 36) >> 4;
+                 chunkX <= (probe.playerPos.getX() + 36) >> 4; chunkX++)
+                for (int chunkZ = (probe.playerPos.getZ() - 36) >> 4;
+                     chunkZ <= (probe.playerPos.getZ() + 36) >> 4; chunkZ++) {
                     helper.getLevel().getChunk(chunkX, chunkZ);
                     helper.getLevel().setChunkForced(chunkX, chunkZ, true);
                 }
@@ -1900,7 +1940,7 @@ public final class LocalTimeGameTests {
                     "navigation fixture Zombie disappeared before discovery: zombie="
                         + probe.zombie.position() + " player=" + probe.player.position()
                         + " removal=" + probe.zombie.getRemovalReason());
-                var state = startEncounter(helper, probe.player);
+                var state = candidateOpener(helper, probe.player, probe.zombie);
                 probe.encounterId = state.id();
                 helper.assertTrue(state.members().containsKey(probe.zombie.getUUID()),
                     "native discovery omitted the navigation fixture Zombie");
@@ -1991,10 +2031,10 @@ public final class LocalTimeGameTests {
             void release() {
                 if (encounterId != null) service.lifecycle().stop(encounterId);
                 if (playerPos != null)
-                    for (int chunkX = (playerPos.getX() - 32) >> 4;
-                         chunkX <= (playerPos.getX() + 32) >> 4; chunkX++)
-                        for (int chunkZ = (playerPos.getZ() - 32) >> 4;
-                             chunkZ <= (playerPos.getZ() + 32) >> 4; chunkZ++)
+                    for (int chunkX = (playerPos.getX() - 36) >> 4;
+                         chunkX <= (playerPos.getX() + 36) >> 4; chunkX++)
+                        for (int chunkZ = (playerPos.getZ() - 36) >> 4;
+                             chunkZ <= (playerPos.getZ() + 36) >> 4; chunkZ++)
                             helper.getLevel().setChunkForced(chunkX, chunkZ, false);
             }
         }
@@ -2006,10 +2046,10 @@ public final class LocalTimeGameTests {
             probe.playerPos = helper.absolutePos(new BlockPos(arenaX + 1, arenaY, 1));
             probe.player.teleportTo(probe.playerPos.getX() + 0.5, probe.playerPos.getY(),
                 probe.playerPos.getZ() + 0.5);
-            for (int chunkX = (probe.playerPos.getX() - 32) >> 4;
-                 chunkX <= (probe.playerPos.getX() + 32) >> 4; chunkX++)
-                for (int chunkZ = (probe.playerPos.getZ() - 32) >> 4;
-                     chunkZ <= (probe.playerPos.getZ() + 32) >> 4; chunkZ++) {
+            for (int chunkX = (probe.playerPos.getX() - 36) >> 4;
+                 chunkX <= (probe.playerPos.getX() + 36) >> 4; chunkX++)
+                for (int chunkZ = (probe.playerPos.getZ() - 36) >> 4;
+                     chunkZ <= (probe.playerPos.getZ() + 36) >> 4; chunkZ++) {
                     helper.getLevel().getChunk(chunkX, chunkZ);
                     helper.getLevel().setChunkForced(chunkX, chunkZ, true);
                 }
@@ -2026,7 +2066,7 @@ public final class LocalTimeGameTests {
                 helper.getLevel().setBlockAndUpdate(water, Blocks.WATER.defaultBlockState());
                 probe.zombie = helper.spawn(EntityType.ZOMBIE, new BlockPos(arenaX + 2, arenaY, 2));
                 probe.service = ServerRuntime.encounters(helper.getLevel().getServer());
-                var state = startEncounter(helper, probe.player);
+                var state = candidateOpener(helper, probe.player, probe.zombie);
                 probe.encounterId = state.id();
                 if (!probe.player.getUUID().equals(state.current())) {
                     probe.service.combat().endCurrentTurn(state.id(), UUID.randomUUID(), state.version());
@@ -2112,16 +2152,18 @@ public final class LocalTimeGameTests {
 
     private static void prototypeEnvironmentLoop(GameTestHelper helper) {
         helper.runAtTickTime(24, () -> {
-            ServerPlayer player = helper.makeMockServerPlayerInLevel();
+            ServerPlayer player = TestPlayers.survival(helper);
             player.connection.markClientLoaded();
             BlockPos playerPos = helper.absolutePos(new BlockPos(1, 1, 1));
             player.setPos(playerPos.getX() + 0.5, playerPos.getY(), playerPos.getZ() + 0.5);
-            for (int chunkX = (playerPos.getX() - 32) >> 4; chunkX <= (playerPos.getX() + 32) >> 4; chunkX++)
-                for (int chunkZ = (playerPos.getZ() - 32) >> 4; chunkZ <= (playerPos.getZ() + 32) >> 4; chunkZ++)
+            for (int chunkX = (playerPos.getX() - 36) >> 4; chunkX <= (playerPos.getX() + 36) >> 4; chunkX++)
+                for (int chunkZ = (playerPos.getZ() - 36) >> 4; chunkZ <= (playerPos.getZ() + 36) >> 4; chunkZ++)
                     helper.getLevel().getChunk(chunkX, chunkZ);
             Zombie zombie = helper.spawn(EntityType.ZOMBIE, new BlockPos(2, 1, 2));
             EncounterRuntime service = ServerRuntime.encounters(helper.getLevel().getServer());
+            zombie.setTarget(player);
             var created = startEncounter(helper, player);
+            zombie.setTarget(null);
             // The environment step requires every sampled region chunk to have a block-ticking ticket.
             EncounterRegion region = created.region();
             int minChunkX = Math.floorDiv((int) Math.floor(region.discovery().minX() - region.radius()), 16);
@@ -2179,15 +2221,16 @@ public final class LocalTimeGameTests {
         helper.runAtTickTime(24, () -> {
             ServerPlayer player = helper.makeMockServerPlayerInLevel();
             player.connection.markClientLoaded();
-            BlockPos playerPos = helper.absolutePos(new BlockPos(1, 1, 1));
+            player.setNoGravity(true);
+            BlockPos playerPos = helper.absolutePos(new BlockPos(1, 151, 1));
             player.setPos(playerPos.getX() + 0.5, playerPos.getY(), playerPos.getZ() + 0.5);
-            for (int chunkX = (playerPos.getX() - 16) >> 4; chunkX <= (playerPos.getX() + 16) >> 4; chunkX++)
-                for (int chunkZ = (playerPos.getZ() - 16) >> 4; chunkZ <= (playerPos.getZ() + 16) >> 4; chunkZ++) {
+            for (int chunkX = (playerPos.getX() - 36) >> 4; chunkX <= (playerPos.getX() + 36) >> 4; chunkX++)
+                for (int chunkZ = (playerPos.getZ() - 36) >> 4; chunkZ <= (playerPos.getZ() + 36) >> 4; chunkZ++) {
                     helper.getLevel().getChunk(chunkX, chunkZ);
                     helper.getLevel().setChunkForced(chunkX, chunkZ, true);
                 }
-            helper.spawn(EntityType.ZOMBIE, new BlockPos(2, 1, 2));
-            BlockPos preexisting = helper.absolutePos(new BlockPos(2, 1, 4));
+            helper.spawn(EntityType.ZOMBIE, new BlockPos(2, 151, 2));
+            BlockPos preexisting = helper.absolutePos(new BlockPos(2, 151, 4));
             helper.getLevel().setBlockAndUpdate(preexisting,
                 Blocks.REDSTONE_LAMP.defaultBlockState().setValue(RedstoneLampBlock.LIT, true));
             helper.getLevel().getBlockTicks().schedule(new ScheduledTick<>(Blocks.REDSTONE_LAMP,
@@ -2198,9 +2241,9 @@ public final class LocalTimeGameTests {
             var state = startEncounter(helper, player);
             helper.assertTrue(preexistingChunk.isUnsaved(),
                 "capturing an existing vanilla tick did not make its chunk eligible for saving");
-            BlockPos inside = helper.absolutePos(new BlockPos(2, 1, 3));
-            BlockPos outside = helper.absolutePos(new BlockPos(2, 25, 3));
-            BlockPos fluid = helper.absolutePos(new BlockPos(5, 1, 5));
+            BlockPos inside = helper.absolutePos(new BlockPos(2, 151, 3));
+            BlockPos outside = helper.absolutePos(new BlockPos(2, 200, 3));
+            BlockPos fluid = helper.absolutePos(new BlockPos(5, 151, 5));
             helper.getLevel().setBlockAndUpdate(inside,
                 Blocks.REDSTONE_LAMP.defaultBlockState().setValue(RedstoneLampBlock.LIT, true));
             helper.getLevel().setBlockAndUpdate(outside,
@@ -2368,10 +2411,10 @@ public final class LocalTimeGameTests {
                     helper.succeed();
                 } finally {
                     service.lifecycle().stop(state.id());
-                    for (int chunkX = (playerPos.getX() - 16) >> 4;
-                         chunkX <= (playerPos.getX() + 16) >> 4; chunkX++)
-                        for (int chunkZ = (playerPos.getZ() - 16) >> 4;
-                             chunkZ <= (playerPos.getZ() + 16) >> 4; chunkZ++)
+                    for (int chunkX = (playerPos.getX() - 36) >> 4;
+                         chunkX <= (playerPos.getX() + 36) >> 4; chunkX++)
+                        for (int chunkZ = (playerPos.getZ() - 36) >> 4;
+                             chunkZ <= (playerPos.getZ() + 36) >> 4; chunkZ++)
                             helper.getLevel().setChunkForced(chunkX, chunkZ, false);
                 }
             });
@@ -2569,24 +2612,26 @@ public final class LocalTimeGameTests {
     }
 
     private static void encounterService(GameTestHelper helper) {
-        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        ServerPlayer player = TestPlayers.survival(helper);
         BlockPos playerPos = helper.absolutePos(new BlockPos(1537, 301, 1));
         for (int x = 1536; x <= 1540; x++) for (int z = 0; z <= 4; z++)
             helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(x, 300, z)),
                 Blocks.STONE.defaultBlockState());
         player.setPos(playerPos.getX() + 0.5, playerPos.getY(), playerPos.getZ() + 0.5);
-        for (int chunkX = (playerPos.getX() - 16) >> 4; chunkX <= (playerPos.getX() + 16) >> 4; chunkX++) {
-            for (int chunkZ = (playerPos.getZ() - 16) >> 4; chunkZ <= (playerPos.getZ() + 16) >> 4; chunkZ++) {
+        for (int chunkX = (playerPos.getX() - 36) >> 4; chunkX <= (playerPos.getX() + 36) >> 4; chunkX++) {
+            for (int chunkZ = (playerPos.getZ() - 36) >> 4; chunkZ <= (playerPos.getZ() + 36) >> 4; chunkZ++) {
                 helper.getLevel().getChunk(chunkX, chunkZ);
             }
         }
         var zombie = helper.spawn(EntityType.ZOMBIE, new BlockPos(1538, 301, 2));
         EncounterRuntime service = ServerRuntime.encounters(helper.getLevel().getServer());
-        StateView view = startEncounter(helper, player);
+        UUID encounter = startEncounter(helper, player).id();
+        service.lifecycle().joinGeneratedMob(player, zombie, encounter, null);
+        var view = service.state(encounter);
         helper.assertTrue(view.members().size() == 2, "Service did not create two rule members");
         helper.assertTrue(view.members().containsKey(zombie.getUUID()), "Service omitted supported Mob");
-        helper.assertTrue(view.region().anchors().stream().anyMatch(anchor -> anchor.entityId().equals(zombie.getUUID())),
-            "Service did not use world region sampling");
+        helper.assertTrue(view.region().anchors().size() == 1 && view.region().anchors().stream().allMatch(anchor -> anchor.entityId().equals(player.getUUID())),
+            "only participating players may anchor the field");
         var commands = helper.getLevel().getServer().getCommands().getDispatcher().getRoot().getChild("dndturn");
         helper.assertTrue(commands != null && commands.getChild("local") == null
             && commands.getChild("tactical") != null, "obsolete local command is exposed or tactical is missing");

@@ -50,9 +50,9 @@ public final class EquippedRanged extends AbilityAdapter {
         var effect = contribution(actor);
         if (driver == null || effect == null) return null;
         var stack = ActorEquipment.read(actor, ActorEquipment.address(actor, hand));
-        if (!stack.is(Items.BOW)) return null;
+        if (!stack.is(driver.weapon())) return null;
         // Native weapon selection prefers the main hand. Never expose a second ambiguous binding.
-        if (hand == ActionIntent.Hand.OFF_HAND && actor.body().getMainHandItem().is(Items.BOW)) return null;
+        if (hand == ActionIntent.Hand.OFF_HAND && actor.body().getMainHandItem().is(driver.weapon())) return null;
         String ammunition = switch (effect.policy().ammunition()) {
             case HELD_OR_NATIVE_ORDINARY_ARROW -> ammunition(actor);
         };
@@ -79,18 +79,26 @@ public final class EquippedRanged extends AbilityAdapter {
         if (DamageReceivers.server().find(living) == null) return "ranged receiver unsupported";
         return null;
     }
+    private double range(LiveActorContext actor) {
+        var runtime = cc.sighs.dndturn.platform.server.runtime.ServerRuntime.existingEncounter(actor.level().getServer());
+        if (runtime == null) return CombatRules.RANGED_RANGE;
+        var content = cc.sighs.dndturn.platform.server.character.EncounterContentCache.server()
+                .participant(runtime.encounterOf(actor.id()), actor.id());
+        var action = content == null ? null : content.rangedAction();
+        return action == null ? CombatRules.RANGED_RANGE : action.maximumRange();
+    }
     public boolean canExecute(LiveActorContext actor, ActionIntent intent, Vec3 feet) {
         var target = actor.level().getEntity(intent.target().entity());
         if (!(target instanceof LivingEntity living)) return false;
         Vec3 eye = feet.add(0, actor.body().getEyeHeight(), 0);
-        return feet.distanceToSqr(target.position()) <= CombatRules.RANGED_RANGE * CombatRules.RANGED_RANGE && actor.level().clip(new net.minecraft.world.level.ClipContext(
+        return feet.distanceToSqr(target.position()) <= Math.pow(range(actor), 2) && actor.level().clip(new net.minecraft.world.level.ClipContext(
                 eye, living.getEyePosition(), net.minecraft.world.level.ClipContext.Block.COLLIDER,
                 net.minecraft.world.level.ClipContext.Fluid.NONE, actor.body())).getType() == net.minecraft.world.phys.HitResult.Type.MISS;
     }
     public int approachRadius() { return CombatRules.RANGED_RANGE; }
     public boolean canPlanExecutionFrom(LiveActorContext actor, ActionIntent intent, Vec3 feet) {
         var target = actor.level().getEntity(intent.target().entity());
-        double interiorRange = CombatRules.RANGED_RANGE - .5;
+        double interiorRange = range(actor) - .5;
         return target != null && feet.distanceToSqr(target.position()) <= interiorRange * interiorRange && canExecute(actor, intent, feet);
     }
     public Set<Integer> observationSlots(LiveActorContext actor, ActionIntent intent) {

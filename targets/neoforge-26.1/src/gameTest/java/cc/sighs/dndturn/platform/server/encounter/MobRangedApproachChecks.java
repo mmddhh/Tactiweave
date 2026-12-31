@@ -5,7 +5,6 @@ import cc.sighs.dndturn.domain.actor.ActorStates;
 import cc.sighs.dndturn.domain.encounter.operation.OperationRecord;
 import cc.sighs.dndturn.gametest.TestPlayers;
 import cc.sighs.dndturn.platform.server.action.EquippedRanged;
-import cc.sighs.dndturn.platform.server.entity.LiveActorContext;
 import cc.sighs.dndturn.platform.server.runtime.ServerRuntime;
 import java.util.*;
 import net.minecraft.core.BlockPos;
@@ -46,8 +45,15 @@ public final class MobRangedApproachChecks {
         }).thenExecute(()->{
             var actor=service.actorStates().context(mob);var state=service.state(id[0]);
             var target=new ActionIntent.Target(ActionIntent.TargetKind.ENTITY,level.dimension().identifier().toString(),player.getUUID(),null,-1,0,0,0);
-            var found=cc.sighs.dndturn.platform.server.ability.AbilityQueries.forActor(actor).discover(actor,state,target).stream().filter(o->o.binding().id().equals(EquippedRanged.ID)).findFirst().orElseThrow();
-            h.assertTrue(found.availability()==cc.sighs.dndturn.platform.server.ability.AbilityQueries.Availability.APPROACH_REQUIRED,"out of range bow did not request approach");
+            // Eight blocks is inside the captured 16/64 bow range. A solid column now forces the approach.
+            var queries = cc.sighs.dndturn.platform.server.ability.AbilityQueries.forActor(actor);
+            var open = queries.discover(actor,state,target).stream()
+                    .filter(o -> o.binding().id().equals(EquippedRanged.ID)).findFirst().orElseThrow();
+            h.assertTrue(open.availability() == cc.sighs.dndturn.platform.server.ability.AbilityQueries.Availability.EXECUTABLE,
+                    "clear eight-block shot not available");
+            for (int y = 0; y < 4; y++) level.setBlockAndUpdate(base.offset(6, y, 0), Blocks.STONE.defaultBlockState());
+            var found=queries.discover(actor,state,target).stream().filter(o->o.binding().id().equals(EquippedRanged.ID)).findFirst().orElseThrow();
+            h.assertTrue(found.availability()==cc.sighs.dndturn.platform.server.ability.AbilityQueries.Availability.APPROACH_REQUIRED,"obstructed bow did not request approach");
             movement[0]=state.members().get(actor.id()).movementTicks();operation[0]=UUID.randomUUID();mob.setNoAi(false);mob.setOnGround(true);
             service.actions().submit(actor,service.generation(),id[0],operation[0],state.version(),found.binding().invocation(target),false);
             h.assertTrue(service.movement().hasMobMoveLease(actor.id()),"ranged approach did not acquire native navigation: "+service.lifecycle().results(id[0],0,128).results());

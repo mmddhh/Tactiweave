@@ -6,7 +6,6 @@ import cc.sighs.dndturn.platform.server.encounter.ProjectionPublisher;
 import cc.sighs.dndturn.platform.server.encounter.ServerEntityProjections;
 import cc.sighs.dndturn.platform.server.encounter.ServerCombatConfig;
 import cc.sighs.dndturn.platform.server.encounter.EncounterLifecycleCoordinator;
-import cc.sighs.dndturn.platform.server.runtime.AuthorityProjection;
 
 import cc.sighs.dndturn.platform.server.action.CombatActionExecution;
 import cc.sighs.dndturn.platform.server.world.WorldSimulationCoordinator;
@@ -23,6 +22,7 @@ import cc.sighs.dndturn.domain.encounter.EncounterRegion;
 import cc.sighs.dndturn.domain.encounter.EncounterStateSnapshot;
 import cc.sighs.dndturn.domain.encounter.operation.ActionFailure;
 import cc.sighs.dndturn.domain.encounter.operation.DamageTrace;
+import cc.sighs.dndturn.domain.mob.MobAction;
 import cc.sighs.dndturn.domain.encounter.operation.OperationRecord;
 import cc.sighs.dndturn.domain.encounter.operation.ProjectileOrigin;
 import cc.sighs.dndturn.domain.spatial.GridCell;
@@ -52,8 +52,6 @@ import cc.sighs.dndturn.platform.server.inspection.InspectionService;
 import cc.sighs.dndturn.platform.server.persistence.CombatPersistenceEnvelope;
 import cc.sighs.dndturn.platform.server.persistence.CombatSavedData;
 import cc.sighs.dndturn.platform.server.persistence.EncounterPersistence;
-import cc.sighs.dndturn.platform.server.runtime.MinecraftCombatRuntime;
-import cc.sighs.dndturn.platform.server.runtime.ServerRuntime;
 import cc.sighs.dndturn.platform.server.world.CloudOrigins;
 import cc.sighs.dndturn.platform.server.control.SimulationPreparation;
 import cc.sighs.dndturn.platform.server.world.WorldOutcomeHost;
@@ -96,15 +94,15 @@ public final class EncounterRuntime {
         public OperationRecord.Result attackPlan(LiveActorContext context, UUID target, UUID operation, UUID parent,
         java.util.function.Consumer<OperationRecord.Result> complete) { return EncounterRuntime.this.attackPlan(context, target, operation, parent, complete); }
         public OperationRecord.Result damagePlan(LiveActorContext context, UUID target, UUID operation, UUID parent,
-        float amount, boolean knockback, java.util.function.Consumer<OperationRecord.Result> complete) {
-            return combat.damagePlan(context, target, operation, parent, amount, knockback, complete);
+        MobAction action, boolean advantage) {
+            return combat.damagePlan(context, target, operation, parent, action, advantage);
         }
         public DamageTrace rangedTrace(LivingEntity actor, UUID target, UUID operation, boolean opening) { return EncounterRuntime.this.rangedTrace(actor, target, operation, opening); }
     };
     private final ActionEffects actionEffects = new ActionEffects() {
         public cc.sighs.dndturn.platform.server.effect.vanilla.VanillaEffectRoundController.ApplicationScope applications(java.util.function.Supplier<cc.sighs.dndturn.domain.encounter.operation.OperationRecord.Snapshot> root, java.util.List<LivingEntity> targets) { return vanillaEffects.applications(root,targets); }
         public void drainImmediateTriggers(LiveActorContext actor, UUID encounter, UUID parent) { EncounterRuntime.this.drainImmediateTriggers(actor, encounter, parent); }
-        public void joinGeneratedMob(ServerPlayer owner, Mob mob, UUID encounter) { EncounterRuntime.this.joinGeneratedMob(owner, mob, encounter); }
+        public void joinGeneratedMob(ServerPlayer owner, Mob mob, UUID encounter, UUID summonStep) { EncounterRuntime.this.joinGeneratedMob(owner, mob, encounter, summonStep); }
         public void swing(LivingEntity actor, UUID encounter, UUID operation, net.minecraft.world.InteractionHand hand) { entityProjections.swing(actor, encounter, operation, hand); }
     };
     private final ActionEvidence actionEvidence = new ActionEvidence() {
@@ -162,7 +160,7 @@ public final class EncounterRuntime {
     private void completeWorldOutcome(Runnable completion) { lifecycle.completeWorldOutcome(completion); }
     private CombatPersistenceEnvelope.CapturedSettings settingsFor(UUID encounterId) { return lifecycle.settingsFor(encounterId); }
     private void queueMerge(EncounterAuthority.MergePlan plan) { lifecycle.queueMerge(plan); }
-    private void joinGeneratedMob(ServerPlayer owner, Mob mob, UUID encounter) { lifecycle.joinGeneratedMob(owner, mob, encounter); }
+    private void joinGeneratedMob(ServerPlayer owner, Mob mob, UUID encounter, UUID summonStep) { lifecycle.joinGeneratedMob(owner, mob, encounter, summonStep); }
     private boolean exitedRegion(Entity entity, UUID encounterId) { return lifecycle.exitedRegion(entity, encounterId); }
     private Set<UUID> stop(UUID encounterId) { return lifecycle.stop(encounterId); }
     private final CombatActionExecution combat;
@@ -321,6 +319,8 @@ public final class EncounterRuntime {
         });
         this.engine.bindAbilityDefinitions(AbilityAdapterRegistry.definitions());
         this.engine.bindActorTurnObserver(this::turnStarted);
+        this.engine.bindMovementPenalty(actor -> cc.sighs.dndturn.platform.server.action.ArrowConditions
+                .movementPenalty(actorStates.state(actor)));
         this.engine.bindObservationEpoch(generation);
         this.vanillaEffects = new VanillaEffectRoundController(vanillaEffectHost,engine);
         this.entityProjections = new ServerEntityProjections(server, generation, this::presentationFacts);
@@ -492,6 +492,11 @@ public final class EncounterRuntime {
         public void endCurrentTurn(UUID encounter, UUID operation, long version) { combat.endCurrentTurn(encounter, operation, version); }
         public void submit(LiveActorContext actor, UUID encounter, UUID operation, long version, ActionIntent intent) { actions().submit(actor, generation, encounter, operation, version, intent, false); }
     };
+    void heard(LivingEntity source, net.minecraft.world.phys.Vec3 origin, int radius) {
+        UUID id = engine.encounterOf(source.getUUID());
+        if (id != null && !closing) mobDecisions.heard(engine.stateView(id), source, origin, radius);
+    }
+
     public void advanceMobTurns() { mobDecisions.advance(server, engine, mobCommands); }
     private final MobTurnStrategies.Decisions mobDecisions = new MobTurnStrategies.Decisions(mobDecisionFacts);
     boolean maySubmitPlan(LiveActorContext actor) {
@@ -624,8 +629,13 @@ public final class EncounterRuntime {
             controller == null ? "RELEASED" : engine.stateView(controller).phase().name(), paused, use,
             controller == null ? 0 : engine.environmentTime(controller));
     }
+    void settleTurnStarts() {
+        for (UUID id : java.util.List.copyOf(engine.encounterIds()))
+            if (engine.encounterIds().contains(id) && !lifecycle.recovering(id)) combat.settleTurnStart(id);
+    }
+
     private void turnStarted(EncounterAuthority.TurnBoundary boundary) {
-        actorStates.turnStarted(boundary.encounter(), boundary.round(), boundary.actor());
+        actorStates.turnStarted(boundary.encounter(), boundary.round(), boundary.actor(), damageResolution.random(boundary.encounter()));
         lifecycle.turnStarted(boundary.encounter());
     }
 

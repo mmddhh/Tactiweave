@@ -5,7 +5,6 @@ import cc.sighs.dndturn.domain.encounter.EncounterRegion;
 import cc.sighs.dndturn.domain.encounter.operation.ActionFailure;
 import cc.sighs.dndturn.domain.encounter.time.RoundTime;
 import cc.sighs.dndturn.platform.server.budget.AbilityWorkBudget;
-import cc.sighs.dndturn.platform.server.entity.LiveActorContext;
 import cc.sighs.dndturn.platform.server.ai.MobTurnStrategies;
 import cc.sighs.dndturn.platform.server.runtime.ServerRuntime;
 import java.util.*;
@@ -21,7 +20,7 @@ import net.minecraft.world.level.block.Blocks;
 /** The real discovery loop exceeds one actor's tick allowance and resumes through the same Decisions owner. */
 public final class DiscoveryCursorChecks {
     public static void run(GameTestHelper h) {
-        var level = h.getLevel(); var base = new BlockPos(99001, 151, 1);
+        var level = h.getLevel(); var base = new BlockPos(141001, 151, 1);
         var forced = new HashSet<Long>(); var entities = new ArrayList<Entity>();
         for (int x=(base.getX()-24)>>4; x<=(base.getX()+24)>>4; x++)
             for (int z=(base.getZ()-24)>>4; z<=(base.getZ()+24)>>4; z++) {
@@ -49,7 +48,7 @@ public final class DiscoveryCursorChecks {
         h.runAtTickTime(30, () -> {
             h.assertTrue(entities.stream().allMatch(entity -> level.getEntity(entity.getUUID()) == entity),
                 "discovery fixture lost a current native entity before scanning");
-            var engine = new EncounterAuthority(new Random(391),30,30);
+            var engine = new EncounterAuthority(new Random(391), new RoundTime(30));
             var id = UUID.randomUUID();
             var region = EncounterRegion.generate(level.dimension().identifier().toString(),
                 new EncounterRegion.Discovery(base.getX()-24,140,-24,base.getX()+24,170,24),

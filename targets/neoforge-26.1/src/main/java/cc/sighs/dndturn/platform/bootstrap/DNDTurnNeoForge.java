@@ -24,13 +24,14 @@ public final class DNDTurnNeoForge {
         NeoForge.EVENT_BUS.addListener(MinecraftCombatRuntime::onEntityTickPost);
         NeoForge.EVENT_BUS.addListener(MinecraftCombatRuntime::onServerTick);
         NeoForge.EVENT_BUS.addListener(MinecraftCombatRuntime::onLogout);
-        NeoForge.EVENT_BUS.addListener(cc.sighs.dndturn.platform.server.character.CharacterOptions::onLogin);
         NeoForge.EVENT_BUS.addListener(MinecraftCombatRuntime::onStartTracking);
         NeoForge.EVENT_BUS.addListener(MinecraftCombatRuntime::onStopTracking);
         NeoForge.EVENT_BUS.addListener(MinecraftCombatRuntime::onDeath);
+        NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, MinecraftCombatRuntime::onVibration);
         NeoForge.EVENT_BUS.addListener(cc.sighs.dndturn.platform.server.runtime.DamageHooks::onIncoming);
         NeoForge.EVENT_BUS.addListener(EnvironmentExplosion::onDetonate);
         NeoForge.EVENT_BUS.addListener(CreeperExplosion::onDetonate);
+        NeoForge.EVENT_BUS.addListener(TacticalDamageContext::beforeDamage);
         NeoForge.EVENT_BUS.addListener(TacticalDamageContext::onKnockback);
         NeoForge.EVENT_BUS.addListener(MinecraftCombatRuntime::onEntityLeaveLevel);
         NeoForge.EVENT_BUS.addListener(MinecraftCombatRuntime::onEntityJoinLevel);

@@ -1,8 +1,12 @@
 package cc.sighs.dndturn.platform.server.ai;
+import cc.sighs.dndturn.platform.server.entity.BodyDistance;
 import cc.sighs.dndturn.domain.encounter.StateView;
 import cc.sighs.dndturn.domain.encounter.EncounterPhase;
 
 import cc.sighs.dndturn.domain.ai.AiMemory;
+import cc.sighs.dndturn.domain.mob.MobDefinition;
+import cc.sighs.dndturn.platform.server.character.EncounterContentCache;
+import net.minecraft.world.phys.Vec3;
 
 import cc.sighs.dndturn.application.planning.BudgetedScan;
 import cc.sighs.dndturn.domain.ability.GrantEvidence;
@@ -54,7 +58,7 @@ public final class MobTurnStrategies {
     static AiDecisionContext capture(LiveActorContext actor, StateView state,
                                         OperationRecord.Result previous, EncounterAuthority engine, Facts facts) {
         actor = facts.snapshots().context(actor.body());
-        return capture(actor, state, previous, engine, new Capture(actor, state, facts),
+        return capture(actor, state, previous, engine, new Capture(actor, state, facts, null),
             new AiRuntimeState(actor.id(), actor.instance(), state.round(), 0, null), facts);
     }
     private record Dependencies(UUID instance, long version, FactSlice facts,
@@ -67,12 +71,20 @@ public final class MobTurnStrategies {
                 .map(behavior -> AbilityAdapterRegistry.facts(behavior.id()).checkedSources(actor)).toList(),
             facts.actorRevision(actor.id()));
     }
+    private record Sound(UUID source, int instance, Vec3 origin, double rangeSquared, long round) {
+        boolean audible(Mob listener, Entity actor, long now) {
+            return now >= round && now - round <= 1 && actor.getId() == instance && source.equals(actor.getUUID())
+                    && listener.distanceToSqr(origin) <= rangeSquared && actor.distanceToSqr(origin) <= 1.0;
+        }
+    }
     private static final class Capture {
         final UUID actor;
         final Dependencies dependencies;
         final ActorSnapshot snapshot;
         final BudgetedScan<UUID, TargetSample> scan;
-        Capture(LiveActorContext actor, StateView state, Facts facts) {
+        final Sound sound;
+        Capture(LiveActorContext actor, StateView state, Facts facts, Sound sound) {
+            this.sound = sound;
             this.actor = actor.id(); this.dependencies = dependencies(actor, state, facts);
             this.snapshot = facts.snapshots().capture(actor, state);
             scan = new BudgetedScan<>(state.members().keySet().stream().sorted().toList(), 4096);
@@ -82,12 +94,23 @@ public final class MobTurnStrategies {
                                         OperationRecord.Result previous, EncounterAuthority engine, Capture capture, AiRuntimeState runtime, Facts facts) {
         var mob = (Mob) actor.body();
         var service = facts;
+        var definition = EncounterContentCache.server().mob(state.id(), mob);
+        var senses = definition.senses();
         boolean complete = capture.scan.advance(() -> service.takeAbilityWork(actor.id(),
             state.id(), AbilityWorkBudget.Work.CANDIDATE), id -> {
             if (id.equals(actor.id())) return null;
             var entity = actor.level().getEntity(id);
             if (!(entity instanceof net.minecraft.world.entity.LivingEntity living) || !living.isAlive()) return null;
-            boolean visible = mob.hasLineOfSight(living), current = mob.getTarget() == living;
+            boolean current = mob.getTarget() == living;
+            double gap = BodyDistance.squared(mob.getBoundingBox(), living.getBoundingBox());
+            boolean blind = senses.blindsight() > 0 && gap <= senses.blindsight() * senses.blindsight();
+            boolean trueSight = senses.truesight() > 0 && gap <= senses.truesight() * senses.truesight();
+            boolean dark = senses.darkvision() > 0 && gap <= senses.darkvision() * senses.darkvision();
+            boolean heard = senses.sound() && capture.sound != null && capture.sound.audible(mob, living, state.round());
+            boolean visible = senses.sound() ? heard : (blind || !senses.blindOutside()
+                    && (trueSight || !living.isInvisible())) && mob.hasLineOfSight(living);
+            String sensor = heard ? "dndturn:sound" : blind ? "dndturn:blindsight" : trueSight
+                    ? "dndturn:truesight" : dark ? "dndturn:darkvision" : "dndturn:line_of_sight";
             // A native commitment does not reveal the target's new position through walls.
             if (!visible) {
                 var known = runtime.memory().known(id, state.round());
@@ -97,7 +120,7 @@ public final class MobTurnStrategies {
                         last.evidence().sensor(), last.evidence().confidence(), last.evidence().relations());
                 double distance = mob.position().distanceToSqr(new net.minecraft.world.phys.Vec3(point.x(), point.y(), point.z()));
                 return new TargetSample(new PerceptionSnapshot.ObservedActor(id, false, current, last.player(),
-                        false, distance, evidence), false, List.of());
+                        false, distance, distance, evidence), false, List.of());
             }
             if (!current) {
                 double follow;
@@ -119,19 +142,23 @@ public final class MobTurnStrategies {
             var position = living.position();
             return new TargetSample(new PerceptionSnapshot.ObservedActor(id, visible, current,
                 living instanceof ServerPlayer, mob.canAttack(living), mob.distanceToSqr(living),
+                BodyDistance.squared(mob.getBoundingBox(), living.getBoundingBox()),
                 new PerceptionSnapshot.Evidence(new ActionIntent.Point(position.x, position.y, position.z), 0,
-                        "dndturn:line_of_sight", 1, relations)),
+                        sensor, 1, relations)),
                 (engine.isHostile(state.id(), actor.id(), id) || engine.isHostile(state.id(), id, actor.id())), options);
         });
         if (!complete) throw new ActionFailure(ActionFailure.Code.EVALUATION_DEFERRED,
             ActionFailure.Retry.REFRESH_AND_REPROPOSE, "AI discovery retained its cursor for the next server tick");
         var samples = capture.scan.results();
+        var depleted = definition.actions().stream().filter(action ->
+                actor.state().persistent().resources().getOrDefault(action.rechargeKey(), 0.0) > 0)
+                .map(cc.sighs.dndturn.domain.mob.MobAction::id).collect(java.util.stream.Collectors.toSet());
         return new AiDecisionContext(capture.snapshot, AiDefinitions.definition(capture.snapshot.definition(), mob),
             state.phase(), state.members().get(actor.id()).action(), state.region().dimension(),
             new PerceptionSnapshot(samples.stream().map(TargetSample::perception).toList()),
             samples.stream().filter(TargetSample::hostile).map(t -> t.perception().id()).collect(java.util.stream.Collectors.toSet()),
             samples.stream().flatMap(t -> t.options().stream()).toList(),
-            MovementPorts.find(mob) == null ? null : MovementPorts.require(mob).port().opportunity(actor, state, previous), runtime);
+            MovementPorts.find(mob) == null ? null : MovementPorts.require(mob).port().opportunity(actor, state, previous), runtime, definition, depleted);
     }
     private MobTurnStrategies() {}
     public static void freeze() { AiDefinitions.freeze(); MovementPorts.freeze(); }
@@ -139,6 +166,23 @@ public final class MobTurnStrategies {
     public static final class Decisions {
         private final Facts facts;
         private long decisionCursor;
+        private final Map<UUID, Sound> sounds = new HashMap<>();
+
+        public void heard(StateView state, Entity source, Vec3 origin, int radius) {
+            if (radius <= 0 || !state.members().containsKey(source.getUUID()) || !source.isAlive()) return;
+            if (!sounds.containsKey(state.id()) && sounds.size() >= 4096) return;
+            sounds.put(state.id(), new Sound(source.getUUID(), source.getId(), origin, (double)radius * radius, state.round()));
+        }
+
+        private static boolean observed(Mob mob, StateView state, TurnCommands commands) {
+            for (UUID id : state.members().keySet()) {
+                if (!(commands.resolve(id) instanceof ServerPlayer player) || !player.isAlive() || player.isSpectator()
+                        || player.level() != mob.level()) continue;
+                Vec3 direction = mob.getEyePosition().subtract(player.getEyePosition()).normalize();
+                if (player.getViewVector(1.0F).dot(direction) > 0.5 && player.hasLineOfSight(mob)) return true;
+            }
+            return false;
+        }
         public Decisions(Facts facts) { this.facts = Objects.requireNonNull(facts); }
 
         private record Proposal(UUID actor, UUID instance, long version, UUID operation, ActionIntent intent) {}
@@ -148,7 +192,7 @@ public final class MobTurnStrategies {
         private final Map<UUID, Capture> captures = new HashMap<>();
         private record MemoryOwner(UUID encounter, UUID actor, UUID instance) {}
         private final Map<MemoryOwner, AiMemory> memories = new HashMap<>();
-        public void retain(Set<UUID> ids) { turns.keySet().retainAll(ids); proposals.keySet().retainAll(ids); waits.keySet().retainAll(ids); captures.keySet().retainAll(ids);
+        public void retain(Set<UUID> ids) { sounds.keySet().retainAll(ids); turns.keySet().retainAll(ids); proposals.keySet().retainAll(ids); waits.keySet().retainAll(ids); captures.keySet().retainAll(ids);
             memories.keySet().removeIf(key -> !ids.contains(key.encounter())); }
         public ActionIntent next(LiveActorContext actor, StateView state, EncounterAuthority engine) {
             var old = turns.get(state.id());
@@ -175,7 +219,7 @@ public final class MobTurnStrategies {
             proposals.remove(state.id());
             var pending = captures.get(state.id());
             if (pending == null || !pending.actor.equals(actor.id()) || !pending.dependencies.equals(dependencies(actor, state, facts))) {
-                pending = new Capture(actor, state, facts);
+                pending = new Capture(actor, state, facts, sounds.get(state.id()));
                 captures.put(state.id(), pending);
             }
             var definition = AiDefinitions.definition(pending.snapshot.definition(), (Mob)actor.body());
@@ -222,7 +266,9 @@ public final class MobTurnStrategies {
             try {
                 for (UUID ignored : state.members().keySet())
                     if (!facts.takeAbilityWork(mob.getUUID(), encounterId, AbilityWorkBudget.Work.CANDIDATE)) throw new ActionFailure(ActionFailure.Code.EVALUATION_DEFERRED, ActionFailure.Retry.REFRESH_AND_REPROPOSE, "AI work budget exhausted");
-                decision = next(facts.snapshots().context(mob), state, engine);
+                var traits = EncounterContentCache.server().mob(encounterId, mob).passives();
+                decision = traits.contains(MobDefinition.Trait.GAZE_REQUIRED) && !observed(mob, state, commands)
+                        ? null : next(facts.snapshots().context(mob), state, engine);
             }
             catch (RuntimeException failure) {
                 DebugDiagnostics.log("MOB_DECISION_FAILURE", () -> "actor=" + mob.getUUID()
@@ -236,7 +282,7 @@ public final class MobTurnStrategies {
                 UUID operation = operation(state);
                 try {
                     commands.submit(facts.snapshots().context(mob), encounterId, operation, state.version(), decision);
-                    submitted(state, operation);
+                    if (engine.encounterIds().contains(encounterId)) submitted(state, operation);
                 } catch (ActionFailure deferred) {
                     if (deferred.code() != ActionFailure.Code.EVALUATION_DEFERRED) throw deferred;
                     // No root was accepted. Preserve this turn's decision allowance for a later tick.

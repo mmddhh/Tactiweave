@@ -34,7 +34,7 @@ public final class ArcheryExtension {
             public boolean matches(LiveActorContext actor){return actor.body().getType()==EntityType.COW && actor.body().entityTags().contains(GROUP);}
             public ActorDefinition definition(LiveActorContext actor){return new ActorDefinition(GROUP,1,Set.of(GROUP),new FactSlice(Map.of(),Map.of()), List.of(), ActorDefinition.Classification.unspecified(), Map.of());}
         });
-        RangedAdapters.register(new RangedAdapters.Adapter("test:cow_native_arrow",1,
+        RangedAdapters.register(new RangedAdapters.Adapter("test:cow_native_arrow",1, net.minecraft.world.item.Items.BOW,
                 actor->actor.body().getType()==EntityType.COW && actor.body().entityTags().contains(GROUP),
                 (actor,target)->{
                     var ammo=new ItemStack(Items.ARROW);

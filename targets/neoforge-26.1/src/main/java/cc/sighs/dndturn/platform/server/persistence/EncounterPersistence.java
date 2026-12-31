@@ -55,7 +55,7 @@ public final class EncounterPersistence {
             failed = true;
             LogUtils.getLogger().error("Combat save cannot be safely restored; preserving it and disabling new encounters", invalid);
         }
-        if (authority == null) authority = new EncounterAuthority(new Random(), roundTicks, roundTicks);
+        if (authority == null) authority = new EncounterAuthority(new Random(), new cc.sighs.dndturn.domain.encounter.time.RoundTime(roundTicks));
         return new Opened(new EncounterPersistence(savedData, failed, checkpoint, authority.revision()), authority, checkpoint);
     }
 

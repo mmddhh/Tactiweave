@@ -68,7 +68,7 @@ public final class ItemWorldMutationScope implements AutoCloseable {
                     net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString(),
                     entity.getX(),entity.getY(),entity.getZ()));
                 if (execution.behavior.id().equals("dndturn:spawn_item") && entity instanceof net.minecraft.world.entity.Mob mob)
-                    effects.joinGeneratedMob(player, mob, execution.root.encounterId());
+                    effects.joinGeneratedMob(player, mob, execution.root.encounterId(), null);
             }
         } finally { if (previous==null) CURRENT.remove(); else CURRENT.set(previous); }
     }

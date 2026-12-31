@@ -10,30 +10,21 @@ import cc.sighs.dndturn.domain.ai.AiPlanner;
 import cc.sighs.dndturn.domain.ai.PerceptionSnapshot;
 import cc.sighs.dndturn.domain.effect.EffectDefinition;
 import cc.sighs.dndturn.domain.fact.ActorFacts;
-import cc.sighs.dndturn.domain.fact.FactKey;
 import cc.sighs.dndturn.domain.fact.FactSlice;
-import cc.sighs.dndturn.domain.fact.ReadContract;
 import cc.sighs.dndturn.domain.fact.RuleFacts;
 import cc.sighs.dndturn.platform.server.action.ActionExecutionCoordinator;
 import cc.sighs.dndturn.platform.server.action.AbilityExecutors;
 import cc.sighs.dndturn.platform.server.action.MinecraftAbilityAdapter;
 import cc.sighs.dndturn.platform.server.actor.ActorDefinitions;
-import cc.sighs.dndturn.platform.server.character.SaveService;
-import cc.sighs.dndturn.platform.server.character.PlayerArmorRules;
 import cc.sighs.dndturn.platform.server.entity.LiveActorContext;
 import cc.sighs.dndturn.platform.server.ai.AiDefinitions;
-import cc.sighs.dndturn.platform.server.runtime.ServerRuntime;
-import cc.sighs.dndturn.domain.resolution.RuleResolver;
-import cc.sighs.dndturn.domain.character.Ability;
 import cc.sighs.dndturn.domain.encounter.operation.OperationRecord;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
-import java.util.UUID;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Ghast;
-import net.minecraft.world.phys.AABB;
 
 /** Audited Ghast fireball: one ranged attack, then a radius-6 DEX save for force damage. */
 public final class GhastAbilities {
@@ -42,9 +33,9 @@ public final class GhastAbilities {
 
     private static AbilityDefinition definition() {
         return new AbilityDefinition(FIREBALL, 1, "Ghast fireball", ActionIntent.Capability.USE_ITEM,
-            Set.of(ActionIntent.TargetKind.ENTITY), AbilityDefinition.Activation.MANUAL, ActionCost.USE,
+            Set.of(ActionIntent.TargetKind.ENTITY), AbilityDefinition.Activation.MANUAL, ActionCost.ATTACK,
             RuleFacts.AVAILABILITY, FIREBALL,
-            AbilityDefinition.TargetPolicy.NATIVE_INTERACTION,
+            AbilityDefinition.TargetPolicy.PVE_LIVING_MEMBER, OperationRecord.Kind.ATTACK, java.util.Map.of(),
             cc.sighs.dndturn.domain.ability.AbilityDefinition.Learning.UNAVAILABLE);
     }
 
@@ -97,41 +88,28 @@ public final class GhastAbilities {
             Entity raw = actor.level().getEntity(intent.target().entity());
             if (!(raw instanceof LivingEntity target) || !target.isAlive()
                 || !state.members().containsKey(target.getUUID()) || !ghast.hasLineOfSight(target)
-                || ghast.distanceToSqr(target) > 60 * 60) return "Ghast target unavailable";
+                || ghast.distanceToSqr(target) > 6 * 6) return "Ghast target unavailable";
             return null;
         }
 
         @Override
         public boolean canExecute(LiveActorContext actor, ActionIntent intent, net.minecraft.world.phys.Vec3 feet) {
             Entity raw = actor.level().getEntity(intent.target().entity());
-            return raw instanceof LivingEntity living && living.isAlive() && living.distanceToSqr(feet) <= 60 * 60;
+            return raw instanceof LivingEntity living && living.isAlive() && living.distanceToSqr(feet) <= 6 * 6;
         }
 
         @Override
         public void start(ActionExecutionCoordinator actions, LiveActorContext actor, ActionExecutionCoordinator.Execution execution) {
             actions.beginStep(actor.body(), execution);
             LivingEntity target = (LivingEntity) actor.level().getEntity(execution.snapshot().intent().target().entity());
-            var ghast = (Ghast) actor.body();
-            var random = new java.util.Random();
-            int attack = 4;
-            var service = ServerRuntime.encounters(actor.level().getServer());
-            var defenseFacts = service.actorStates().snapshots().defense(target);
-            int ac = PlayerArmorRules.armorClass(target,
-                service.actorStates().state(target.getUUID()).persistent().character());
-            if (ac < 0) ac = RuleResolver.armorClass(defenseFacts);
-            var roll = cc.sighs.dndturn.domain.resolution.CombatRules.rollAttack(random,
-                cc.sighs.dndturn.domain.resolution.CombatRules.RollMode.NORMAL, ac, attack);
-            if (roll.hit()) target.hurt(actor.level().damageSources().mobAttack(ghast), 6.0F);
-            if (!target.isRemoved()) {
-                AABB area = target.getBoundingBox().inflate(6);
-                for (LivingEntity affected : target.level().getEntitiesOfClass(LivingEntity.class, area,
-                    e -> e.isAlive() && e != ghast)) {
-                    var save = SaveService.roll(affected, Ability.DEX, 15, "dndturn:ghast_fireball", random);
-                    affected.hurt(actor.level().damageSources().mobAttack(ghast), save.success() ? 5.0F : 10.0F);
-                }
-            }
-            actions.finishAction(actor.body(), execution, OperationRecord.Outcome.COMPLETED,
-                "ghast fireball attack=" + roll.total() + " ac=" + ac + " hit=" + roll.hit());
+            var mob = cc.sighs.dndturn.platform.server.character.EncounterContentCache.server()
+                    .mob(execution.snapshot().encounterId(), actor.body());
+            var direct = mob.actions().stream().filter(a -> a.id().equals("fireball")).findFirst().orElseThrow();
+            var burst = mob.actions().stream().filter(a -> a.id().equals("burst")).findFirst().orElseThrow();
+            var trace = actions.damage(actor, execution, target, direct, false);
+            if (trace != null) cc.sighs.dndturn.platform.server.builtin.mob.ContentMobActions.area(
+                    actions, actor, execution, target, burst);
+            actions.finishAction(actor.body(), execution, OperationRecord.Outcome.COMPLETED, "ghast fireball");
         }
 
         @Override

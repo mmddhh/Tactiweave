@@ -83,7 +83,7 @@ public final class TriggeredAbilities {
             if (completed != null) {
                 service.actorStates().invocationStatus(emission.operation(),
                         completed.outcome() == OperationRecord.Outcome.UNKNOWN ? TriggeredExecutionRecord.Status.UNKNOWN
-                        : completed.outcome() == OperationRecord.Outcome.REJECTED ? TriggeredExecutionRecord.Status.REJECTED : TriggeredExecutionRecord.Status.COMPLETED,
+                        : completed.outcome() == OperationRecord.Outcome.REJECTED || completed.outcome() == OperationRecord.Outcome.INTERRUPTED ? TriggeredExecutionRecord.Status.REJECTED : TriggeredExecutionRecord.Status.COMPLETED,
                         "existing operation result");
                 return;
             }
@@ -111,7 +111,7 @@ public final class TriggeredAbilities {
             var processDefinition = executor.processDefinition();
             var processOwner = new ProcessState.Owner(ProcessState.Ownership.ACTOR, actor.id());
             var root = engine.operationRoot(parent.encounterId(), parent.operationId());
-            int roundTicks = engine.movementTicksPerTurn(parent.encounterId());
+            int roundTicks = engine.roundTime(parent.encounterId()).ticks();
             service.processes().validateOpen(emission.operation(), processDefinition, processOwner,
                     operation.operationId(), root, parent.encounterId(), actor.instance(), roundTicks, "EXECUTE");
             if (!engine.beginTriggeredOperation(operation, request)) throw new IllegalStateException("trigger admission rejected");
@@ -124,8 +124,9 @@ public final class TriggeredAbilities {
                     ProcessState.Release.HELD, null, "");
             service.actorStates().invocationStatus(emission.operation(), TriggeredExecutionRecord.Status.STARTED, "native execution started");
             started = true;
+            int cursor = engine.resultCursor(parent.encounterId());
             var outcome = executor.executeTriggered(context);
-            if (outcome != OperationRecord.Outcome.COMPLETED && outcome != OperationRecord.Outcome.PARTIAL)
+            if (outcome == null || outcome == OperationRecord.Outcome.ACCEPTED)
                 throw new IllegalStateException("invalid triggered observation outcome");
             var details = NativeObservations.REGISTRY.validate(
                     executor.observeNative(actor, emission.operation(), intent), Set.of(), emission.operation());
@@ -139,11 +140,20 @@ public final class TriggeredAbilities {
                 service.actorStates().intervention(emission.operation(), executor.intervention(context));
             executor.releaseTriggered(context);
             context = null;
+            var children = engine.childOutcome(operation, cursor, outcome);
+            outcome = children.outcome();
             service.processes().observe(emission.operation(), "TERMINAL", 0, false,
                     ProcessState.Release.RELEASED, outcome, "confirmed native execution");
-            engine.publish(parent.encounterId(), emission.operation(), 0, outcome, "triggered ability settled", 0, 0, true);
-            service.actorStates().invocationStatus(emission.operation(), TriggeredExecutionRecord.Status.COMPLETED, "confirmed native execution");
+            engine.publish(parent.encounterId(), emission.operation(), 0, outcome, "triggered ability settled", 0, children.damage(), true);
+            var status = switch (outcome) {
+                case UNKNOWN -> TriggeredExecutionRecord.Status.UNKNOWN;
+                case REJECTED, INTERRUPTED -> TriggeredExecutionRecord.Status.REJECTED;
+                default -> TriggeredExecutionRecord.Status.COMPLETED;
+            };
+            service.actorStates().invocationStatus(emission.operation(), status, "trigger settled: " + outcome);
         } catch (RuntimeException failure) {
+            com.mojang.logging.LogUtils.getLogger().warn("Trigger {} rejected or interrupted: {}",
+                    emission.operation(), failure.toString());
             boolean released = true;
             if (context != null) try { executor.releaseTriggered(context); } catch (RuntimeException release) { failure.addSuppressed(release); released = false; }
             var process = service.processes().find(emission.operation());

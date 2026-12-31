@@ -55,6 +55,7 @@ public final class MinecraftCombatRuntime {
             formal.finishMovementTicks();
             formal.lifecycle().reconcileMemberLocations();
             formal.lifecycle().tickDeadlines();
+            if (event.getServer().tickRateManager().runsNormally()) formal.settleTurnStarts();
             formal.advanceMobTurns();
             formal.flushResultPages();
             formal.syncBodyStateTransitions();
@@ -94,6 +95,15 @@ public final class MinecraftCombatRuntime {
         if (!(mob.level() instanceof ServerLevel level)) return;
         EncounterRuntime formal = ServerRuntime.existingEncounter(level.getServer());
         if (formal != null) formal.lifecycle().pullHostile(mob);
+    }
+
+    public static void onVibration(net.neoforged.neoforge.event.VanillaGameEvent event) {
+        if (!(event.getLevel() instanceof ServerLevel level) || !level.getServer().isSameThread()
+                || !(event.getCause() instanceof net.minecraft.world.entity.LivingEntity source)
+                || source.isSilent() || !event.getVanillaEvent().is(net.minecraft.tags.GameEventTags.VIBRATIONS)) return;
+        var runtime = ServerRuntime.existingEncounter(level.getServer());
+        if (runtime != null && level.getEntity(source.getUUID()) == source)
+            runtime.heard(source, event.getEventPosition(), event.getVanillaEvent().value().notificationRadius());
     }
 
     public static void onDeath(LivingDeathEvent event) {

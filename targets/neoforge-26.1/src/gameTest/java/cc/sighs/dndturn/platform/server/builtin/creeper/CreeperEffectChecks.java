@@ -64,11 +64,7 @@ public final class CreeperEffectChecks {
         }).thenExecute(() -> {
             var actor = new LiveActorContext(creeper); var states = service.actorStates(); var id = service.encounterOf(actor.id());
             var state = states.state(actor.id());
-            // Arrange two prior charges; the third must use the normal paid PLAN entry.
-            var old = CreeperAbilities.fuse(state);
-            if (old == null) states.command(actor,new ActorStates.Command(UUID.randomUUID(),actor.id(),state.revision(),List.of(
-                    new ActorStates.Apply(new EffectInstance(UUID.randomUUID(),UUID.randomUUID(),CreeperAbilities.DEFINITION,2,0,state.revision()+1,1,actor.id(),CreeperAbilities.CHARGE)))));
-            else if (old.stacks() < 2) states.command(actor,new ActorStates.Command(UUID.randomUUID(),actor.id(),state.revision(),List.of(new ActorStates.AddStacks(old.id(),2-old.stacks()))));
+            h.assertTrue(CreeperAbilities.fuse(state) == null, "fixture started armed");
             var binding = service.actorStates().snapshots().capture(actor,service.state(id)).abilities().stream().filter(b -> b.id().equals(CreeperAbilities.CHARGE)).findFirst().orElseThrow();
             var ai = AiTestAccess.capture(actor,service.state(id),null,ActionTestAccess.authority(service.actions()), service.mobDecisionFacts());
             h.assertTrue(AiPlanner.decide(ai) instanceof AiPlanner.Propose proposal && proposal.intent().behaviorId().equals(CreeperAbilities.CHARGE),
@@ -76,12 +72,16 @@ public final class CreeperEffectChecks {
             var intent = binding.invocation(new ActionIntent.Target(ActionIntent.TargetKind.ENTITY,level.dimension().identifier().toString(),player.getUUID(),null,-1,0,0,0));
             UUID operation = UUID.randomUUID(); long version = service.state(id).version();
             service.actions().submit(actor,service.generation(),id,operation,version,intent,false);
-            h.assertTrue(CreeperAbilities.fuse(states.state(actor.id())).stacks() == 3,"third charge did not commit");
+            h.assertTrue(CreeperAbilities.fuse(states.state(actor.id())).remaining() == 3,"ignition did not commit");
             h.assertTrue(!service.state(id).members().get(actor.id()).action(),"charge did not consume one action");
-            h.assertTrue(creeper.isAlive() && !creeper.isRemoved(),"threshold exploded before TURN_END");
+            h.assertTrue(creeper.isAlive() && !creeper.isRemoved(),"fuse exploded on ignition");
             var fullSnapshot = service.actorStates().snapshots().capture(actor,service.state(id));
-            var fullAi = new AiDecisionContext(fullSnapshot,ai.definition(),ai.phase(),false,ai.dimension(),ai.perception(),ai.hostile(),ai.options(),ai.movementOpportunity(),ai.runtime());
+            var fullAi = new AiDecisionContext(fullSnapshot,ai.definition(),ai.phase(),false,ai.dimension(),ai.perception(),ai.hostile(),ai.options(),ai.movementOpportunity(),ai.runtime(),ai.mob(),ai.depleted());
             h.assertTrue(AiPlanner.decide(fullAi) instanceof AiPlanner.EndTurn,"full Fuse did not request settlement");
+            states.advance(actor.id(), cc.sighs.dndturn.domain.effect.EffectDefinition.Clock.TURN_START);
+            h.assertTrue(creeper.isAlive() && states.invocations(actor.id()).isEmpty()
+                    && CreeperAbilities.fuse(states.state(actor.id())).remaining() == 2, "first start exploded or skipped");
+            states.advance(actor.id(), cc.sighs.dndturn.domain.effect.EffectDefinition.Clock.TURN_START);
             var invocation = states.invocations(actor.id()).stream().filter(i -> i.invocation().ability().equals(CreeperAbilities.EXPLODE)).toList();
             h.assertTrue(invocation.size() == 1 && invocation.getFirst().status() == TriggeredExecutionRecord.Status.PENDING,"threshold emission missing/duplicated: " + invocation);
             service.actions().submit(actor,service.generation(),id,operation,version,intent,false);
@@ -89,10 +89,10 @@ public final class CreeperEffectChecks {
             float absorption = player.getAbsorptionAmount();
             var immune = EntityType.COW.create(level,EntitySpawnReason.COMMAND);
             immune.setPos(base.getX()+2.5,base.getY(),base.getZ()+2.5); immune.setNoAi(true); immune.setInvulnerable(true); level.addFreshEntity(immune);
-            service.lifecycle().joinGeneratedMob(player,immune,id);
+            service.lifecycle().joinGeneratedMob(player,immune,id, null);
             var cancelled = EntityType.COW.create(level,EntitySpawnReason.COMMAND);
             cancelled.setPos(base.getX()+3.5,base.getY(),base.getZ()+1.5); cancelled.setNoAi(true); level.addFreshEntity(cancelled);
-            service.lifecycle().joinGeneratedMob(player,cancelled,id);
+            service.lifecycle().joinGeneratedMob(player,cancelled,id, null);
             var outside = EntityType.COW.create(level,EntitySpawnReason.COMMAND);
             outside.setPos(base.getX()+2.5,base.getY(),base.getZ()-1.5); outside.setNoAi(true); level.addFreshEntity(outside);
             float outsideHealth = outside.getHealth(); var outsideMotion = outside.getDeltaMovement();
@@ -102,7 +102,7 @@ public final class CreeperEffectChecks {
             net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(cancel);
             creeper.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.SPEED,120));
             creeper.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.INSTANT_HEALTH,120));
-            try { service.combat().endCurrentTurn(id,UUID.randomUUID(),service.state(id).version()); }
+            try { service.combat().settleTurnStart(id); }
             finally { net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(cancel); }
             h.assertTrue(creeper.isRemoved(),"Creeper native explosion did not remove source: " + states.invocations(actor.id()));
             h.assertTrue(player.getAbsorptionAmount() < absorption,"native explosion damage/absorption not observed");
@@ -143,7 +143,8 @@ public final class CreeperEffectChecks {
                     survivor.setPos(base.getX()+4.5,base.getY(),base.getZ()+4.5); survivor.setNoAi(true); survivor.setPersistenceRequired(); level.addFreshEntity(survivor);
                     var survivorActor = new LiveActorContext(survivor); var prior = states.state(survivor.getUUID());
                     states.command(survivorActor,new ActorStates.Command(UUID.randomUUID(),survivor.getUUID(),prior.revision(),List.of(new ActorStates.Apply(
-                            new EffectInstance(UUID.randomUUID(),UUID.randomUUID(),CreeperAbilities.DEFINITION,3,0,prior.revision()+1,1,survivor.getUUID(),CreeperAbilities.CHARGE)))));
+                            new EffectInstance(UUID.randomUUID(),UUID.randomUUID(),CreeperAbilities.DEFINITION,1,2,prior.revision()+1,1,survivor.getUUID(),CreeperAbilities.CHARGE)))));
+                    states.advance(survivor.getUUID(), cc.sighs.dndturn.domain.effect.EffectDefinition.Clock.TURN_START);
                     var emission = states.invocations(survivor.getUUID()).getFirst();
                     if (window.equals("started")) states.invocationStatus(emission.operation(),TriggeredExecutionRecord.Status.STARTED,"injected interruption after admission");
                     properties.setProperty(window+"Actor",survivor.getUUID().toString()); properties.setProperty(window,emission.operation().toString());
