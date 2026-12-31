@@ -1,4 +1,8 @@
 package cc.sighs.dndturn.platform.server.actor;
+
+import cc.sighs.dndturn.platform.server.character.CharacterContentService;
+import cc.sighs.dndturn.platform.server.character.CharacterOptions;
+import cc.sighs.dndturn.platform.server.character.EncounterContentCache;
 import cc.sighs.dndturn.domain.encounter.StateView;
 import cc.sighs.dndturn.platform.server.fact.MinecraftFactProviders;
 
@@ -33,6 +37,13 @@ import net.minecraft.world.entity.LivingEntity;
 
 /** Bounded server-lifetime owner; no Entity, level or execution object is stored in actor state. */
 public final class ActorStateAuthority {
+    private final CharacterContentService catalog;
+    private final CharacterOptions options = new CharacterOptions();
+    private final EncounterContentCache content;
+
+    public CharacterContentService catalog() { return catalog; }
+    public CharacterOptions options() { return options; }
+    public EncounterContentCache content() { return content; }
 
     private java.util.function.Function<UUID, UUID> membership = id -> null;
     private final cc.sighs.dndturn.platform.server.budget.AbilityWorkBudget queryBudget = new cc.sighs.dndturn.platform.server.budget.AbilityWorkBudget();
@@ -74,6 +85,8 @@ public final class ActorStateAuthority {
     private long reactionOrder;
     private ActorStates.ReactionDelivery reactionDelivery;
     public ActorStateAuthority(MinecraftServer server) {
+        catalog = new CharacterContentService(server);
+        content = new EncounterContentCache(catalog);
         this.server = server;
         this.saved = server.getDataStorage().computeIfAbsent(ActorSavedData.TYPE);
         ActorStates restored = null; RuntimeException failed = null;
@@ -239,7 +252,7 @@ public final class ActorStateAuthority {
         if (saveDelay > 0) { saveDelay--; return; }
         if (recoveryFailure == null && dirty) { saved.update(owner); dirty = false; saveDelay = 19; }
     }
-    public void close() { thread(); saveDelay = 0; persist(); advanced.clear(); }
+    public void close() { thread(); saveDelay = 0; try { persist(); } finally { advanced.clear(); content.clear(); options.clear(); } }
     /** Aged-out terminal actor receipts; the caller supplies the actual-tick clock. */
     public int expireHistory(long now, long retentionTicks) {
         thread();
@@ -423,28 +436,8 @@ public final class ActorStateAuthority {
         var entity = find(actor);
         if (entity == null) return;
         var context = new LiveActorContext(entity);
-        var changes = new ArrayList<ActorStates.Change>();
-        changes.add(new ActorStates.Advance(EffectDefinition.Clock.TURN_START));
-        var captured = cc.sighs.dndturn.platform.server.character.EncounterContentCache.server().participant(encounter, actor);
-        if (captured != null && captured.mob() != null) {
-            var resources = owner.state(actor).persistent().resources();
-            if (captured.mob().legendaryResistance() > 0) {
-                String day = cc.sighs.dndturn.domain.mob.MobDefinition.DAY_PROGRESS;
-                String used = cc.sighs.dndturn.domain.mob.MobDefinition.LEGENDARY_USED;
-                double elapsed = resources.getOrDefault(day, 0.0);
-                boolean reset = elapsed + 1 >= 14_400;
-                changes.add(new ActorStates.Resource(new cc.sighs.dndturn.domain.fact.ResourceKey(day),
-                        reset ? -elapsed : 1, !resources.containsKey(day)));
-                if (reset && resources.containsKey(used))
-                    changes.add(new ActorStates.Resource(new cc.sighs.dndturn.domain.fact.ResourceKey(used), -resources.get(used), false));
-            }
-            for (var action : captured.mob().actions()) {
-                int threshold = action.rechargeMin();
-                if (threshold > 0 && resources.getOrDefault(action.rechargeKey(), 0.0) > 0
-                        && random.nextInt(6) + 1 >= threshold)
-                    changes.add(new ActorStates.Resource(new cc.sighs.dndturn.domain.fact.ResourceKey(action.rechargeKey()), -1, false));
-            }
-        }
+        var captured = content.participant(encounter, actor);
+        var changes = ActorStates.turnStartChanges(owner.state(actor), captured == null ? null : captured.mob(), random);
         command(context, new ActorStates.Command(operation, actor, owner.state(actor).revision(), changes));
         dispatch(context, new ActorActivations.Event(operation, operation, actor, null, ActivationSpec.Event.TURN_START,
                 EffectDefinition.Clock.TURN_START, owner.state(actor).clocks().get(EffectDefinition.Clock.TURN_START)));

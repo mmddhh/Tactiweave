@@ -168,7 +168,7 @@ public final class MobStandardizationChecks {
             if (opponent != null) h.assertTrue(projectile.get().actualDamage() > 0 && opponent.getHealth() < opponent.getMaxHealth(),
                 "Mob arrow did not cause observed damage");
             if(miss) h.assertTrue(!projectile.get().damageTrace().hit() && projectile.get().actualDamage()==0,"natural one did not preserve miss");
-            System.out.println("MOB_STANDARDIZATION held="+held+" outcome="+projectile.get().outcome()+" trace="+projectile.get().damageTrace());
+
         }).thenWaitUntil(() -> {
             if (opponent == null) return;
             var id = encounter[0]; var state = service.state(id);

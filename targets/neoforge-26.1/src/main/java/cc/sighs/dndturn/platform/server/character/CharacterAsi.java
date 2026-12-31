@@ -29,7 +29,7 @@ public final class CharacterAsi {
         for (Ability ability : Ability.values()) abilities.addProperty(key(ability), character.abilities().score(ability));
         root.add("abilities", abilities);
         root.addProperty("pending", character.progression().pendingAsi());
-        PacketDistributor.sendToPlayer(player, new CharacterProtocol.AsiOpen(CharacterOptions.page(player, CharacterProtocol.Improve.class), root.toString()));
+        PacketDistributor.sendToPlayer(player, new CharacterProtocol.AsiOpen(ServerRuntime.encounters(player.level().getServer()).actorStates().options().page(player, CharacterProtocol.Improve.class), root.toString()));
     }
 
     public static void apply(ServerPlayer player, UUID operation, List<Ability> abilities) {

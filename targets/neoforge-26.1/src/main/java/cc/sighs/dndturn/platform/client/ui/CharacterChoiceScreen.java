@@ -24,7 +24,7 @@ public abstract class CharacterChoiceScreen extends ApricityScreen {
     }
 
     public static void receiveReply(CharacterProtocol.Reply payload, IPayloadContext context) {
-        context.enqueueWork(() -> {
+        cc.sighs.dndturn.platform.client.ClientSession.enqueue(context, () -> {
             var game = Minecraft.getInstance();
             if (!(game.screen instanceof CharacterChoiceScreen current) || game.player == null
                     || !current.page.equals(payload.page()) || !payload.operationId().equals(current.pending)) return;

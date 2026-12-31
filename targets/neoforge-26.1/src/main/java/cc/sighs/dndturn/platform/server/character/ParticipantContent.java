@@ -11,7 +11,9 @@ import java.util.UUID;
 /** One participant's immutable content evidence, captured when the encounter starts. */
 public record ParticipantContent(UUID actor, String definitionId, int definitionVersion,
                                  CharacterState character, CharacterClass characterClass,
-                                 CharacterRace characterRace, boolean configuredMob, MobDefinition mob) {
+                                 CharacterRace characterRace,
+                                 cc.sighs.dndturn.domain.character.CreationOptions.Profession profession,
+                                 boolean configuredMob, MobDefinition mob) {
     public cc.sighs.dndturn.domain.mob.MobAction rangedAction() {
         return mob == null ? null : mob.actions().stream().filter(a -> a.kind() ==
                 cc.sighs.dndturn.domain.mob.MobAction.Kind.ATTACK && a.range() > 0 && !a.damage().isEmpty())
@@ -38,9 +40,14 @@ public record ParticipantContent(UUID actor, String definitionId, int definition
         Objects.requireNonNull(actor);
         Objects.requireNonNull(definitionId);
         Objects.requireNonNull(character);
+        if (character.created() && (characterClass == null || characterRace == null
+                || !character.progression().classId().equals(characterClass.id())
+                || !character.progression().raceId().equals(characterRace.id())))
+            throw new IllegalArgumentException("character definition mismatch");
+        if (configuredMob && mob == null) throw new IllegalArgumentException("missing configured mob");
         if (definitionId.isBlank() || definitionVersion < 1)
             throw new IllegalArgumentException("participant definition evidence");
-        if (character.created() != (characterClass != null) || character.created() != (characterRace != null))
+        if (character.created() != (profession != null) || character.created() != (characterClass != null) || character.created() != (characterRace != null))
             throw new IllegalArgumentException("participant character content mismatch");
     }
 }

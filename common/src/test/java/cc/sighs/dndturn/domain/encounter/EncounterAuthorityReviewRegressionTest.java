@@ -128,6 +128,15 @@ class EncounterAuthorityReviewRegressionTest {
             engine.publish(encounter, dash.operationId(), 0, OperationRecord.Outcome.COMPLETED,
                 "dash", 0, 0, true);
             assertEquals(budget * 2, engine.stateView(encounter).members().get(owner).movementTicks());
+            var restored = EncounterAuthority.restoreSnapshot(engine.exportSnapshot(), new Random(1));
+            var player = restored.stateView(encounter).members().get(owner);
+            assertEquals(budget * 2, player.movementTicks());
+            assertFalse(player.action());
+            var grant = new ActionEconomy.MovementGrant(budget, budget, dash.operationId(), 0);
+            var unpaid = new ActionEconomy(budget);
+            assertThrows(IllegalArgumentException.class, () -> unpaid.restoreMovement(budget * 2, grant));
+            unpaid.spendAction();
+            assertThrows(IllegalArgumentException.class, () -> unpaid.restoreMovement(budget * 2 + 1, grant));
             engine.endTurn(encounter, owner);
             while (engine.stateView(encounter).phase() != EncounterPhase.ENVIRONMENT)
                 engine.endTurn(encounter, engine.view(encounter).current());
@@ -469,13 +478,23 @@ class EncounterAuthorityReviewRegressionTest {
             child.operationId(), id(98), Set.of(f.target()),
             Set.of(EncounterPhase.ACTIVE), 1, f.engine().view(f.encounter()).round()));
         finish(f, attack.operationId());
-        finish(f, child.operationId());
+        f.engine().publish(f.encounter(), child.operationId(), 0, OperationRecord.Outcome.COMPLETED,
+                "direct child", 0, 3, true);
         var grandchild = operation(f, 202, OperationRecord.Kind.DAMAGE, child.operationId(),
             f.owner(), id(98), f.target());
         assertTrue(f.engine().beginOperation(grandchild, grandchildPermit));
         var wrongTarget = operation(f, 203, OperationRecord.Kind.DAMAGE, attack.operationId(),
             f.owner(), id(99), id(4));
         assertFalse(f.engine().beginOperation(wrongTarget, firstPermit));
+        f.engine().publish(f.encounter(), grandchild.operationId(), 0, OperationRecord.Outcome.UNKNOWN,
+                "late descendant", 0, 2, true);
+        assertThrows(IllegalStateException.class, () -> f.engine().childOutcome(attack, 0, OperationRecord.Outcome.COMPLETED));
+        var ledger = new OperationLedger();
+        ledger.restore(f.engine().exportSnapshot().encounters().get(0));
+        assertEquals(new EncounterAuthority.ChildOutcome(OperationRecord.Outcome.COMPLETED, 3),
+                ledger.summarize(attack.operationId(), 0, OperationRecord.Outcome.COMPLETED));
+        assertEquals(new EncounterAuthority.ChildOutcome(OperationRecord.Outcome.UNKNOWN, 2),
+                ledger.summarize(child.operationId(), 0, OperationRecord.Outcome.COMPLETED));
     }
 
     @Test

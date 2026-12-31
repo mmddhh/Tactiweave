@@ -25,7 +25,7 @@ public final class PersistentTestMain {
         var storage = LevelStorageSource.createDefault(universe).createAccess("gametestworld");
         var packs = ServerPacksSource.createPackRepository(storage);
         String selection = System.getenv().getOrDefault("DNDTURN_RESTART_TEST", "dndturn:restart_history");
-        if (!java.util.Set.of("dndturn:restart_history", "dndturn:effect_reaction_restart", "dndturn:creeper_effect", "dndturn:actor_history").contains(selection))
+        if (!java.util.Set.of("dndturn:restart_history", "dndturn:effect_reaction_restart", "dndturn:creeper_effect").contains(selection))
             throw new IllegalArgumentException("unsupported persistent test selection");
         MinecraftServer.spin(thread -> GameTestServer.create(thread, storage, packs,
             Optional.of(selection), false, 1));

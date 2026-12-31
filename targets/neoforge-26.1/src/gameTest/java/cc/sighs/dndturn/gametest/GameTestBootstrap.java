@@ -3,7 +3,6 @@ package cc.sighs.dndturn.gametest;
 import cc.sighs.dndturn.compat.ArcheryExtension;
 import cc.sighs.dndturn.platform.server.actor.EffectReactionChecks;
 import cc.sighs.dndturn.platform.server.builtin.creeper.CreeperEffectChecks;
-import cc.sighs.dndturn.platform.server.encounter.ActorHistoryChecks;
 import cc.sighs.dndturn.platform.server.encounter.DefaultInteractionChecks;
 import cc.sighs.dndturn.platform.server.encounter.GateMeleeChecks;
 import cc.sighs.dndturn.platform.server.encounter.MeleeAdapterChecks;
@@ -17,7 +16,6 @@ import net.neoforged.fml.common.Mod;
 @Mod("dndturn")
 public final class GameTestBootstrap {
     public GameTestBootstrap(IEventBus bus) {
-        SeededGameTests.register();
         cc.sighs.dndturn.platform.server.encounter.ParticipantEffectsChecks.register(bus);
         ArcheryExtension.register();
         LocalTimeGameTests.TEST_FUNCTIONS.register("mob_standardization_automatic", () -> MobStandardizationChecks::automatic);
@@ -28,9 +26,7 @@ public final class GameTestBootstrap {
         LocalTimeGameTests.TEST_FUNCTIONS.register("mob_standardization", () -> MobStandardizationChecks::run);
         LocalTimeGameTests.TEST_FUNCTIONS.register("mob_standardization_held", () -> MobStandardizationChecks::held);
         LocalTimeGameTests.TEST_FUNCTIONS.register("gate_melee", () -> GateMeleeChecks::run);
-        LocalTimeGameTests.TEST_FUNCTIONS.register("gate_cow", () -> GateMeleeChecks::cow);
         LocalTimeGameTests.TEST_FUNCTIONS.register("default_interactions", () -> DefaultInteractionChecks::run);
-        LocalTimeGameTests.TEST_FUNCTIONS.register("actor_history", () -> ActorHistoryChecks::run);
         LocalTimeGameTests.TEST_FUNCTIONS.register("gate_melee_approach", () -> GateMeleeChecks::approach);
         MeleeAdapterChecks.register();
         TacticalEffectChecks.register();

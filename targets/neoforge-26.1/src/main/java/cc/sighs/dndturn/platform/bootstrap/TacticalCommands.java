@@ -5,7 +5,6 @@ import cc.sighs.dndturn.domain.character.AbilityScores;
 import cc.sighs.dndturn.platform.server.character.PlayerCharacterService;
 import cc.sighs.dndturn.platform.network.EncounterProtocol;
 import cc.sighs.dndturn.platform.server.runtime.EncounterRuntime;
-import cc.sighs.dndturn.platform.server.network.CombatIntentHandler;
 import cc.sighs.dndturn.platform.server.runtime.ServerRuntime;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -28,7 +27,8 @@ public final class TacticalCommands {
                 .requires(Commands.hasPermission(Commands.LEVEL_ADMINS))
                 .then(Commands.literal("reload").executes(context -> {
                     try {
-                        var snapshot = cc.sighs.dndturn.platform.server.character.CharacterContentService.reload();
+                        var snapshot = cc.sighs.dndturn.platform.server.runtime.ServerRuntime.encounters(context.getSource().getServer())
+                                .actorStates().catalog().reload();
                         context.getSource().sendSuccess(() -> Component.literal("Character content reloaded: "
                             + snapshot.classes().size() + " classes, " + snapshot.races().size()
                             + " races, revision " + snapshot.revision()), true);
@@ -70,8 +70,8 @@ public final class TacticalCommands {
                 }))
                 .then(Commands.literal("show").executes(TacticalCommands::showCharacter))
                 .then(Commands.literal("ui").executes(context -> {
-                    cc.sighs.dndturn.platform.server.character.CharacterOptions.send(
-                        context.getSource().getPlayerOrException());
+                    cc.sighs.dndturn.platform.server.runtime.ServerRuntime.encounters(context.getSource().getServer())
+                            .actorStates().options().send(context.getSource().getPlayerOrException());
                     return 1;
                 })))
             .then(Commands.literal("encounter")
@@ -163,7 +163,7 @@ public final class TacticalCommands {
         EncounterRuntime service = ServerRuntime.encounters(player.level().getServer());
         UUID encounter = service.encounterOf(player.getUUID());
         long version = encounter == null ? 0 : service.state(encounter).version();
-        CombatIntentHandler.handleIntent(player, new EncounterProtocol.CombatIntent(UUID.randomUUID(), service.generation(),
+        cc.sighs.dndturn.platform.server.network.TacticalCommands.handleIntent(player, new EncounterProtocol.CombatIntent(UUID.randomUUID(), service.generation(),
             encounter, version, kind, null));
         return 1;
     }

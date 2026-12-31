@@ -9,7 +9,6 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /** Captures loaded entity centers on the server thread, then builds a value-only region. */
@@ -19,35 +18,6 @@ public final class MinecraftRegionSampler {
     /** Expected inability to sample within the captured loading/capacity limits. */
     public static final class SamplingDeferred extends IllegalStateException {
         SamplingDeferred(String reason) { super(reason); }
-    }
-
-    public static EncounterRegion capture(ServerLevel level, Entity initiator,
-                                          EncounterRegion.Discovery discovery,
-                                          double radius, long regionVersion, int maxSampledChunks,
-                                          int maxAnchors) {
-        if (!level.getServer().isSameThread()) throw new IllegalStateException("region capture requires server thread");
-        if (initiator.level() != level) throw new IllegalArgumentException("initiator dimension");
-        if (maxSampledChunks < 1) throw new IllegalArgumentException("chunk limit");
-        if (maxAnchors < 1) throw new IllegalArgumentException("anchor limit");
-        validateDiscoveryLoaded(level, discovery, maxSampledChunks);
-        AABB search = new AABB(discovery.minX(), discovery.minY(), discovery.minZ(),
-            discovery.maxX(), discovery.maxY(), discovery.maxZ());
-        Map<UUID, EncounterRegion.Anchor> anchors = new LinkedHashMap<>();
-        for (Entity entity : level.getEntities((Entity) null, search, ignored -> true)) {
-            EncounterRegion.Anchor anchor = centerOf(entity);
-            if (discovery.contains(anchor.center())) {
-                anchors.putIfAbsent(anchor.entityId(), anchor);
-                if (anchors.size() > maxAnchors) throw new SamplingDeferred("discovery exceeds anchor limit");
-            }
-        }
-        EncounterRegion.Anchor first = centerOf(initiator);
-        if (!discovery.contains(first.center())) throw new IllegalArgumentException("initiator outside discovery");
-        anchors.put(first.entityId(), first);
-        if (anchors.size() > maxAnchors) throw new SamplingDeferred("discovery exceeds anchor limit");
-        List<EncounterRegion.Anchor> ordered = new ArrayList<>(anchors.values());
-        ordered.sort((left, right) -> left.entityId().compareTo(right.entityId()));
-        return EncounterRegion.generate(level.dimension().identifier().toString(), discovery,
-            ordered, radius, regionVersion);
     }
 
     /**

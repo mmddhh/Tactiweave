@@ -49,13 +49,15 @@ public final class DefaultInteractionChecks {
                     var pos=scenario==2?destination:clicked;
                     var target=new ActionIntent.Target(ActionIntent.TargetKind.BLOCK,level.dimension().identifier().toString(),null,
                         MinecraftCoordinates.cell(pos),Direction.UP.ordinal(),.5,1,.5);
-                    var options=service.actions().selectAndDiscover(player,new ActionProtocol.Query(service.generation(),encounter,UUID.randomUUID(),target,ActionIntent.Hand.MAIN_HAND));
+                    var optionsProof = GateMeleeChecks.select(service, player, encounter, player.getInventory().getSelectedSlot());
+                    var options = service.actions().discover(player, new ActionProtocol.Query(service.generation(), encounter, UUID.randomUUID(), target,
+                            service.state(encounter).version(), 2, optionsProof, GateMeleeChecks.targetId(player, target)));
                     String behavior=scenario==0?"dndturn:place":scenario==2?"dndturn:block":"dndturn:tool";
                     var offer=options.offers().stream().filter(o->o.intent().behaviorId().equals(behavior)).findFirst().orElseThrow(()->new IllegalStateException("missing "+behavior+": "+options));
                     h.assertTrue(offer.reason().isEmpty(),behavior+" unavailable: "+offer.reason());
                     h.assertTrue(player.getMainHandItem().getCount()==8,"query consumed item");
                     var operation=UUID.randomUUID();
-                    service.actions().request(player,new ActionProtocol.Request(service.generation(),encounter,operation,options.version(),offer.intent(),false));
+                    service.actions().request(player,new ActionProtocol.Request(service.generation(),encounter,operation,options.version(), offer.intent(), optionsProof, player.getId(), GateMeleeChecks.targetId(player, offer.intent().target())));
                     var results=service.lifecycle().results(encounter,0,128).results();
                     var result=results.stream().filter(r->r.snapshot().operationId().equals(operation)).findFirst().orElseThrow();
                     h.assertTrue(result.outcome()==OperationRecord.Outcome.COMPLETED,behavior+" failed: "+results);
@@ -71,7 +73,7 @@ public final class DefaultInteractionChecks {
                         h.assertTrue(player.getMainHandItem().getCount()==7,"useOn PASS did not consume exactly one empty map");
                         h.assertTrue(!service.state(encounter).members().get(player.getUUID()).action(),"native use fallback did not spend one action");
                         h.assertTrue(level.getBlockState(clicked).is(Blocks.STONE),"native use fallback changed its cursor block");
-                        service.actions().request(player,new ActionProtocol.Request(service.generation(),encounter,operation,options.version(),offer.intent(),false));
+                        service.actions().request(player,new ActionProtocol.Request(service.generation(),encounter,operation,options.version(), offer.intent(), optionsProof, player.getId(), GateMeleeChecks.targetId(player, offer.intent().target())));
                         h.assertTrue(player.getMainHandItem().getCount()==7,"retried item use repeated native consumption");
                         int maps=0;
                         for(int slot=0;slot<player.getInventory().getContainerSize();slot++) {
@@ -80,7 +82,7 @@ public final class DefaultInteractionChecks {
                         }
                         h.assertTrue(maps==1,"native use fallback did not create exactly one map");
                     }
-                    System.out.println("DEFAULT_INTERACTION behavior="+behavior+" passed");
+
                     service.lifecycle().stop(encounter);
                 }
                 var cow=net.minecraft.world.entity.EntityType.COW.create(level,net.minecraft.world.entity.EntitySpawnReason.COMMAND);
@@ -90,17 +92,20 @@ public final class DefaultInteractionChecks {
                     service.lifecycle().requestStart(player,UUID.randomUUID()); var encounter=service.encounterOf(player.getUUID());
                     for(int n=0;n<service.state(encounter).members().size() && !player.getUUID().equals(service.state(encounter).current());n++)
                         service.combat().endCurrentTurn(encounter,UUID.randomUUID(),service.state(encounter).version());
+                    h.assertTrue(service.encounterOf(cow.getUUID()) == null, "passive cow joined by proximity");
                     var target=new ActionIntent.Target(ActionIntent.TargetKind.ENTITY,level.dimension().identifier().toString(),cow.getUUID(),null,-1,0,0,0);
-                    var options=service.actions().selectAndDiscover(player,new ActionProtocol.Query(service.generation(),encounter,UUID.randomUUID(),target,ActionIntent.Hand.MAIN_HAND));
+                    var optionsProof = GateMeleeChecks.select(service, player, encounter, player.getInventory().getSelectedSlot());
+                    var options = service.actions().discover(player, new ActionProtocol.Query(service.generation(), encounter, UUID.randomUUID(), target,
+                            service.state(encounter).version(), 2, optionsProof, GateMeleeChecks.targetId(player, target)));
                     var offer=options.offers().stream().filter(o->o.intent().behaviorId().equals("dndturn:entity_item")).findFirst().orElseThrow();
                     h.assertTrue(offer.reason().isEmpty(),"cow item interaction unavailable: "+offer.reason());
                     h.assertTrue(player.getMainHandItem().is(Items.BUCKET),"discovery milked cow");
                     var operation=UUID.randomUUID();
-                    service.actions().request(player,new ActionProtocol.Request(service.generation(),encounter,operation,options.version(),offer.intent(),false));
+                    service.actions().request(player,new ActionProtocol.Request(service.generation(),encounter,operation,options.version(), offer.intent(), optionsProof, player.getId(), GateMeleeChecks.targetId(player, offer.intent().target())));
                     var results=service.lifecycle().results(encounter,0,128).results();
                     h.assertTrue(results.stream().anyMatch(r->r.snapshot().operationId().equals(operation) && r.outcome()==OperationRecord.Outcome.COMPLETED),"cow interaction failed: "+results);
                     h.assertTrue(player.getMainHandItem().is(Items.MILK_BUCKET),"native milking callback missing");
-                    System.out.println("DEFAULT_INTERACTION behavior=dndturn:entity_item cow passed");
+
                 } finally { cow.discard(); }
                 h.succeed();
             } finally { cleanup.run(); }

@@ -166,7 +166,7 @@ public final class ContentMobActions {
     static MobDefinition contentDefinition(LiveActorContext actor) {
         var runtime = ServerRuntime.existingEncounter(actor.level().getServer());
         var encounter = runtime == null ? null : runtime.encounterOf(actor.id());
-        return EncounterContentCache.server().configuredMob(encounter, actor.body());
+        return runtime == null ? null : runtime.actorStates().content().configuredMob(encounter, actor.body());
     }
 
     static MobAction choose(MobDefinition definition, double distance, Set<String> depleted) {
@@ -337,7 +337,7 @@ public final class ContentMobActions {
     private static void applyCondition(ActionExecutionCoordinator actions, ActionExecutionCoordinator.Execution execution,
                                        LivingEntity target, MobAction action) {
         if (action.condition() == null || !target.isAlive()) return;
-        var def = EncounterContentCache.server().mob(execution.snapshot().encounterId(), target);
+        var def = actions.mobDefinition(execution.snapshot().encounterId(), target);
         if (def != null && def.conditionImmunities().contains(action.condition())) return;
         var effect = switch (action.condition()) {
             case "hunger" -> MobEffects.HUNGER;

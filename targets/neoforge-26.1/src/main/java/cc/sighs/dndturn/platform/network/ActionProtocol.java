@@ -30,69 +30,93 @@ public final class ActionProtocol {
     public record Candidate(int id, ActionIntent.Point feet) {
         public Candidate { Objects.requireNonNull(feet); if (id < 0 || id >= 256) throw new IllegalArgumentException("candidate"); }
     }
-    public record Query(UUID generation, UUID encounter, UUID query, ActionIntent.Target target,
-                        ActionIntent.Hand hand, int slot, long revision, ActionIntent.ItemReference expectedItem) implements CustomPacketPayload {
-        public Query(UUID generation, UUID encounter, UUID query, ActionIntent.Target target, ActionIntent.Hand hand) {
-            this(generation, encounter, query, target, hand, hand == ActionIntent.Hand.MAIN_HAND ? 0 : 40, System.nanoTime(), null);
+    public record SelectSlot(UUID generation, UUID encounter, UUID selection, long version, long revision,
+                             ActionIntent.Hand hand, int slot, int actorId) implements CustomPacketPayload {
+        public SelectSlot {
+            Objects.requireNonNull(generation); Objects.requireNonNull(encounter); Objects.requireNonNull(selection);
+            Objects.requireNonNull(hand);
+            if (version < 0 || revision < 1 || (hand == ActionIntent.Hand.MAIN_HAND ? slot < 0 || slot > 8 : slot != 40))
+                throw new IllegalArgumentException("invalid slot selection");
         }
-        public Query { Objects.requireNonNull(generation); Objects.requireNonNull(encounter); Objects.requireNonNull(query); Objects.requireNonNull(target); Objects.requireNonNull(hand); }
+        public static final Type<SelectSlot> TYPE = new Type<>(Identifier.fromNamespaceAndPath("dndturn", "select_slot"));
+        public static final StreamCodec<ByteBuf, SelectSlot> CODEC = codec(SelectSlot.class);
+        public Type<SelectSlot> type() { return TYPE; }
+    }
+
+    public record SelectionProof(UUID selection, UUID instance, ActionIntent.Hand hand, ActionIntent.ItemReference item) {
+        public SelectionProof {
+            Objects.requireNonNull(selection); Objects.requireNonNull(instance);
+            Objects.requireNonNull(hand); Objects.requireNonNull(item);
+        }
+    }
+
+    public record SelectionResult(SelectSlot request, SelectionProof proof, String reason,
+                                  ActionFailure.Details failure) implements CustomPacketPayload {
+        public SelectionResult {
+            Objects.requireNonNull(request); Objects.requireNonNull(reason); Objects.requireNonNull(failure);
+            if ((failure.code() == ActionFailure.Code.NONE) != (proof != null)
+                    || proof != null && (!proof.selection().equals(request.selection())
+                        || proof.item().slot() != request.slot() || proof.hand() != request.hand()))
+                throw new IllegalArgumentException("selection result mismatch");
+        }
+        public static final Type<SelectionResult> TYPE = new Type<>(Identifier.fromNamespaceAndPath("dndturn", "selection_result"));
+        public static final StreamCodec<ByteBuf, SelectionResult> CODEC = codec(SelectionResult.class);
+        public Type<SelectionResult> type() { return TYPE; }
+    }
+
+    public record Query(UUID generation, UUID encounter, UUID query, ActionIntent.Target target,
+                        long version, long revision, SelectionProof proof, int targetId) implements CustomPacketPayload {
+        public Query {
+            Objects.requireNonNull(generation); Objects.requireNonNull(encounter); Objects.requireNonNull(query);
+            Objects.requireNonNull(target); Objects.requireNonNull(proof);
+            if (version < 0 || revision < 1) throw new IllegalArgumentException("invalid query revision");
+        }
+        public ActionIntent.Hand hand() { return proof.hand(); }
+        public int slot() { return proof.item().slot(); }
         public static final Type<Query> TYPE = new Type<>(Identifier.fromNamespaceAndPath("dndturn", "behavior_query"));
         public static final StreamCodec<ByteBuf, Query> CODEC = codec(Query.class);
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
     public record Ability(String id, String label, ActionIntent.Capability kind, java.util.Set<ActionIntent.TargetKind> targets, int version, GrantEvidence source) {}
     public record Offer(String label, ActionIntent intent, String reason, boolean approach, ActionFailure.Details failure) {
-        public Offer(String label, ActionIntent intent, String reason, boolean approach) {
-            this(label, intent, reason, approach, reason.isEmpty() ? ActionFailure.Details.NONE : ActionFailure.Details.REJECTED);
-        }
         public Offer { Objects.requireNonNull(failure); Objects.requireNonNull(label); Objects.requireNonNull(intent); Objects.requireNonNull(reason); }
     }
     public record Options(UUID generation, UUID encounter, UUID query, long version, java.util.List<Offer> offers,
                           String reason, long revision, ActionIntent.ItemReference item, String defaultBehavior, java.util.List<Ability> abilities, String itemName,
-                          ActionFailure.Details failure) implements CustomPacketPayload {
-        public Options(UUID generation, UUID encounter, UUID query, long version, java.util.List<Offer> offers,
-                       String reason, long revision, ActionIntent.ItemReference item, String defaultBehavior, java.util.List<Ability> abilities, String itemName) {
-            this(generation, encounter, query, version, offers, reason, revision, item, defaultBehavior, abilities, itemName,
-                reason.isEmpty() ? ActionFailure.Details.NONE : ActionFailure.Details.REJECTED);
-        }
-        public Options { Objects.requireNonNull(failure); abilities = java.util.List.copyOf(abilities); offers = java.util.List.copyOf(offers); Objects.requireNonNull(reason); }
+                          UUID selection, ActionFailure.Details failure) implements CustomPacketPayload {
+        public Options { Objects.requireNonNull(selection); Objects.requireNonNull(failure); abilities = java.util.List.copyOf(abilities); offers = java.util.List.copyOf(offers); Objects.requireNonNull(reason); }
         public static final Type<Options> TYPE = new Type<>(Identifier.fromNamespaceAndPath("dndturn", "behavior_options"));
         public static final StreamCodec<ByteBuf, Options> CODEC = codec(Options.class);
         public Type<? extends CustomPacketPayload> type() { return TYPE; }
     }
     public record Request(UUID generation, UUID encounter, UUID operation, long version,
-                          ActionIntent intent, boolean cancel) implements CustomPacketPayload {
+                          ActionIntent intent, SelectionProof proof, int actorId, int targetId) implements CustomPacketPayload {
         public Request {
             Objects.requireNonNull(generation); Objects.requireNonNull(encounter); Objects.requireNonNull(operation);
-            if (version < 0 || !cancel && intent == null || cancel && intent != null)
+            Objects.requireNonNull(intent);
+            if (version < 0 || proof == null && intent.capability() != ActionIntent.Capability.MOVE)
                 throw new IllegalArgumentException("invalid plan request");
         }
         public static final Type<Request> TYPE = new Type<>(Identifier.fromNamespaceAndPath("dndturn", "plan_request"));
         public static final StreamCodec<ByteBuf, Request> CODEC = codec(Request.class);
-        @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
+        public Type<Request> type() { return TYPE; }
+    }
+
+    public record Cancel(UUID generation, UUID encounter, UUID operation, long version, int actorId) implements CustomPacketPayload {
+        public Cancel {
+            Objects.requireNonNull(generation); Objects.requireNonNull(encounter); Objects.requireNonNull(operation);
+            if (version < 0) throw new IllegalArgumentException("invalid cancel revision");
+        }
+        public static final Type<Cancel> TYPE = new Type<>(Identifier.fromNamespaceAndPath("dndturn", "plan_cancel"));
+        public static final StreamCodec<ByteBuf, Cancel> CODEC = codec(Cancel.class);
+        public Type<Cancel> type() { return TYPE; }
     }
     public record Projection(UUID generation, UUID encounter, UUID operation, long sequence,
                              GridCell waypoint, boolean running, String reason, OperationRecord.Outcome outcome, long version,
                              ExecutionConclusion conclusion, ActionFailure.Details failure, java.util.List<PreviewStep> route, int cursor) implements CustomPacketPayload {
-        public Projection(UUID generation, UUID encounter, UUID operation, long sequence,
-                          GridCell waypoint, boolean running, String reason, OperationRecord.Outcome outcome, long version,
-                          ExecutionConclusion conclusion, ActionFailure.Details failure) {
-            this(generation, encounter, operation, sequence, waypoint, running, reason, outcome, version, conclusion, failure, java.util.List.of(), 0);
-        }
-        public Projection(UUID generation, UUID encounter, UUID operation, long sequence,
-                          GridCell waypoint, boolean running, String reason, OperationRecord.Outcome outcome, long version,
-                          ExecutionConclusion conclusion) {
-            this(generation, encounter, operation, sequence, waypoint, running, reason, outcome, version, conclusion,
-                outcome == OperationRecord.Outcome.UNKNOWN ? ActionFailure.Details.UNKNOWN
-                    : outcome == OperationRecord.Outcome.REJECTED ? ActionFailure.Details.REJECTED : ActionFailure.Details.NONE);
-        }
-        public Projection(UUID generation, UUID encounter, UUID operation, long sequence,
-                          GridCell waypoint, boolean running, String reason, OperationRecord.Outcome outcome, long version) {
-            this(generation, encounter, operation, sequence, waypoint, running, reason, outcome, version, null);
-        }
         public static Projection terminal(UUID generation, long sequence, OperationRecord.Result result) {
             if (!result.terminal() || result.snapshot().kind() != OperationRecord.Kind.PLAN) throw new IllegalArgumentException("terminal plan required");
-            return new Projection(generation,result.snapshot().encounterId(),result.snapshot().operationId(),sequence,null,false,result.reason(),result.outcome(),result.publishedVersion(),result.conclusion(),result.failure());
+            return new Projection(generation,result.snapshot().encounterId(),result.snapshot().operationId(),sequence,null,false,result.reason(),result.outcome(),result.publishedVersion(),result.conclusion(),result.failure(),java.util.List.of(),0);
         }
         public Projection {
             route = java.util.List.copyOf(route);

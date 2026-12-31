@@ -41,13 +41,7 @@ public final class EnvironmentBoundaryTimeChecks {
             forced.clear();
         };
         h.runAtTickTime(399, () -> {
-            System.out.println("DNDTURN_ENVIRONMENT_TIMEOUT time=" + service.presentationFacts(player).environmentTime()
-                + " chunks=" + forced.stream().map(key -> {
-                    var cp = ChunkPos.unpack(key); var chunk = level.getChunkSource().getChunkNow(cp.x(), cp.z());
-                    return cp + ":" + (chunk == null ? "missing" : chunk.getFullStatus())
-                        + ":entities=" + level.areEntitiesLoaded(key) + ":range=" + level.shouldTickBlocksAt(key);
-                }).toList());
-            try { h.assertTrue(false, "environment fixture timed out; native readiness recorded before cleanup"); }
+            try { h.assertTrue(false, "environment fixture timed out"); }
             finally { cleanup.run(); }
         });
         h.startSequence().thenWaitUntil(() -> {

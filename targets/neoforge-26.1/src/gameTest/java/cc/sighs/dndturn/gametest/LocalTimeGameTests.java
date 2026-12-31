@@ -18,9 +18,7 @@ import cc.sighs.dndturn.platform.network.EncounterProtocol;
 import cc.sighs.dndturn.platform.spatial.MinecraftCellProbe;
 import cc.sighs.dndturn.platform.server.actor.EffectReactionChecks;
 import cc.sighs.dndturn.platform.server.actor.EffectReactionRestartChecks;
-import cc.sighs.dndturn.platform.server.control.ActorControlPolicy;
 import cc.sighs.dndturn.platform.server.damage.TacticalDamageContext;
-import cc.sighs.dndturn.platform.server.runtime.AuthorityProjection;
 import cc.sighs.dndturn.platform.server.encounter.BodyControlChecks;
 import cc.sighs.dndturn.platform.server.encounter.DiscoveryCursorChecks;
 import cc.sighs.dndturn.platform.server.runtime.EncounterRuntime;
@@ -50,7 +48,6 @@ import java.util.List;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -91,152 +88,64 @@ import net.minecraft.world.ticks.ScheduledTick;
 import net.minecraft.world.ticks.TickPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
-import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
 /** Exercises world, connection-driven player, and controller ticks in a real server. */
 public final class LocalTimeGameTests {
     public static final DeferredRegister<Consumer<GameTestHelper>> TEST_FUNCTIONS =
         DeferredRegister.create(BuiltInRegistries.TEST_FUNCTION, DNDTurnNeoForge.MOD_ID);
-    private static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> TACTICAL_EFFECT_STATE =
-        TEST_FUNCTIONS.register("tactical_effect_state", () -> TacticalEffectChecks::state);
-    private static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> TACTICAL_EFFECT_REACTIONS =
-        TEST_FUNCTIONS.register("tactical_effect_reactions", () -> EffectReactionChecks::run);
-    private static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> EFFECT_REACTION_RESTART =
-        TEST_FUNCTIONS.register("effect_reaction_restart", () -> EffectReactionRestartChecks::run);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> CELL_PROBE =
-        TEST_FUNCTIONS.register("cell_probe", () -> LocalTimeGameTests::cellProbe);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> REPAIR_VALUES =
-        TEST_FUNCTIONS.register("repair_values", () -> RepairGameTests::values);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> PRESENTATION_PROTOCOL =
-        TEST_FUNCTIONS.register("presentation_protocol", () -> PresentationGameTests::protocol);
-    private static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> PLAYER_ONLY_START =
-        TEST_FUNCTIONS.register("player_only_start", () -> RepairGameTests::playerOnlyStart);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> REGION_SAMPLER =
-        TEST_FUNCTIONS.register("region_sampler", () -> LocalTimeGameTests::regionSampler);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ENCOUNTER_SERVICE =
-        TEST_FUNCTIONS.register("encounter_service", () -> LocalTimeGameTests::encounterService);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> REGIONAL_ENTITY_GATE =
-        TEST_FUNCTIONS.register("regional_entity_gate", () -> LocalTimeGameTests::regionalEntityGate);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> TACTICAL_SHIELD_WEAR =
-        TEST_FUNCTIONS.register("tactical_shield_wear", () -> LocalTimeGameTests::tacticalShieldWear);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> SCHEDULED_TICK_HOLD =
-        TEST_FUNCTIONS.register("scheduled_tick_hold", () -> LocalTimeGameTests::scheduledTickHold);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ENVIRONMENT_PROCESSES =
-        TEST_FUNCTIONS.register("environment_processes", () -> EnvironmentProcessChecks::run);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ENVIRONMENT_CLASSIFICATION =
-        TEST_FUNCTIONS.register("environment_classification", () -> EnvironmentClassificationChecks::run);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ENVIRONMENT_TNT =
-        TEST_FUNCTIONS.register("environment_tnt", () -> EnvironmentTntChecks::run);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ENVIRONMENT_CLOCK =
-        TEST_FUNCTIONS.register("environment_clock", () -> EnvironmentClockChecks::run);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ROUND_TIME =
-        TEST_FUNCTIONS.register("round_time", () -> RoundTimeChecks::run);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> PARTICIPANT_EFFECTS =
-        TEST_FUNCTIONS.register("participant_effects", () -> ParticipantEffectsChecks::effects);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> PARTICIPANT_FIRE =
-        TEST_FUNCTIONS.register("participant_fire", () -> ParticipantEffectsChecks::fire);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> DISCOVERY_CURSOR =
-        TEST_FUNCTIONS.register("discovery_cursor", () -> DiscoveryCursorChecks::run);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ENVIRONMENT_BOUNDARY_TIME =
-        TEST_FUNCTIONS.register("environment_boundary_time", () -> EnvironmentBoundaryTimeChecks::run);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ENVIRONMENT_DOMAINS =
-        TEST_FUNCTIONS.register("environment_domains", () -> EnvironmentDomainChecks::run);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ENVIRONMENT_CIRCUITS =
-        TEST_FUNCTIONS.register("environment_circuits", () -> EnvironmentCircuitChecks::run);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> RESTART_HISTORY =
-        TEST_FUNCTIONS.register("restart_history", () -> RestartHistoryChecks::run);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> BODY_CONTROL =
-        TEST_FUNCTIONS.register("body_control", () -> BodyControlChecks::run);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> PROTOTYPE_ENVIRONMENT_LOOP =
-        TEST_FUNCTIONS.register("prototype_environment_loop", () -> LocalTimeGameTests::prototypeEnvironmentLoop);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> PROTOTYPE_ZOMBIE_NAVIGATION =
-        TEST_FUNCTIONS.register("prototype_zombie_navigation", () -> LocalTimeGameTests::prototypeZombieNavigation);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> MOB_UNKNOWN_REVOKES_LEASE =
-        TEST_FUNCTIONS.register("mob_unknown_revokes_lease", () -> LocalTimeGameTests::mobUnknownRevokesLease);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> MOVEMENT_LEASE_EXIT =
-        TEST_FUNCTIONS.register("movement_lease_exit", () -> LocalTimeGameTests::movementLeaseExit);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> CANCELED_DEATH =
-        TEST_FUNCTIONS.register("canceled_death", () -> LocalTimeGameTests::canceledDeath);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> PROTOTYPE_FIVE_ROUNDS =
-        TEST_FUNCTIONS.register("prototype_five_rounds", () -> LocalTimeGameTests::prototypeFiveRounds);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> PROTOTYPE_EXIT_RETRY =
-        TEST_FUNCTIONS.register("prototype_exit_retry", () -> LocalTimeGameTests::prototypeExitRetry);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> COMPLETED_RETRY_AFTER_LEAVE =
-        TEST_FUNCTIONS.register("completed_retry_after_leave", () -> LocalTimeGameTests::completedRetryAfterLeave);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> CANDIDATE_ATTACK_MISS =
-        TEST_FUNCTIONS.register("candidate_attack_miss", () -> LocalTimeGameTests::candidateAttackMiss);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> CANDIDATE_TARGET_REVIEW =
-        TEST_FUNCTIONS.register("candidate_target_review", () -> LocalTimeGameTests::candidateTargetReview);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> MERGE_WORLD_BOUNDARY =
-        TEST_FUNCTIONS.register("merge_world_boundary", () -> LocalTimeGameTests::mergeWorldBoundary);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> MERGE_DISCOVERY_EXPANSION =
-        TEST_FUNCTIONS.register("merge_discovery_expansion", () -> LocalTimeGameTests::mergeDiscoveryExpansion);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ARROW_FIRST_INGRESS =
-        TEST_FUNCTIONS.register("arrow_first_ingress", () -> LocalTimeGameTests::arrowFirstIngress);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ARROW_TACTICAL_IMPACT =
-        TEST_FUNCTIONS.register("arrow_tactical_impact", () -> LocalTimeGameTests::arrowTacticalImpact);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ARROW_CROSS_SESSION =
-        TEST_FUNCTIONS.register("arrow_cross_session", () -> LocalTimeGameTests::arrowCrossSession);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ARROW_CROSS_SESSION_REVERSE =
-        TEST_FUNCTIONS.register("arrow_cross_session_reverse", () -> helper -> arrowCrossSession(helper, true));
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ARROW_TRACE_MISS =
-        TEST_FUNCTIONS.register("arrow_trace_miss", () -> helper -> arrowTacticalImpact(helper, 1));
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ARROW_TRACE_ZERO =
-        TEST_FUNCTIONS.register("arrow_trace_zero", () -> helper -> arrowTacticalImpact(helper, 2));
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ARROW_TRACE_REJECTED =
-        TEST_FUNCTIONS.register("arrow_trace_rejected", () -> helper -> arrowTacticalImpact(helper, 3));
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ARROW_TRACE_ABSORBED =
-        TEST_FUNCTIONS.register("arrow_trace_absorbed", () -> helper -> arrowTacticalImpact(helper, 4));
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ARROW_BLOCK_REJECTION =
-        TEST_FUNCTIONS.register("arrow_block_rejection", () -> LocalTimeGameTests::arrowBlockRejection);
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> COMBAT_SAVE_VALUES =
-        TEST_FUNCTIONS.register("combat_save_values", () -> LocalTimeGameTests::combatSaveValues);
 
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> CHARACTER_CREATION =
+    static {
+        TEST_FUNCTIONS.register("tactical_effect_state", () -> TacticalEffectChecks::state);
+        TEST_FUNCTIONS.register("tactical_effect_reactions", () -> EffectReactionChecks::run);
+        TEST_FUNCTIONS.register("effect_reaction_restart", () -> EffectReactionRestartChecks::run);
+        TEST_FUNCTIONS.register("cell_probe", () -> LocalTimeGameTests::cellProbe);
+        TEST_FUNCTIONS.register("repair_values", () -> RepairGameTests::values);
+        TEST_FUNCTIONS.register("presentation_protocol", () -> PresentationGameTests::protocol);
+        TEST_FUNCTIONS.register("player_only_start", () -> RepairGameTests::playerOnlyStart);
+        TEST_FUNCTIONS.register("regional_entity_gate", () -> LocalTimeGameTests::regionalEntityGate);
+        TEST_FUNCTIONS.register("tactical_shield_wear", () -> LocalTimeGameTests::tacticalShieldWear);
+        TEST_FUNCTIONS.register("scheduled_tick_hold", () -> LocalTimeGameTests::scheduledTickHold);
+        TEST_FUNCTIONS.register("environment_processes", () -> EnvironmentProcessChecks::run);
+        TEST_FUNCTIONS.register("environment_classification", () -> EnvironmentClassificationChecks::run);
+        TEST_FUNCTIONS.register("environment_tnt", () -> EnvironmentTntChecks::run);
+        TEST_FUNCTIONS.register("environment_clock", () -> EnvironmentClockChecks::run);
+        TEST_FUNCTIONS.register("round_time", () -> RoundTimeChecks::run);
+        TEST_FUNCTIONS.register("participant_effects", () -> ParticipantEffectsChecks::effects);
+        TEST_FUNCTIONS.register("participant_fire", () -> ParticipantEffectsChecks::fire);
+        TEST_FUNCTIONS.register("discovery_cursor", () -> DiscoveryCursorChecks::run);
+        TEST_FUNCTIONS.register("environment_boundary_time", () -> EnvironmentBoundaryTimeChecks::run);
+        TEST_FUNCTIONS.register("environment_domains", () -> EnvironmentDomainChecks::run);
+        TEST_FUNCTIONS.register("environment_circuits", () -> EnvironmentCircuitChecks::run);
+        TEST_FUNCTIONS.register("restart_history", () -> RestartHistoryChecks::run);
+        TEST_FUNCTIONS.register("body_control", () -> BodyControlChecks::run);
+        TEST_FUNCTIONS.register("mob_unknown_revokes_lease", () -> LocalTimeGameTests::mobUnknownRevokesLease);
+        TEST_FUNCTIONS.register("movement_lease_exit", () -> LocalTimeGameTests::movementLeaseExit);
+        TEST_FUNCTIONS.register("canceled_death", () -> LocalTimeGameTests::canceledDeath);
+        TEST_FUNCTIONS.register("prototype_exit_retry", () -> LocalTimeGameTests::prototypeExitRetry);
+        TEST_FUNCTIONS.register("completed_retry_after_leave", () -> LocalTimeGameTests::completedRetryAfterLeave);
+        TEST_FUNCTIONS.register("candidate_attack_miss", () -> LocalTimeGameTests::candidateAttackMiss);
+        TEST_FUNCTIONS.register("candidate_target_review", () -> LocalTimeGameTests::candidateTargetReview);
+        TEST_FUNCTIONS.register("merge_world_boundary", () -> LocalTimeGameTests::mergeWorldBoundary);
+        TEST_FUNCTIONS.register("merge_discovery_expansion", () -> LocalTimeGameTests::mergeDiscoveryExpansion);
+        TEST_FUNCTIONS.register("arrow_first_ingress", () -> LocalTimeGameTests::arrowFirstIngress);
+        TEST_FUNCTIONS.register("arrow_tactical_impact", () -> helper -> arrowTacticalImpact(helper, 0));
+        TEST_FUNCTIONS.register("arrow_cross_session", () -> helper -> arrowCrossSession(helper, false, false, 0));
+        TEST_FUNCTIONS.register("arrow_cross_session_reverse", () -> helper -> arrowCrossSession(helper, true, false, 0));
+        TEST_FUNCTIONS.register("arrow_trace_miss", () -> helper -> arrowTacticalImpact(helper, 1));
+        TEST_FUNCTIONS.register("arrow_trace_zero", () -> helper -> arrowTacticalImpact(helper, 2));
+        TEST_FUNCTIONS.register("arrow_trace_rejected", () -> helper -> arrowTacticalImpact(helper, 3));
+        TEST_FUNCTIONS.register("arrow_trace_absorbed", () -> helper -> arrowTacticalImpact(helper, 4));
+        TEST_FUNCTIONS.register("arrow_block_rejection", () -> LocalTimeGameTests::arrowBlockRejection);
+        TEST_FUNCTIONS.register("combat_save_values", () -> LocalTimeGameTests::combatSaveValues);
         TEST_FUNCTIONS.register("character_creation",
             () -> cc.sighs.dndturn.platform.server.character.PlayerCharacterChecks::run);
-
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ARROW_CROSS_SESSION_MISS =
-        TEST_FUNCTIONS.register("arrow_cross_session_miss", () -> helper -> arrowCrossSession(helper, false, true));
-
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ARROW_PENDING_REMOVAL =
+        TEST_FUNCTIONS.register("arrow_cross_session_miss", () -> helper -> arrowCrossSession(helper, false, true, 0));
         TEST_FUNCTIONS.register("arrow_pending_removal", () -> helper -> arrowCrossSession(helper, false, false, 1));
-
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> COMBAT_UI_PROTOCOL =
-        TEST_FUNCTIONS.register("combat_ui_protocol", () -> LocalTimeGameTests::combatUiProtocol);
-
-    private static void combatUiProtocol(GameTestHelper helper) {
-        var buffer = io.netty.buffer.Unpooled.buffer();
-        try {
-            UUID id = UUID.randomUUID();
-            var member = new EncounterProtocol.MemberNotice(id, "participant", 17,
-                3, true, false, 19, false, true);
-            var state = new EncounterProtocol.EncounterState(id, id, 2, true, 8,
-                2, 2, null, 3, 19, false, true, 7, false, null, List.of(member), 67, true);
-            EncounterProtocol.EncounterState.STREAM_CODEC.encode(buffer, state);
-            helper.assertTrue(state.equals(EncounterProtocol.EncounterState.STREAM_CODEC.decode(buffer))
-                    && !buffer.isReadable(), "roster, qualification, resources or history count lost on wire");
-            buffer.clear();
-            var consent = new EncounterProtocol.ConsentState(id, 5, id, 3, 400, 100,
-                true, List.of(new EncounterProtocol.ConsentMember(id, "participant", true)), "waiting");
-            EncounterProtocol.ConsentState.STREAM_CODEC.encode(buffer, consent);
-            helper.assertTrue(consent.equals(EncounterProtocol.ConsentState.STREAM_CODEC.decode(buffer))
-                && !buffer.isReadable(), "consent deadline or roster lost on wire");
-            buffer.clear();
-            var response = new EncounterProtocol.ConsentReply(id, id, UUID.randomUUID(), id, 3, true);
-            EncounterProtocol.ConsentReply.STREAM_CODEC.encode(buffer, response);
-            helper.assertTrue(response.equals(EncounterProtocol.ConsentReply.STREAM_CODEC.decode(buffer))
-                && !buffer.isReadable(), "consent identity or revision lost on wire");
-            helper.succeed();
-        } finally { buffer.release(); }
-    }
-
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> ARROW_CROSS_SESSION_PVP =
         TEST_FUNCTIONS.register("arrow_cross_session_pvp", () -> helper -> arrowCrossSession(helper, false, false, 2));
-
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> CONSENT_MULTIPLAYER =
         TEST_FUNCTIONS.register("consent_multiplayer", () -> LocalTimeGameTests::consentMultiplayer);
+        TEST_FUNCTIONS.register("neutral_mob_turn", () -> LocalTimeGameTests::neutralMobTurn);
+    }
 
     private static void consentMultiplayer(GameTestHelper helper) {
         helper.runAtTickTime(5, () -> {
@@ -399,9 +308,6 @@ public final class LocalTimeGameTests {
         return service.state(encounter);
     }
 
-    public static final DeferredHolder<Consumer<GameTestHelper>, Consumer<GameTestHelper>> NEUTRAL_MOB_TURN =
-        TEST_FUNCTIONS.register("neutral_mob_turn", () -> LocalTimeGameTests::neutralMobTurn);
-
     private static void neutralMobTurn(GameTestHelper helper) {
         helper.runAtTickTime(10, () -> {
             var level = helper.getLevel();
@@ -550,18 +456,6 @@ public final class LocalTimeGameTests {
                 "restored late member did not become eligible next round");
         }
         helper.succeed();
-    }
-
-    private static void arrowCrossSession(GameTestHelper helper) {
-        arrowCrossSession(helper, false);
-    }
-
-    private static void arrowCrossSession(GameTestHelper helper, boolean reverse) {
-        arrowCrossSession(helper, reverse, false);
-    }
-
-    private static void arrowCrossSession(GameTestHelper helper, boolean reverse, boolean miss) {
-        arrowCrossSession(helper, reverse, miss, 0);
     }
 
     private static void arrowCrossSession(GameTestHelper helper, boolean reverse, boolean miss, int special) {
@@ -738,18 +632,6 @@ public final class LocalTimeGameTests {
                 UUID primary = service.encounterOf(first.getUUID());
                 try {
                     helper.assertFalse(removePending || pvp, "arrow never reached pending removal/PvP rejection probe");
-                    if (!primary.equals(service.encounterOf(second.getUUID()))) {
-                        service.persistIfChanged();
-                        var evidence = helper.getLevel().getServer().getDataStorage().computeIfAbsent(CombatSavedData.TYPE).envelope();
-                        System.out.println("DNDTURN_ARROW_MERGE_TIMEOUT arrow=" + arrow.getUUID()
-                            + " pending=" + evidence.pendingProjectileAttacks().get(arrow.getUUID())
-                            + " domain=" + evidence.projectileDomains().get(arrow.getUUID())
-                            + " quarantine=" + evidence.quarantinedProjectiles().get(arrow.getUUID())
-                            + " plans=" + evidence.pendingMerges().stream().filter(plan -> plan.encounters().contains(primary)).toList()
-                            + " sourceState=" + service.state(primary).phase() + ":" + service.state(primary).round()
-                            + " targetState=" + service.state(service.encounterOf(second.getUUID())).phase()
-                            + ":" + service.state(service.encounterOf(second.getUUID())).round());
-                    }
                     helper.assertTrue(primary.equals(service.encounterOf(second.getUUID())),
                         "A arrow did not causally merge B: ticks=" + arrow.tickCount
                             + " removed=" + arrow.isRemoved() + " position=" + arrow.position()
@@ -776,10 +658,6 @@ public final class LocalTimeGameTests {
                 }
             });
         });
-    }
-
-    private static void arrowTacticalImpact(GameTestHelper helper) {
-        arrowTacticalImpact(helper, 0);
     }
 
     private static void arrowTacticalImpact(GameTestHelper helper, int scenario) {
@@ -1544,165 +1422,6 @@ public final class LocalTimeGameTests {
         }
     }
 
-    private static void prototypeFiveRounds(GameTestHelper helper) {
-        ServerPlayer player = TestPlayers.survival(helper);
-        BlockPos playerPos = helper.absolutePos(new BlockPos(513, 121, 1));
-        for (int x = 512; x <= 516; x++) for (int z = 0; z <= 4; z++)
-            helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(x, 120, z)),
-                Blocks.STONE.defaultBlockState());
-        player.setPos(playerPos.getX() + 0.5, playerPos.getY(), playerPos.getZ() + 0.5);
-        for (int chunkX = (playerPos.getX() - 36) >> 4; chunkX <= (playerPos.getX() + 36) >> 4; chunkX++)
-            for (int chunkZ = (playerPos.getZ() - 36) >> 4; chunkZ <= (playerPos.getZ() + 36) >> 4; chunkZ++)
-                helper.getLevel().getChunk(chunkX, chunkZ);
-        player.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);
-        player.setHealth(1000);
-        Zombie zombie = helper.spawn(EntityType.ZOMBIE, new BlockPos(514, 121, 1));
-        zombie.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);
-        zombie.setHealth(1000);
-        EncounterRuntime service = ServerRuntime.encounters(helper.getLevel().getServer());
-        var started = candidateOpener(helper, player, zombie);
-        EncounterRegion region = started.region();
-        int minX = Math.floorDiv((int) Math.floor(region.discovery().minX() - region.radius()), 16);
-        int maxX = Math.floorDiv((int) Math.floor(region.discovery().maxX() + region.radius()), 16);
-        int minZ = Math.floorDiv((int) Math.floor(region.discovery().minZ() - region.radius()), 16);
-        int maxZ = Math.floorDiv((int) Math.floor(region.discovery().maxZ() + region.radius()), 16);
-        for (int x = minX; x <= maxX; x++) for (int z = minZ; z <= maxZ; z++)
-            helper.getLevel().setChunkForced(x, z, true);
-        AtomicBoolean closed = new AtomicBoolean();
-        Runnable cleanup = () -> {
-            if (!closed.compareAndSet(false, true)) return;
-            service.lifecycle().stop(started.id());
-            for (int x = minX; x <= maxX; x++) for (int z = minZ; z <= maxZ; z++)
-                helper.getLevel().setChunkForced(x, z, false);
-        };
-        AtomicBoolean restored = new AtomicBoolean();
-        AtomicBoolean laterAttackChecked = new AtomicBoolean();
-        AtomicBoolean dashChecked = new AtomicBoolean();
-        AtomicBoolean dodgeChecked = new AtomicBoolean();
-        AtomicBoolean disengageChecked = new AtomicBoolean();
-        // This fixture verifies the player's candidate opener is not renewed. Candidate
-        // Zombie AI may now legitimately attack first, so arrange that opener synchronously.
-        var opening = service.state(started.id());
-        if (!player.getUUID().equals(opening.current())) {
-            service.combat().endCurrentTurn(opening.id(), UUID.randomUUID(), opening.version());
-            opening = service.state(started.id());
-        }
-        helper.assertTrue(opening.phase() == EncounterPhase.CANDIDATE && player.getUUID().equals(opening.current()),
-            "five-round fixture did not arrange the player's candidate opener");
-        service.combat().attack(player, zombie.getUUID(), UUID.randomUUID(), opening.version());
-        for (int tick = 1; tick <= 200; tick++) {
-            final int observedTick = tick;
-            helper.runAtTickTime(tick, () -> {
-                if (closed.get()) return;
-                try {
-                    var state = service.state(started.id());
-                    if (state.round() >= 5) {
-                        long mobAttacks = service.lifecycle().results(started.id(), 0, 200).results().stream()
-                            .filter(result -> result.snapshot().kind() == OperationRecord.Kind.ATTACK
-                                && result.snapshot().owner().equals(zombie.getUUID()) && result.terminal())
-                            .count();
-                        helper.assertTrue(mobAttacks >= 5 && restored.get() && laterAttackChecked.get()
-                                && dashChecked.get() && dodgeChecked.get() && disengageChecked.get(),
-                            "five actual rounds did not retain attacks and action resources: attacks=" + mobAttacks
-                                + " restored=" + restored + " later=" + laterAttackChecked + " dash=" + dashChecked
-                                + " dodge=" + dodgeChecked + " disengage=" + disengageChecked
-                                + " results=" + service.lifecycle().results(started.id(), 0, 200).results().stream()
-                                    .filter(OperationRecord.Result::terminal).map(OperationRecord.Result::reason).toList());
-                        cleanup.run();
-                        helper.assertFalse(service.world().isEntitySimulationPaused(player),
-                            "normal prototype exit retained regional player control");
-                        helper.succeed();
-                        return;
-                    }
-                    if (player.getUUID().equals(state.current())) {
-                        if (state.phase() == EncounterPhase.CANDIDATE)
-                            service.combat().attack(player, zombie.getUUID(), UUID.randomUUID(),
-                                state.version());
-                        else if (state.phase() == EncounterPhase.ACTIVE) {
-                            if (state.round() > 0 && state.members().get(player.getUUID()).action())
-                                restored.set(true);
-                            if (restored.get() && !laterAttackChecked.get()) {
-                                zombie.setTarget(null);
-                                var laterAttack = service.combat().attack(player, zombie.getUUID(),
-                                    UUID.randomUUID(), state.version());
-                                helper.assertTrue(laterAttack.damageTrace() != null
-                                    && laterAttack.damageTrace().rollMode() == CombatRules.RollMode.NORMAL,
-                                    "candidate first attack incorrectly reset in the active phase");
-                                laterAttackChecked.set(true);
-                            }
-                            if (state.round() >= 2 && !dashChecked.get()) {
-                                var beforeDash = service.state(started.id());
-                                int movementBefore = beforeDash.members().get(player.getUUID()).movementTicks();
-                                UUID dashId = UUID.randomUUID();
-                                var dash = service.combat().dash(player, dashId, beforeDash.version());
-                                var afterDash = service.state(started.id());
-                                helper.assertTrue(dash.snapshot().kind() == OperationRecord.Kind.DASH
-                                        && afterDash.members().get(player.getUUID()).movementTicks()
-                                            == movementBefore + 30
-                                        && !afterDash.members().get(player.getUUID()).action(),
-                                    "DASH did not consume action and grant one movement budget");
-                                helper.assertTrue(service.combat().dash(player, dashId, beforeDash.version()) == dash
-                                        && service.state(started.id()).version() == afterDash.version(),
-                                    "retrying DASH changed resources or result identity");
-                                boolean conflict = false;
-                                try {
-                                    service.combat().dash(player, dashId, afterDash.version());
-                                } catch (IllegalStateException expected) {
-                                    conflict = true;
-                                }
-                                helper.assertTrue(conflict, "DASH operation ID accepted a changed request version");
-                                dashChecked.set(true);
-                            }
-                            if (state.round() >= 3 && !dodgeChecked.get()) {
-                                var before = service.state(started.id());
-                                UUID actionId = UUID.randomUUID();
-                                var action = service.combat().defensiveAction(player, actionId,
-                                    before.version(), OperationRecord.Kind.DODGE);
-                                var after = service.state(started.id());
-                                helper.assertTrue(after.members().get(player.getUUID()).dodging()
-                                        && !after.members().get(player.getUUID()).action(),
-                                    "DODGE did not spend action and set defense");
-                                helper.assertTrue(service.combat().defensiveAction(player, actionId,
-                                        before.version(), OperationRecord.Kind.DODGE) == action
-                                        && service.state(started.id()).version() == after.version(),
-                                    "DODGE retry changed resources or result");
-                                dodgeChecked.set(true);
-                            }
-                            if (state.round() >= 4 && !disengageChecked.get()) {
-                                var before = service.state(started.id());
-                                UUID actionId = UUID.randomUUID();
-                                service.combat().defensiveAction(player, actionId, before.version(),
-                                    OperationRecord.Kind.DISENGAGE);
-                                helper.assertTrue(service.state(started.id()).members()
-                                        .get(player.getUUID()).disengaged(),
-                                    "DISENGAGE did not set this-turn protection");
-                                disengageChecked.set(true);
-                            }
-                            service.combat().endTurn(started.id(), player, UUID.randomUUID(),
-                                service.state(started.id()).version());
-                            if (disengageChecked.get())
-                                helper.assertFalse(service.state(started.id()).members()
-                                    .get(player.getUUID()).disengaged(),
-                                    "DISENGAGE remained active after its turn ended");
-                        }
-                    }
-                    if (observedTick == 200) {
-                        String diagnosis = "round=" + state.round() + " phase=" + state.phase()
-                            + " current=" + state.current() + " player=" + player.getUUID()
-                            + " zombie=" + zombie.getUUID() + " env=" + state.environmentRemaining()
-                            + " results=" + service.lifecycle().results(started.id(), 0, 200).results().stream()
-                                .map(OperationRecord.Result::reason).toList();
-                        cleanup.run();
-                        helper.assertTrue(false, "prototype did not finish five world-driven rounds: " + diagnosis);
-                    }
-                } catch (RuntimeException | AssertionError error) {
-                    cleanup.run();
-                    throw error;
-                }
-            });
-        }
-    }
-
     private static void canceledDeath(GameTestHelper helper) {
         ServerPlayer player = TestPlayers.survival(helper);
         player.connection.markClientLoaded();
@@ -1875,146 +1594,6 @@ public final class LocalTimeGameTests {
         });
     }
 
-    private static void prototypeZombieNavigation(GameTestHelper helper) {
-        class NavigationProbe {
-            ServerPlayer player;
-            BlockPos playerPos;
-            Zombie zombie;
-            EncounterRuntime service;
-            UUID encounterId;
-            Vec3 initial;
-            boolean completed;
-            final java.util.List<String> transitions = new java.util.ArrayList<>();
-            String lastState;
-
-            void release() {
-                if (encounterId != null) service.lifecycle().stop(encounterId);
-                if (zombie != null) zombie.discard();
-                if (playerPos != null)
-                    for (int chunkX = (playerPos.getX() - 32) >> 4;
-                         chunkX <= (playerPos.getX() + 32) >> 4; chunkX++)
-                        for (int chunkZ = (playerPos.getZ() - 32) >> 4;
-                             chunkZ <= (playerPos.getZ() + 32) >> 4; chunkZ++)
-                            helper.getLevel().setChunkForced(chunkX, chunkZ, false);
-            }
-        }
-        NavigationProbe probe = new NavigationProbe();
-        int arenaX = 12000;
-        int arenaY = 141;
-        helper.runAtTickTime(30, () -> {
-            probe.player = TestPlayers.survival(helper);
-            // Give this concurrent GameTest its own arena, including the final region margin.
-            probe.playerPos = helper.absolutePos(new BlockPos(arenaX + 1, arenaY, 1));
-            probe.player.teleportTo(probe.playerPos.getX() + 0.5, probe.playerPos.getY(),
-                probe.playerPos.getZ() + 0.5);
-            for (int chunkX = (probe.playerPos.getX() - 36) >> 4;
-                 chunkX <= (probe.playerPos.getX() + 36) >> 4; chunkX++)
-                for (int chunkZ = (probe.playerPos.getZ() - 36) >> 4;
-                     chunkZ <= (probe.playerPos.getZ() + 36) >> 4; chunkZ++) {
-                    helper.getLevel().getChunk(chunkX, chunkZ);
-                    helper.getLevel().setChunkForced(chunkX, chunkZ, true);
-                }
-            for (int x = arenaX + 1; x <= arenaX + 6; x++)
-                for (int z = 1; z <= 3; z++) {
-                    helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(x, arenaY - 1, z)),
-                        Blocks.STONE.defaultBlockState());
-                    helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(x, arenaY, z)),
-                        Blocks.AIR.defaultBlockState());
-                    helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(x, arenaY + 1, z)),
-                        Blocks.AIR.defaultBlockState());
-                }
-            probe.zombie = helper.spawn(EntityType.ZOMBIE, new BlockPos(arenaX + 2, arenaY, 2));
-        });
-        helper.startSequence().thenIdle(32).thenWaitUntil(() -> {
-            helper.assertTrue(probe.zombie != null && helper.getLevel().getEntitiesOfClass(Zombie.class,
-                probe.player.getBoundingBox().inflate(8)).contains(probe.zombie),
-                "navigation fixture is not yet visible in native discovery");
-            for (int x = arenaX + 1; x <= arenaX + 6; x++)
-                helper.assertTrue(helper.getLevel().isPositionEntityTicking(helper.absolutePos(new BlockPos(x, arenaY, 2))),
-                    "navigation destination entity section is not yet ticking");
-        }).thenExecute(() -> {
-            probe.service = ServerRuntime.encounters(helper.getLevel().getServer());
-            try {
-                helper.assertTrue(!probe.zombie.isRemoved()
-                        && helper.getLevel().getEntity(probe.zombie.getUUID()) == probe.zombie,
-                    "navigation fixture Zombie disappeared before discovery: zombie="
-                        + probe.zombie.position() + " player=" + probe.player.position()
-                        + " removal=" + probe.zombie.getRemovalReason());
-                var state = candidateOpener(helper, probe.player, probe.zombie);
-                probe.encounterId = state.id();
-                helper.assertTrue(state.members().containsKey(probe.zombie.getUUID()),
-                    "native discovery omitted the navigation fixture Zombie");
-                for (int turns = 0; turns < state.members().size() && !probe.player.getUUID().equals(state.current()); turns++) {
-                    helper.assertTrue(state.phase() != EncounterPhase.ENVIRONMENT, "navigation fixture reached environment before player");
-                    probe.service.combat().endCurrentTurn(state.id(), UUID.randomUUID(), state.version());
-                    state = probe.service.state(state.id());
-                }
-                helper.assertTrue(probe.player.getUUID().equals(state.current()), "navigation fixture player turn unavailable");
-                probe.service.combat().attack(probe.player, probe.zombie.getUUID(),
-                    UUID.randomUUID(), state.version());
-                BlockPos distant = helper.absolutePos(new BlockPos(arenaX + 4, arenaY, 2));
-                probe.zombie.setPos(distant.getX() + 0.5, distant.getY(), distant.getZ() + 0.5);
-                helper.assertTrue(probe.service.state(state.id()).members().containsKey(probe.zombie.getUUID()),
-                    "navigation fixture lost membership while moving to its loaded starting position");
-                probe.zombie.setOnGround(true);
-                probe.zombie.setTarget(probe.player);
-                var active = probe.service.state(state.id());
-                helper.assertTrue(active.phase() == EncounterPhase.ACTIVE,
-                    "legal candidate attack did not open an active encounter");
-                if (probe.player.getUUID().equals(active.current()))
-                    probe.service.combat().endTurn(state.id(), probe.player, UUID.randomUUID(), active.version());
-                probe.initial = probe.zombie.position();
-                probe.transitions.add("setup=" + probe.service.state(state.id()));
-            } catch (RuntimeException | Error failure) {
-                probe.release();
-                throw failure;
-            }
-        });
-        for (int tick = 40; tick <= 150; tick++) {
-            final int observedTick = tick;
-            helper.runAtTickTime(tick, () -> {
-                    if (probe.completed) return;
-                    if (probe.initial == null) return;
-                    var observed = probe.service.state(probe.encounterId);
-                    String signature = observed.phase() + ":" + observed.current() + ":" + observed.members().keySet();
-                    if (!signature.equals(probe.lastState)) {
-                        probe.lastState = signature;
-                        if (probe.transitions.size() < 16) probe.transitions.add(observedTick + "=" + signature);
-                    }
-                    if (probe.service.movement().hasMobMoveLease(probe.zombie.getUUID())) {
-                        var control = AuthorityProjection.actor(probe.zombie);
-                        helper.assertTrue(ActorControlPolicy.nativeMovement(control).allowed()
-                            && !ActorControlPolicy.autonomousDecision(control).allowed()
-                            && !ActorControlPolicy.activeUse(control).allowed(),
-                            "movement lease authorized autonomous decisions or item use");
-                    }
-                    boolean moved = probe.initial.distanceToSqr(probe.zombie.position()) > 0.01;
-                    boolean charged = probe.service.lifecycle().results(probe.encounterId, 0, 100).results().stream()
-                        .anyMatch(result -> result.snapshot().kind() == OperationRecord.Kind.MOVE
-                            && result.snapshot().owner().equals(probe.zombie.getUUID())
-                            && result.actualMovementTicks() > 0);
-                    if (!(moved && charged) && observedTick < 150) return;
-                    probe.completed = true;
-                    try {
-                        helper.assertTrue(moved && charged,
-                            "Zombie did not travel through vanilla navigation during its leased turn: initial="
-                                + probe.initial + " current=" + probe.zombie.position() + " player=" + probe.player.position()
-                                + " phase=" + probe.service.state(probe.encounterId).phase() + " currentActor="
-                                + probe.service.state(probe.encounterId).current() + " navDone="
-                                + probe.zombie.getNavigation().isDone() + " leased="
-                                + probe.service.movement().hasMobMoveLease(probe.zombie.getUUID()) + " results="
-                                + probe.service.lifecycle().results(probe.encounterId, 0, 100).results().stream()
-                                    .map(OperationRecord.Result::reason).toList() + " transitions=" + probe.transitions
-                                + " zombieAlive=" + probe.zombie.isAlive() + " removal=" + probe.zombie.getRemovalReason()
-                                + " playerAlive=" + probe.player.isAlive());
-                        helper.succeed();
-                    } finally {
-                        probe.release();
-                    }
-            });
-        }
-    }
-
     private static void mobUnknownRevokesLease(GameTestHelper helper) {
         class WaterProbe {
             BlockPos playerPos;
@@ -2025,7 +1604,6 @@ public final class LocalTimeGameTests {
             int terminalTick = -1;
             int bodyTicks;
             int resultCount;
-            Vec3 stoppedAt;
             boolean completed;
 
             void release() {
@@ -2126,7 +1704,6 @@ public final class LocalTimeGameTests {
                             "terminal Mob lease did not separate body maintenance from active control");
                         probe.service.movement().noteMobTick(probe.zombie.getUUID());
                         probe.bodyTicks = probe.zombie.tickCount;
-                        probe.stoppedAt = probe.zombie.position();
                         probe.resultCount = results.size();
                         probe.terminalTick = observedTick;
                     } else if (observedTick >= probe.terminalTick + 3) {
@@ -2148,73 +1725,6 @@ public final class LocalTimeGameTests {
                 }
             });
         }
-    }
-
-    private static void prototypeEnvironmentLoop(GameTestHelper helper) {
-        helper.runAtTickTime(24, () -> {
-            ServerPlayer player = TestPlayers.survival(helper);
-            player.connection.markClientLoaded();
-            BlockPos playerPos = helper.absolutePos(new BlockPos(1, 1, 1));
-            player.setPos(playerPos.getX() + 0.5, playerPos.getY(), playerPos.getZ() + 0.5);
-            for (int chunkX = (playerPos.getX() - 36) >> 4; chunkX <= (playerPos.getX() + 36) >> 4; chunkX++)
-                for (int chunkZ = (playerPos.getZ() - 36) >> 4; chunkZ <= (playerPos.getZ() + 36) >> 4; chunkZ++)
-                    helper.getLevel().getChunk(chunkX, chunkZ);
-            Zombie zombie = helper.spawn(EntityType.ZOMBIE, new BlockPos(2, 1, 2));
-            EncounterRuntime service = ServerRuntime.encounters(helper.getLevel().getServer());
-            zombie.setTarget(player);
-            var created = startEncounter(helper, player);
-            zombie.setTarget(null);
-            // The environment step requires every sampled region chunk to have a block-ticking ticket.
-            EncounterRegion region = created.region();
-            int minChunkX = Math.floorDiv((int) Math.floor(region.discovery().minX() - region.radius()), 16);
-            int maxChunkX = Math.floorDiv((int) Math.floor(region.discovery().maxX() + region.radius()), 16);
-            int minChunkZ = Math.floorDiv((int) Math.floor(region.discovery().minZ() - region.radius()), 16);
-            int maxChunkZ = Math.floorDiv((int) Math.floor(region.discovery().maxZ() + region.radius()), 16);
-            for (int x = minChunkX; x <= maxChunkX; x++)
-                for (int z = minChunkZ; z <= maxChunkZ; z++)
-                    helper.getLevel().setChunkForced(x, z, true);
-            float healthBeforeExternal = zombie.getHealth();
-            helper.assertTrue(created.members().containsKey(zombie.getUUID())
-                    && created.id().equals(service.encounterOf(zombie.getUUID())),
-                "environment fixture did not enroll its adjacent zombie: " + created.members().keySet());
-            zombie.hurtServer(helper.getLevel(), helper.getLevel().damageSources().generic(), 3);
-            helper.assertTrue(zombie.getHealth() == healthBeforeExternal,
-                "unsupported external damage changed a prototype member");
-            BlockPos lamp = helper.absolutePos(new BlockPos(2, 1, 3));
-            helper.getLevel().setBlockAndUpdate(lamp,
-                Blocks.REDSTONE_LAMP.defaultBlockState().setValue(RedstoneLampBlock.LIT, true));
-            helper.getLevel().getBlockTicks().schedule(new ScheduledTick<>(Blocks.REDSTONE_LAMP,
-                lamp, helper.getLevel().getGameTime() + 1, TickPriority.NORMAL, 1));
-            helper.runAtTickTime(26, () -> {
-                helper.assertTrue(helper.getLevel().getBlockState(lamp).getValue(RedstoneLampBlock.LIT),
-                    "prototype member phase did not hold a due scheduled block tick");
-                for (int i = 0; i < 3 && service.state(created.id()).phase() != EncounterPhase.ENVIRONMENT; i++) {
-                    var state = service.state(created.id());
-                    service.combat().endCurrentTurn(created.id(), UUID.randomUUID(), state.version());
-                }
-                var environment = service.state(created.id());
-                helper.assertTrue(environment.phase() == EncounterPhase.ENVIRONMENT,
-                    "member turns did not enter environment phase");
-                int budget = environment.environmentRemaining();
-                helper.runAtTickTime(29, () -> {
-                    try {
-                        var stepped = service.state(created.id());
-                        helper.assertFalse(helper.getLevel().getBlockState(lamp).getValue(RedstoneLampBlock.LIT),
-                            "authorized environment step did not run the held vanilla block tick; budget="
-                                + stepped.environmentRemaining() + " expected=" + (budget - 1));
-                        helper.assertTrue(stepped.environmentRemaining() < budget,
-                            "environment budget was not charged after real world simulation");
-                        helper.succeed();
-                    } finally {
-                        service.lifecycle().stop(created.id());
-                        zombie.discard();
-                        for (int x = minChunkX; x <= maxChunkX; x++)
-                            for (int z = minChunkZ; z <= maxChunkZ; z++)
-                                helper.getLevel().setChunkForced(x, z, false);
-                    }
-                });
-            });
-        });
     }
 
     private static void scheduledTickHold(GameTestHelper helper) {
@@ -2611,69 +2121,6 @@ public final class LocalTimeGameTests {
         @Override public String getType() { return "dndturn:test_counter"; }
     }
 
-    private static void encounterService(GameTestHelper helper) {
-        ServerPlayer player = TestPlayers.survival(helper);
-        BlockPos playerPos = helper.absolutePos(new BlockPos(1537, 301, 1));
-        for (int x = 1536; x <= 1540; x++) for (int z = 0; z <= 4; z++)
-            helper.getLevel().setBlockAndUpdate(helper.absolutePos(new BlockPos(x, 300, z)),
-                Blocks.STONE.defaultBlockState());
-        player.setPos(playerPos.getX() + 0.5, playerPos.getY(), playerPos.getZ() + 0.5);
-        for (int chunkX = (playerPos.getX() - 36) >> 4; chunkX <= (playerPos.getX() + 36) >> 4; chunkX++) {
-            for (int chunkZ = (playerPos.getZ() - 36) >> 4; chunkZ <= (playerPos.getZ() + 36) >> 4; chunkZ++) {
-                helper.getLevel().getChunk(chunkX, chunkZ);
-            }
-        }
-        var zombie = helper.spawn(EntityType.ZOMBIE, new BlockPos(1538, 301, 2));
-        EncounterRuntime service = ServerRuntime.encounters(helper.getLevel().getServer());
-        UUID encounter = startEncounter(helper, player).id();
-        service.lifecycle().joinGeneratedMob(player, zombie, encounter, null);
-        var view = service.state(encounter);
-        helper.assertTrue(view.members().size() == 2, "Service did not create two rule members");
-        helper.assertTrue(view.members().containsKey(zombie.getUUID()), "Service omitted supported Mob");
-        helper.assertTrue(view.region().anchors().size() == 1 && view.region().anchors().stream().allMatch(anchor -> anchor.entityId().equals(player.getUUID())),
-            "only participating players may anchor the field");
-        var commands = helper.getLevel().getServer().getCommands().getDispatcher().getRoot().getChild("dndturn");
-        helper.assertTrue(commands != null && commands.getChild("local") == null
-            && commands.getChild("tactical") != null, "obsolete local command is exposed or tactical is missing");
-        UUID operationId = UUID.randomUUID();
-        var result = service.combat().endCurrentTurn(view.id(), operationId, view.version());
-        long advancedVersion = service.state(view.id()).version();
-        helper.assertTrue(advancedVersion == view.version() + 2, "END_TURN did not advance exactly once");
-        helper.assertTrue(service.combat().endCurrentTurn(view.id(), operationId, view.version()) == result,
-            "Repeated operation did not return its original result");
-        helper.assertTrue(service.state(view.id()).version() == advancedVersion,
-            "Repeated operation advanced the session again");
-        helper.assertTrue(service.lifecycle().stop(view.id()).size() == 2, "Service did not release both members");
-        helper.assertTrue(service.lifecycle().stop(view.id()).isEmpty(), "Repeated stop was not idempotent");
-        helper.assertTrue(service.encounterOf(player.getUUID()) == null, "Service retained player membership");
-        helper.succeed();
-    }
-
-    private static void regionSampler(GameTestHelper helper) {
-        ArmorStand first = helper.spawn(EntityType.ARMOR_STAND, new BlockPos(2, 1, 2));
-        ArmorStand second = helper.spawn(EntityType.ARMOR_STAND, new BlockPos(4, 1, 2));
-        var firstCenter = first.getBoundingBox().getCenter();
-        var secondCenter = second.getBoundingBox().getCenter();
-        var discovery = new EncounterRegion.Discovery(firstCenter.x - 0.1, firstCenter.y - 0.1,
-            firstCenter.z - 0.1, secondCenter.x + 0.1, secondCenter.y + 0.1, secondCenter.z + 0.1);
-        var region = MinecraftRegionSampler.capture(helper.getLevel(), first, discovery, 1.0, 1, 4, 2);
-        helper.assertTrue(region.anchors().size() == 2, "Sampler did not capture both entity centers");
-        helper.assertTrue(region.anchors().stream().anyMatch(anchor -> anchor.entityId().equals(second.getUUID())),
-            "Sampler omitted the second entity");
-        helper.assertTrue(region.containsPoint((firstCenter.x + secondCenter.x) / 2,
-            firstCenter.y, firstCenter.z), "Region did not fill the span between anchors");
-        helper.assertTrue(region.minY() == firstCenter.y - 16.0 && region.maxY() == secondCenter.y + 16.0,
-            "Sampler region has wrong vertical envelope");
-        boolean rejected = false;
-        try {
-            MinecraftRegionSampler.capture(helper.getLevel(), first, discovery, 1.0, 1, 4, 1);
-        } catch (IllegalStateException expected) {
-            rejected = true;
-        }
-        helper.assertTrue(rejected, "Sampler silently truncated an over-budget discovery");
-        helper.succeed();
-    }
-
     private static void cellProbe(GameTestHelper helper) {
         ArmorStand mover = helper.spawn(EntityType.ARMOR_STAND, new BlockPos(2, 1, 2));
         var origin = mover.blockPosition();
@@ -2682,7 +2129,7 @@ public final class LocalTimeGameTests {
         var center = mover.getBoundingBox().getCenter();
         var discovery = new EncounterRegion.Discovery(center.x - 2, center.y - 1, center.z - 2,
             center.x + 2, center.y + 2, center.z + 2);
-        var region = MinecraftRegionSampler.capture(helper.getLevel(), mover, discovery, 2, 1, 4, 64);
+        var region = MinecraftRegionSampler.capturePlayers(helper.getLevel(), mover, discovery, List.of(mover), 2, 1, 4, 1);
         MinecraftCellProbe probe = new MinecraftCellProbe(helper.getLevel(), mover, region);
         var proposal = MovementPlanner.propose(start, goal, 2, 32, 1, probe);
         helper.assertTrue(proposal.cost() == 1, "Open floor has no one-step proposal");

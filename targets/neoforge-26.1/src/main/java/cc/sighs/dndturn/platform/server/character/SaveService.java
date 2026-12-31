@@ -16,7 +16,6 @@ public final class SaveService {
 
     public record Result(int die, int bonus, int dc, int total, boolean success, String source) {}
 
-
     public static Result roll(LivingEntity actor, Ability ability, int dc, String source, java.util.Random random) {
         if (actor == null || ability == null || random == null) throw new IllegalArgumentException("save source");
         if (dc < 0 || dc > 100) throw new IllegalArgumentException("save dc");
@@ -29,7 +28,7 @@ public final class SaveService {
         if (!success && !(actor instanceof ServerPlayer)) {
             var runtime = cc.sighs.dndturn.platform.server.runtime.ServerRuntime.existingEncounter(actor.level().getServer());
             var encounter = runtime == null ? null : runtime.encounterOf(actor.getUUID());
-            var bound = EncounterContentCache.server().participant(encounter, actor.getUUID());
+            var bound = runtime == null ? null : runtime.actorStates().content().participant(encounter, actor.getUUID());
             if (bound != null && bound.mob() != null && bound.mob().legendaryResistance() > 0) {
                 var states = runtime.actorStates();
                 var state = states.state(actor.getUUID());
@@ -54,25 +53,24 @@ public final class SaveService {
     public static int bonus(LivingEntity actor, Ability ability) {
         var runtime = cc.sighs.dndturn.platform.server.runtime.ServerRuntime.existingEncounter(actor.level().getServer());
         var encounter = runtime == null ? null : runtime.encounterOf(actor.getUUID());
-        var bound = EncounterContentCache.server().participant(encounter, actor.getUUID());
+        var bound = runtime == null ? null : runtime.actorStates().content().participant(encounter, actor.getUUID());
         if (actor instanceof ServerPlayer player) {
             if (bound != null) return bound.character().created()
                     ? CharacterRules.savingThrowBonus(bound.characterClass(), bound.character(), ability) : 0;
-            var service = cc.sighs.dndturn.platform.server.runtime.ServerRuntime.existingEncounter(
-                player.level().getServer());
-            if (service != null) {
-                var state = service.actorStates().state(player.getUUID()).persistent().character();
+            if (runtime != null) {
+                var state = runtime.actorStates().state(player.getUUID()).persistent().character();
                 if (state.created()) {
-                    var characterClass = CharacterContentService.current().classes().get(
+                    var characterClass = runtime.actorStates().catalog().current().classes().get(
                         state.progression().classId());
                     if (characterClass != null) return CharacterRules.savingThrowBonus(characterClass, state, ability);
                 }
             }
             return 0;
         }
+        if (runtime == null) return 0;
         String id = BuiltInRegistries.ENTITY_TYPE.getKey(actor.getType()).toString();
         MobDefinition definition = bound != null && bound.mob() != null ? bound.mob()
-                : CharacterContentService.current().mobOrFallback(id);
+                : runtime.actorStates().catalog().current().mobOrFallback(id);
         Integer explicit = definition.saveBonuses().get(ability);
         return explicit != null ? explicit : definition.abilities().modifier(ability);
     }

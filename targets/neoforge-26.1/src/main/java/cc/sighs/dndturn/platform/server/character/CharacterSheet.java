@@ -26,7 +26,17 @@ public final class CharacterSheet {
         var abilities = character.abilities();
         JsonObject root = new JsonObject();
         root.addProperty("mode", "sheet");
-        root.addProperty("class", bare(progression.classId()));
+        var runtime = ServerRuntime.encounters(player.level().getServer());
+        var encounter = runtime.encounterOf(player.getUUID());
+        var binding = encounter == null ? null : runtime.actorStates().content().participant(encounter, player.getUUID());
+        var profession = binding == null ? runtime.actorStates().catalog().current().classes().get(progression.classId()) : binding.characterClass();
+        var choices = binding == null ? runtime.actorStates().catalog().current().creation().classes().get(bare(progression.classId()))
+                : binding.profession();
+        if (profession != null && choices != null) {
+            root.add("subclasses", new com.google.gson.Gson().toJsonTree(java.util.Map.of("level", choices.level(), "ids", choices.ids())));
+            root.addProperty("class", bare(profession.id()));
+            root.addProperty("hitDie", "D" + profession.hitDie());
+        }
         root.addProperty("subclass", bare(progression.subclassId()));
         root.addProperty("level", progression.level());
         root.addProperty("exp", progression.experience());
@@ -36,7 +46,7 @@ public final class CharacterSheet {
         root.addProperty("proficiency", progression.proficiencyBonus());
         root.addProperty("created", true);
         root.addProperty("pendingAsi", progression.pendingAsi());
-        root.addProperty("subclassAvailable", CharacterSubclass.available(character));
+        root.addProperty("subclassAvailable", choices != null && progression.subclassId() == null && progression.level() >= choices.level());
 
         JsonObject scores = new JsonObject();
         scores.addProperty("str", abilities.strength());

@@ -1,5 +1,7 @@
 package cc.sighs.dndturn.platform.server.builtin.creeper;
 
+import cc.sighs.dndturn.platform.server.damage.DamageResolution;
+
 import cc.sighs.dndturn.domain.encounter.EncounterAuthority;
 import cc.sighs.dndturn.domain.encounter.EncounterPhase;
 import cc.sighs.dndturn.domain.encounter.operation.OperationRecord;
@@ -133,9 +135,10 @@ public final class CreeperExplosion {
             boolean accepted = target.hurtServer(level, source, amount);
             frame.damageObservations.add(new WorldOutcomeObservation.Damage(operation, target.getUUID(), amount, health, target.getHealth(),
                     absorption, target.getAbsorptionAmount(), accepted, true, !target.isAlive()));
-            engine.publish(root.encounterId(), operation, 0, OperationRecord.Outcome.COMPLETED,
-                    "native explosion accepted=" + accepted + " absorption=" + Math.max(0, absorption - target.getAbsorptionAmount()),
-                    0, Math.max(0, health - target.getHealth()), true);
+            var observation = DamageResolution.observe(target, health, absorption, accepted, true);
+            engine.publish(root.encounterId(), operation, 0, observation.outcome(),
+                    "native explosion accepted=" + accepted + " absorption=" + observation.absorptionLoss(),
+                    0, observation.healthLoss(), true);
             return accepted;
         } catch (RuntimeException failure) {
             if (admitted && frame.damageObservations.stream().noneMatch(d -> d.operation().equals(operation)))

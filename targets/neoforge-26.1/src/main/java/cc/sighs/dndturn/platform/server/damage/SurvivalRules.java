@@ -6,7 +6,6 @@ import cc.sighs.dndturn.domain.mob.DamagePacket;
 import cc.sighs.dndturn.domain.mob.DamageType;
 import cc.sighs.dndturn.domain.mob.MobDefinition;
 import cc.sighs.dndturn.domain.resolution.CombatRules;
-import cc.sighs.dndturn.platform.server.character.EncounterContentCache;
 import cc.sighs.dndturn.platform.server.character.SaveService;
 import java.util.List;
 import java.util.Random;
@@ -22,7 +21,7 @@ public record SurvivalRules(UUID encounter, boolean critical, int toughness, Lis
         float amount = event.getNewDamage();
         if (amount < lethal || !target.isAlive() || amount <= 0) return null;
         var runtime = cc.sighs.dndturn.platform.server.runtime.ServerRuntime.existingEncounter(target.level().getServer());
-        var definition = EncounterContentCache.server().mob(encounter, target);
+        var definition = runtime == null ? null : runtime.actorStates().content().mob(encounter, target);
         if (stabilizingVenom && runtime != null && !runtime.actorStates().incapacitated(target.getUUID())
                 && (definition == null || !definition.conditionImmunities().contains("poisoned")
                     && !definition.conditionImmunities().contains("paralyzed")) && parts.stream().anyMatch(p -> p.component().type() == DamageType.POISON && p.applied() > 0)) {

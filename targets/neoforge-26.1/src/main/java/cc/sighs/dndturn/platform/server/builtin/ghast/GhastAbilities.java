@@ -102,8 +102,8 @@ public final class GhastAbilities {
         public void start(ActionExecutionCoordinator actions, LiveActorContext actor, ActionExecutionCoordinator.Execution execution) {
             actions.beginStep(actor.body(), execution);
             LivingEntity target = (LivingEntity) actor.level().getEntity(execution.snapshot().intent().target().entity());
-            var mob = cc.sighs.dndturn.platform.server.character.EncounterContentCache.server()
-                    .mob(execution.snapshot().encounterId(), actor.body());
+            var mob = actions
+                    .mobDefinition(execution.snapshot().encounterId(), actor.body());
             var direct = mob.actions().stream().filter(a -> a.id().equals("fireball")).findFirst().orElseThrow();
             var burst = mob.actions().stream().filter(a -> a.id().equals("burst")).findFirst().orElseThrow();
             var trace = actions.damage(actor, execution, target, direct, false);

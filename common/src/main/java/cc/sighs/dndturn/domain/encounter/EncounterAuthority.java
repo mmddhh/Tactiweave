@@ -2,7 +2,6 @@ package cc.sighs.dndturn.domain.encounter;
 
 import cc.sighs.dndturn.domain.action.ActionIntent;
 
-import cc.sighs.dndturn.domain.ability.AbilityDefinition;
 import cc.sighs.dndturn.domain.ability.AbilityRegistry;
 import cc.sighs.dndturn.domain.ability.ActionCost;
 import cc.sighs.dndturn.domain.ability.BuiltinAbilities;
@@ -15,7 +14,6 @@ import cc.sighs.dndturn.domain.encounter.operation.ProjectileOrigin;
 import cc.sighs.dndturn.domain.encounter.time.RoundTime;
 import cc.sighs.dndturn.domain.spatial.GridCell;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -28,23 +26,28 @@ import java.util.UUID;
 
 /** Single server-thread owner of encounter rules and immutable operation results. */
 public final class EncounterAuthority {
+    final TurnScheduler turnScheduler = new TurnScheduler(this);
+    private final EncounterMembership encounterMembership = new EncounterMembership(this);
+    private final EncounterMerge encounterMerge = new EncounterMerge(this);
+    private final OutcomePermits outcomePermits = new OutcomePermits(this);
+    private final OperationAdmission operationAdmission = new OperationAdmission(this);
+    private final CausalAttacks causalAttacks = new CausalAttacks(this);
+    private final EncounterRecovery encounterRecovery = new EncounterRecovery(this);
+
     public record TurnBoundary(UUID encounter, long round, UUID actor) {
         public UUID operation() {
             return UUID.nameUUIDFromBytes(("turn-start:" + encounter + ":" + round + ":" + actor)
                     .getBytes(java.nio.charset.StandardCharsets.UTF_8));
         }
     }
-    private java.util.function.ToIntFunction<UUID> movementPenalty = actor -> 0;
+
     public void bindMovementPenalty(java.util.function.ToIntFunction<UUID> penalty) {
-        movementPenalty = Objects.requireNonNull(penalty);
+        turnScheduler.bindMovementPenalty(penalty);
     }
-    private int effectiveMovement(Member member) {
-        return Math.max(0, member.movementBudget - Math.max(0, movementPenalty.applyAsInt(member.id)));
-    }
-    private java.util.function.Consumer<TurnBoundary> actorTurnObserver = boundary -> {};
+
     /** Runs after the turn commit; may re-anchor its field, but must not advance another turn. */
     public void bindActorTurnObserver(java.util.function.Consumer<TurnBoundary> observer) {
-        actorTurnObserver = Objects.requireNonNull(observer);
+        turnScheduler.bindActorTurnObserver(observer);
     }
     public enum DomainKind { WORLD, ENCOUNTER }
     public record Domain(DomainKind kind, UUID encounterId) {
@@ -55,6 +58,7 @@ public final class EncounterAuthority {
         public static Domain world() { return new Domain(DomainKind.WORLD, null); }
         public static Domain encounter(UUID id) { return new Domain(DomainKind.ENCOUNTER, id); }
     }
+
     /** Search envelope for the unfinished tactical prototype, not the final encounter area. */
     public record Bounds(String dimension, GridCell min, GridCell max) {
         public Bounds {
@@ -69,17 +73,17 @@ public final class EncounterAuthority {
                 && cell.z() >= min.z() && cell.z() <= max.z();
         }
     }
-
     public record View(UUID id, EncounterPhase phase, long version, Bounds bounds, List<UUID> order,
                        UUID current, Map<UUID, MemberView> members, List<OperationRecord.Result> results,
                        EncounterRegion region, long round) {
         public View { order = List.copyOf(order); members = Map.copyOf(members); results = List.copyOf(results); }
     }
-    /** Turn state without copying the ever-growing result history. */
 
+    /** Turn state without copying the ever-growing result history. */
     public record ResultPage(int fromIndex, int nextIndex, int total, List<OperationRecord.Result> results) {
         public ResultPage { results = List.copyOf(results); }
     }
+
     /** Captured choice for a connected overlap component; never recompute it after turns advance. */
     public record MergePlan(Set<UUID> encounters, Map<UUID, Long> versions,
                             Map<UUID, Long> structuralRevisions, UUID primary,
@@ -169,8 +173,9 @@ public final class EncounterAuthority {
                 || phases.contains(EncounterPhase.ENDED)) throw new IllegalArgumentException("effect permit scope");
         }
     }
-    private AbilityRegistry abilities = BuiltinAbilities.create();
+    AbilityRegistry abilities = BuiltinAbilities.create();
     private boolean definitionsBound;
+
     /** Bind once before installing the live server epoch. A registry is frozen for this engine lifetime. */
     public void bindAbilityDefinitions(AbilityRegistry definitions) {
         if (definitionsBound || observationEpoch != null) throw new IllegalStateException("ability definitions already bound");
@@ -178,14 +183,14 @@ public final class EncounterAuthority {
         abilities.freeze();
         definitionsBound = true;
     }
-    private final Map<UUID, Encounter> encounters = new LinkedHashMap<>();
-    private final Map<UUID, View> closedEncounters = new HashMap<>();
-    private final Map<UUID, UUID> membership = new HashMap<>();
+    final Map<UUID, Encounter> encounters = new LinkedHashMap<>();
+    final Map<UUID, View> closedEncounters = new HashMap<>();
+    final Map<UUID, UUID> membership = new HashMap<>();
     record MergeReceipt(MergePlan plan, EncounterRegion region, long serverTick, UUID primary) {}
-    private final Map<UUID, MergeReceipt> committedMerges = new HashMap<>();
-    private final Map<UUID, UUID> mergedInto = new HashMap<>();
-    private final Random random;
-    private UUID observationEpoch;
+    final Map<UUID, MergeReceipt> committedMerges = new HashMap<>();
+    final Map<UUID, UUID> mergedInto = new HashMap<>();
+    final Random random;
+    UUID observationEpoch;
 
     /** Bind this live engine to one server session; previously published snapshots stay unchanged. */
     public void bindObservationEpoch(UUID epoch) {
@@ -193,7 +198,7 @@ public final class EncounterAuthority {
         if (observationEpoch != null) throw new IllegalStateException("observation epoch already bound");
         observationEpoch = epoch;
     }
-    private final RoundTime defaultTime;
+    final RoundTime defaultTime;
 
     public EncounterAuthority(Random random, RoundTime defaultTime) {
         this.random = Objects.requireNonNull(random);
@@ -201,7 +206,9 @@ public final class EncounterAuthority {
     }
 
     public RoundTime roundTime(UUID encounterId) { return require(encounterId).time; }
+
     public UUID encounterOf(UUID member) { return membership.get(member); }
+
     public UUID canonicalEncounterId(UUID id) {
         Objects.requireNonNull(id);
         UUID current = id;
@@ -210,8 +217,8 @@ public final class EncounterAuthority {
     }
 
     public Set<UUID> encounterIds() { return Set.copyOf(encounters.keySet()); }
-    public View closedView(UUID id) { return closedEncounters.get(id); }
 
+    public View closedView(UUID id) { return closedEncounters.get(id); }
     public record Revision(Map<UUID, Long> versions, Map<UUID, Long> structures,
                            int closedCount, int aliasCount, int receiptCount) {}
 
@@ -277,8 +284,9 @@ public final class EncounterAuthority {
             return current.operationId();
         }
         var encounter = require(encounterId);
-        return rootOf(encounter, Objects.requireNonNull(encounter.operations.causes.get(operationId), "unknown cause"));
+        return encounter.operations.rootOf(Objects.requireNonNull(encounter.operations.causes.get(operationId), "unknown cause"));
     }
+
     public ActionIntent operationIntent(UUID encounterId, UUID operationId) {
         var encounter = require(encounterId);
         var operation = encounter.operations.causes.get(operationId);
@@ -291,31 +299,12 @@ public final class EncounterAuthority {
 
     /** Old epoch capabilities cannot authorize a newly started server process. */
     public int revokeRestoredPermits(UUID encounterId) {
-        Encounter encounter = require(encounterId);
-        int count = encounter.permits.size();
-        if (count > 0) {
-            encounter.version = Math.addExact(encounter.version, 1);
-            encounter.permits.clear();
-        }
-        return count;
+        return outcomePermits.revokeRestoredPermits(encounterId);
     }
 
     /** Settle work whose world effects cannot be proven after restart, without replaying it. */
     public int failRestoredWork(UUID encounterId, long serverTick, String reason) {
-        Objects.requireNonNull(reason);
-        Encounter encounter = require(encounterId);
-        int count = 0;
-        for (UUID operationId : pendingChildrenFirst(encounter).stream().map(OperationRecord.Snapshot::operationId).toList()) {
-            int step = encounter.operations.stepResults.getOrDefault(operationId, Map.of()).size();
-            publish(encounterId, operationId, step, OperationRecord.Outcome.UNKNOWN,
-                reason, 0, 0, true);
-            count++;
-        }
-        if (encounter.authorizedEnvironmentStep != null) {
-            failEnvironmentStep(encounterId, encounter.authorizedEnvironmentStep, serverTick, reason);
-            count++;
-        }
-        return count;
+        return encounterRecovery.failRestoredWork(encounterId, serverTick, reason);
     }
 
     /** Publish unverified recovery evidence. A null target denotes encounter-wide uncertainty,
@@ -323,158 +312,34 @@ public final class EncounterAuthority {
     public OperationRecord.Result recordRestoredUnknown(UUID encounterId, UUID operationId,
                                                         UUID ownerId, UUID sourceId, UUID targetId,
                                                         long serverTick, String reason) {
-        Objects.requireNonNull(operationId);
-        Objects.requireNonNull(ownerId);
-        Objects.requireNonNull(sourceId);
-        Objects.requireNonNull(reason);
-        Encounter encounter = require(canonicalEncounterId(encounterId));
-        OperationRecord.Result previous = encounter.operations.finalResults.get(operationId);
-        if (previous != null) {
-            OperationRecord.Snapshot old = previous.snapshot();
-            if (previous.outcome() != OperationRecord.Outcome.UNKNOWN
-                || !previous.reason().equals(reason) || !old.owner().equals(ownerId)
-                || !sourceId.equals(old.source()) || !Objects.equals(targetId, old.target())
-                || old.serverTick() != serverTick)
-                throw new IllegalStateException("restored effect operation ID payload conflict");
-            return previous;
-        }
-        if (encounter.operations.causes.containsKey(operationId)
-            || targetId != null && !encounter.members.containsKey(targetId))
-            throw new IllegalStateException("lost effect identity or target conflicts with save");
-        long nextVersion = Math.addExact(encounter.version, 1);
-        OperationRecord.Snapshot snapshot = new OperationRecord.Snapshot(operationId, null,
-            encounterId, ownerId, sourceId, targetId, serverTick, encounter.version,
-            null, null, OperationRecord.Kind.ATTACK, observationEpoch);
-        OperationRecord.Result result = new OperationRecord.Result(snapshot, 0,
-            OperationRecord.Outcome.UNKNOWN, reason, 0, 0, nextVersion, true);
-        encounter.operations.causes.put(operationId, snapshot);
-        encounter.operations.finalResults.put(operationId, result);
-        encounter.operations.stepResults.put(operationId, Map.of(0, result));
-        encounter.operations.history.add(result);
-        encounter.version = nextVersion;
-        return result;
+        return encounterRecovery.recordRestoredUnknown(encounterId, operationId, ownerId, sourceId, targetId, serverTick, reason);
     }
 
     public UUID beginCandidate(UUID id, EncounterRegion region, Set<UUID> members) {
-        Objects.requireNonNull(region);
-        return beginCandidate(id, region, members, defaultTime);
+        return encounterMembership.beginCandidate(id, region, members);
     }
 
     /** Per-member mobility is independent of the encounter's single captured clock. */
     public UUID beginCandidate(UUID id, EncounterRegion region, Set<UUID> members,
                                Map<UUID, Integer> movementBudgets, RoundTime time) {
-        Objects.requireNonNull(id); Objects.requireNonNull(members);
-        Objects.requireNonNull(time); Objects.requireNonNull(region);
-        if (!members.containsAll(movementBudgets.keySet()) || movementBudgets.values().stream()
-                .anyMatch(value -> value == null || value < 0))
-            throw new IllegalArgumentException("invalid initial movement budget");
-        if (members.isEmpty() || encounters.containsKey(id) || closedEncounters.containsKey(id))
-            throw new IllegalArgumentException("candidate id/members");
-        for (UUID member : members) if (member == null || membership.containsKey(member)
-            || member.equals(TurnParticipant.environment(id).id())) throw new IllegalStateException("member occupied or reserved");
-        Encounter encounter = new Encounter(id, region, time);
-        members.stream().sorted().forEach(member -> encounter.members.put(member,
-            new Member(member, movementBudgets.getOrDefault(member, encounter.time.ticks()))));
-        reroll(encounter);
-        encounters.put(id, encounter);
-        for (UUID member : members) membership.put(member, id);
-        actorTurnObserver.accept(new TurnBoundary(id, encounter.round, currentId(encounter)));
-        return id;
+        return encounterMembership.beginCandidate(id, region, members, movementBudgets, time);
     }
 
     public boolean join(UUID encounterId, UUID member) {
-        Encounter encounter = require(encounterId);
-        return join(encounterId, member, encounter.time.ticks());
+        return encounterMembership.join(encounterId, member);
     }
 
     public boolean join(UUID encounterId, UUID member, int movementBudget) {
-        Objects.requireNonNull(member);
-        Encounter encounter = require(encounterId);
-        if (member.equals(encounter.environment.id())) throw new IllegalArgumentException("environment is not an entity member");
-        if (membership.containsKey(member)) return false;
-        long eligibleRound = Math.addExact(encounter.round, 1);
-        long nextVersion = Math.addExact(encounter.version, 1);
-        long nextStructuralRevision = Math.addExact(encounter.structuralRevision, 1);
-        Member joined = new Member(member, movementBudget);
-        joined.eligibleRound = eligibleRound;
-        applyRoll(joined, sampleRoll());
-        encounter.members.put(member, joined);
-        membership.put(member, encounterId);
-        encounter.version = nextVersion;
-        encounter.structuralRevision = nextStructuralRevision;
-        return true;
+        return encounterMembership.join(encounterId, member, movementBudget);
     }
 
     /** Admit a new summoned body once, while its creator's paid step is still pending. */
     public boolean joinSummon(UUID encounterId, UUID member, int movementBudget, UUID step, UUID enemy) {
-        Encounter encounter = require(encounterId);
-        var cause = encounter.operations.pending.get(Objects.requireNonNull(step));
-        if (cause == null || cause.kind() != OperationRecord.Kind.ATTACK || encounter.phase != EncounterPhase.ACTIVE
-                || !cause.owner().equals(currentId(encounter)) || !enemy.equals(cause.target())
-                || !encounter.members.containsKey(enemy) || !isHostile(encounterId, cause.owner(), enemy)
-                    && !isHostile(encounterId, enemy, cause.owner()))
-            throw new IllegalStateException("summon cause changed");
-        var creator = encounter.members.get(cause.owner());
-        if (creator.summoner != null) throw new IllegalStateException("nested summon unsupported");
-        if (!join(encounterId, member, movementBudget)) return false;
-        var added = encounter.members.get(member);
-        added.summoner = creator.id;
-        added.eligibleRound = encounter.round;
-        int index = encounter.cursor + 1;
-        while (index < encounter.order.size() - 1) {
-            var next = encounter.members.get(encounter.order.get(index));
-            if (!creator.id.equals(next.summoner) || member.compareTo(next.id) < 0) break;
-            index++;
-        }
-        encounter.order.add(index, member);
-        encounter.hostile.add(new Relation(member, enemy));
-        return true;
+        return encounterMembership.joinSummon(encounterId, member, movementBudget, step, enemy);
     }
 
     public boolean leave(UUID encounterId, UUID memberId) {
-        Objects.requireNonNull(memberId);
-        Encounter encounter = require(encounterId);
-        if (!encounter.members.containsKey(memberId)) return false;
-        Math.addExact(encounter.version, (long) encounter.operations.pending.size() + 1);
-        long nextStructuralRevision = Math.addExact(encounter.structuralRevision, 1);
-        for (OperationRecord.Snapshot snapshot : pendingChildrenFirst(encounter)) {
-            OperationRecord.Snapshot root = encounter.operations.causes.get(rootOf(encounter, snapshot));
-            if (!memberId.equals(snapshot.owner()) && !memberId.equals(snapshot.target())
-                && (root == null || !memberId.equals(root.target()))) continue;
-            int step = encounter.operations.stepResults.getOrDefault(snapshot.operationId(), Map.of()).size();
-            boolean unstartedPlan = snapshot.kind() == OperationRecord.Kind.PLAN
-                && encounter.operations.causes.values().stream().noneMatch(child -> snapshot.operationId().equals(child.parentId())
-                    && child.kind() != OperationRecord.Kind.MOVE);
-            publish(encounterId, snapshot.operationId(), step,
-                unstartedPlan ? OperationRecord.Outcome.INTERRUPTED : OperationRecord.Outcome.UNKNOWN,
-                unstartedPlan ? "member left before behavior execution" : "member left before world outcome was confirmed", 0, 0, true);
-        }
-        int index = encounter.order.indexOf(memberId);
-        boolean wasCurrent = index == encounter.cursor && encounter.phase != EncounterPhase.ENVIRONMENT;
-        encounter.members.remove(memberId);
-        for (Member other : encounter.members.values()) if (memberId.equals(other.summoner)) other.summoner = null;
-        membership.remove(memberId);
-        encounter.structuralRevision = nextStructuralRevision;
-        encounter.hostile.removeIf(relation -> relation.source().equals(memberId) || relation.target().equals(memberId));
-        // A later join with the same UUID is a new membership, not the old target scope.
-        encounter.permits.values().removeIf(state -> state.permit.targets().contains(memberId));
-        if (index >= 0) {
-            encounter.order.remove(index);
-            if (index < encounter.cursor) encounter.cursor--;
-        }
-        if (encounter.members.isEmpty()) {
-            end(encounterId);
-        } else if (encounter.phase == EncounterPhase.ENVIRONMENT) {
-            // Roster changes do not start a new simulation cycle.
-            encounter.version++;
-        } else if (encounter.order.isEmpty() || encounter.cursor >= encounter.order.size() - 1) {
-            enterEnvironment(encounter);
-            encounter.version++;
-        } else {
-            encounter.version++;
-            if (wasCurrent) beginMemberTurn(encounter, encounter.members.get(encounter.order.get(encounter.cursor)));
-        }
-        return true;
+        return encounterMembership.leave(encounterId, memberId);
     }
 
     /**
@@ -496,26 +361,15 @@ public final class EncounterAuthority {
     }
 
     public void setHostile(UUID encounterId, UUID source, UUID target, boolean hostile) {
-        Encounter encounter = require(encounterId);
-        if (!encounter.members.containsKey(source) || !encounter.members.containsKey(target) || source.equals(target))
-            throw new IllegalArgumentException("relation members");
-        Relation relation = new Relation(source, target);
-        boolean changed = hostile != encounter.hostile.contains(relation);
-        if (changed) {
-            long nextVersion = Math.addExact(encounter.version, 1);
-            if (hostile) encounter.hostile.add(relation);
-            else encounter.hostile.remove(relation);
-            encounter.version = nextVersion;
-        }
+        encounterMembership.setHostile(encounterId, source, target, hostile);
     }
 
     public boolean isHostile(UUID encounterId, UUID source, UUID target) {
-        return require(encounterId).hostile.contains(new Relation(source, target));
+        return encounterMembership.isHostile(encounterId, source, target);
     }
+
     public boolean pendingActionDebt(UUID encounterId, UUID actor) {
-        var member = require(encounterId).members.get(actor);
-        if (member == null) throw new IllegalArgumentException("not a member");
-        return member.preserveSpentActionOnNextTurn;
+        return encounterMembership.pendingActionDebt(encounterId, actor);
     }
 
     /** Captured, current-instance platform facts. Missing entries mean unknown, never dead. */
@@ -531,26 +385,7 @@ public final class EncounterAuthority {
     /** Read-only rule decision; the caller must capture fresh facts again at submission. */
     public ExitAssessment assessExit(UUID encounterId, UUID actor, double distance,
                                      Map<UUID, ExitPosition> positions) {
-        if (!Double.isFinite(distance) || distance <= 0) throw new IllegalArgumentException("exit distance");
-        Encounter encounter = require(encounterId);
-        if (!encounter.members.containsKey(actor) || !actor.equals(currentId(encounter))
-            || encounter.phase != EncounterPhase.CANDIDATE && encounter.phase != EncounterPhase.ACTIVE)
-            return new ExitAssessment(ActionFailure.Code.EXIT_NOT_TURN, Double.NaN, distance);
-        if (!encounter.operations.pending.isEmpty())
-            return new ExitAssessment(ActionFailure.Code.EXIT_BUSY, Double.NaN, distance);
-        ExitPosition origin = positions.get(actor);
-        if (origin == null || !origin.alive())
-            return new ExitAssessment(ActionFailure.Code.EXIT_POSITION_UNKNOWN, Double.NaN, distance);
-        double nearest = Double.POSITIVE_INFINITY;
-        for (UUID member : encounter.members.keySet()) {
-            if (member.equals(actor) || !isHostile(encounterId, actor, member) && !isHostile(encounterId, member, actor)) continue;
-            ExitPosition position = positions.get(member);
-            if (position == null)
-                return new ExitAssessment(ActionFailure.Code.EXIT_POSITION_UNKNOWN, Double.NaN, distance);
-            if (position.alive()) nearest = Math.min(nearest, Math.hypot(position.x() - origin.x(), position.z() - origin.z()));
-        }
-        return new ExitAssessment(nearest < distance ? ActionFailure.Code.EXIT_TOO_CLOSE : ActionFailure.Code.NONE,
-            nearest, distance);
+        return encounterMembership.assessExit(encounterId, actor, distance, positions);
     }
 
     public boolean hasAttemptedAttack(UUID encounterId, UUID attacker) {
@@ -572,13 +407,13 @@ public final class EncounterAuthority {
             currentId(encounter), memberViews(encounter), encounter.round, encounter.environmentRemaining, encounter.region);
     }
 
-    private static Map<UUID, MemberView> memberViews(Encounter encounter) {
+    static Map<UUID, MemberView> memberViews(Encounter encounter) {
         Map<UUID, MemberView> members = new LinkedHashMap<>();
         encounter.members.forEach((id, member) -> members.put(id, member.view()));
         return members;
     }
 
-    private static UUID currentId(Encounter encounter) {
+    static UUID currentId(Encounter encounter) {
         return encounter.phase == EncounterPhase.ENDED
             || encounter.order.isEmpty() ? null : encounter.order.get(encounter.cursor);
     }
@@ -647,398 +482,66 @@ public final class EncounterAuthority {
         if (first == second) return firstId;
         if (!first.region.overlaps(second.region))
             throw new IllegalArgumentException("encounters do not have overlapping continuous regions");
-        return comparePriority(first, second) >= 0 ? firstId : secondId;
+        return encounterMerge.comparePriority(first, second) >= 0 ? firstId : secondId;
     }
 
     /** Finds the whole connected component before choosing a primary from one snapshot. */
     public MergePlan planMerge(UUID seedId) {
-        return planMergeWithProjection(seedId, null);
+        return encounterMerge.planMerge(seedId);
     }
 
     public MergePlan requestCausalMerge(UUID sourceId, UUID targetId) {
-        Encounter source = require(canonicalEncounterId(sourceId));
-        Encounter target = require(canonicalEncounterId(targetId));
-        if (source == target
-            || !source.region.dimension().equals(target.region.dimension()))
-            throw new IllegalArgumentException("causal merge requires two encounters in one dimension");
-        if (!source.causalMergeNeighbors.contains(target.id)) {
-            long sourceRevision = Math.addExact(source.structuralRevision, 1);
-            long targetRevision = Math.addExact(target.structuralRevision, 1);
-            source.causalMergeNeighbors.add(target.id);
-            target.causalMergeNeighbors.add(source.id);
-            source.structuralRevision = sourceRevision;
-            target.structuralRevision = targetRevision;
-        }
-        return planMerge(source.id);
+        return encounterMerge.requestCausalMerge(sourceId, targetId);
     }
 
     /** Detect additional sessions reached by a newly sampled, still provisional region. */
     public MergePlan planMergeProjected(UUID seedId, EncounterRegion projectedRegion) {
-        Objects.requireNonNull(projectedRegion);
-        return planMergeWithProjection(seedId, projectedRegion);
-    }
-
-    private MergePlan planMergeWithProjection(UUID seedId, EncounterRegion projectedRegion) {
-        Encounter seed = require(seedId);
-        if (projectedRegion != null && !seed.region.dimension().equals(projectedRegion.dimension()))
-            throw new IllegalArgumentException("projected region dimension differs from seed");
-        Set<UUID> component = new HashSet<>();
-        component.add(seedId);
-        boolean changed;
-        do {
-            changed = false;
-            for (Encounter candidate : encounters.values()) {
-                if (component.contains(candidate.id)) continue;
-                boolean adjacent = false;
-                for (UUID memberId : component) {
-                    EncounterRegion memberRegion = memberId.equals(seedId) && projectedRegion != null
-                        ? projectedRegion : encounters.get(memberId).region;
-                    if (memberRegion.overlaps(candidate.region)
-                        || encounters.get(memberId).causalMergeNeighbors.contains(candidate.id)) {
-                        adjacent = true;
-                        break;
-                    }
-                }
-                if (adjacent) {
-                    component.add(candidate.id);
-                    changed = true;
-                }
-            }
-        } while (changed);
-        if (component.size() < 2) throw new IllegalStateException("no overlapping encounter");
-        Map<UUID, Long> versions = new HashMap<>();
-        Map<UUID, Long> structuralRevisions = new HashMap<>();
-        UUID primary = null;
-        for (UUID id : component) {
-            Encounter candidate = encounters.get(id);
-            versions.put(id, candidate.version);
-            structuralRevisions.put(id, candidate.structuralRevision);
-            if (primary == null || comparePriority(candidate, encounters.get(primary)) > 0) primary = id;
-        }
-        Encounter primaryEncounter = encounters.get(primary);
-        long targetRound = primaryEncounter.phase == EncounterPhase.ENVIRONMENT
-            && primaryEncounter.environmentStepAuthorized
-            ? Math.addExact(primaryEncounter.round, 1) : primaryEncounter.round;
-        return new MergePlan(component, versions, structuralRevisions, primary, targetRound,
-            projectedRegion);
+        return encounterMerge.planMergeProjected(seedId, projectedRegion);
     }
 
     /** A canceled reservation also closes the captured entry: the world may already have run. */
     public boolean mergeWindowExpired(MergePlan plan) {
-        Objects.requireNonNull(plan);
-        Encounter primary = require(plan.primary());
-        return primary.round > plan.targetEnvironmentRound()
-            || primary.round == plan.targetEnvironmentRound() && primary.environmentStepAuthorized;
+        return encounterMerge.mergeWindowExpired(plan);
     }
 
     /** Retain the originally captured primary when only its environment entry was missed. */
     public MergePlan renewMergePlan(MergePlan plan) {
-        if (!mergeWindowExpired(plan)) throw new IllegalStateException("merge window has not expired");
-        if (!planMergeWithProjection(plan.primary(), plan.projectedRegion())
-            .encounters().equals(plan.encounters()))
-            throw new IllegalStateException("merge component changed");
-        Map<UUID, Long> versions = new HashMap<>();
-        for (UUID id : plan.encounters()) {
-            Encounter participant = require(id);
-            if (!Objects.equals(plan.structuralRevisions().get(id), participant.structuralRevision))
-                throw new IllegalStateException("merge participant changed");
-            versions.put(id, participant.version);
-        }
-        Encounter primary = require(plan.primary());
-        long nextEntry = primary.phase == EncounterPhase.ENVIRONMENT && primary.environmentStepAuthorized
-            ? Math.addExact(primary.round, 1) : primary.round;
-        return new MergePlan(plan.encounters(), versions, plan.structuralRevisions(),
-            plan.primary(), nextEntry, plan.projectedRegion());
+        return encounterMerge.renewMergePlan(plan);
     }
 
     /** Commit a captured connected component at its primary environment boundary. */
     public OperationRecord.Result commitMerge(MergePlan plan, EncounterRegion sampledRegion,
                                               UUID operationId, long serverTick) {
-        Objects.requireNonNull(plan);
-        Objects.requireNonNull(sampledRegion);
-        Objects.requireNonNull(operationId);
-        MergeReceipt previous = committedMerges.get(operationId);
-        if (previous != null) {
-            if (!previous.plan().equals(plan) || !sameRegion(previous.region(), sampledRegion)
-                || previous.serverTick() != serverTick)
-                throw new IllegalStateException("merge operation ID payload conflict");
-            return resultFor(previous.primary(), operationId);
-        }
-        Encounter primary = require(plan.primary());
-        if (!planMergeProjected(plan.primary(), sampledRegion).encounters().equals(plan.encounters())
-            || primary.phase != EncounterPhase.ENVIRONMENT || primary.environmentRemaining < 1
-            || primary.round != plan.targetEnvironmentRound() || primary.environmentStepAuthorized)
-            throw new IllegalStateException("merge is not at the captured environment boundary");
-        long nextVersion = Math.addExact(primary.version, 1);
-        long nextStructuralRevision = Math.addExact(primary.structuralRevision, 1);
-        long migratedEligibleRound = Math.addExact(primary.round, 1);
-        Map<UUID, Member> members = new LinkedHashMap<>(primary.members);
-        Set<Relation> hostile = new HashSet<>(primary.hostile);
-        Set<UUID> firstAttempts = new HashSet<>(primary.attackersWithRegisteredAttempt);
-        Map<UUID, OperationRecord.Result> finalResults = new HashMap<>(primary.operations.finalResults);
-        Map<UUID, Map<Integer, OperationRecord.Result>> stepResults = new HashMap<>(primary.operations.stepResults);
-        Map<UUID, OperationRecord.Snapshot> causes = new HashMap<>(primary.operations.causes);
-        Map<UUID, PermitState> permits = new HashMap<>(primary.permits);
-        Map<UUID, Integer> childrenByRoot = new HashMap<>(primary.operations.childrenByRoot);
-        Set<UUID> completedSteps = new HashSet<>(primary.completedEnvironmentSteps);
-        List<OperationRecord.Result> history = new ArrayList<>(primary.operations.history);
-        List<Encounter> sources = plan.encounters().stream().filter(id -> !id.equals(primary.id))
-            .sorted().map(this::require).toList();
-        long greatestRegionVersion = primary.region.version();
-        for (UUID id : plan.encounters()) {
-            Encounter participant = require(id);
-            if (!Objects.equals(plan.structuralRevisions().get(id), participant.structuralRevision)
-                || !participant.region.dimension().equals(primary.region.dimension())
-                || participant.authorizedEnvironmentStep != null || !participant.operations.pending.isEmpty())
-                throw new IllegalStateException("merge participant changed or has executing work");
-            greatestRegionVersion = Math.max(greatestRegionVersion, participant.region.version());
-        }
-        if (!sampledRegion.dimension().equals(primary.region.dimension())
-            || sampledRegion.version() <= greatestRegionVersion)
-            throw new IllegalArgumentException("merge requires a new region version in the same dimension");
-        if (causes.containsKey(operationId) || finalResults.containsKey(operationId)
-            || completedSteps.contains(operationId) || permits.containsKey(operationId))
-            throw new IllegalStateException("merge operation ID already used");
-        Map<UUID, Long> sourceVersions = new HashMap<>();
-        for (Encounter source : sources) {
-            sourceVersions.put(source.id, Math.addExact(source.version, 1));
-            for (var entry : source.members.entrySet())
-                if (members.putIfAbsent(entry.getKey(), entry.getValue()) != null)
-                    throw new IllegalStateException("member belongs to two merge participants");
-            hostile.addAll(source.hostile);
-            firstAttempts.addAll(source.attackersWithRegisteredAttempt);
-            mergeUnique(finalResults, source.operations.finalResults);
-            mergeUnique(stepResults, source.operations.stepResults);
-            mergeUnique(causes, source.operations.causes);
-            Map<UUID, PermitState> translatedPermits = new HashMap<>();
-            for (var entry : source.permits.entrySet()) {
-                PermitState original = entry.getValue();
-                PermitState translated = new PermitState(original.permit);
-                translated.used = original.used;
-                translated.effectiveValidThroughRound = original.effectiveValidThroughRound < source.round
-                    ? -1 : Math.addExact(primary.round, original.effectiveValidThroughRound - source.round);
-                translatedPermits.put(entry.getKey(), translated);
-            }
-            mergeUnique(permits, translatedPermits);
-            mergeUnique(childrenByRoot, source.operations.childrenByRoot);
-            for (UUID step : source.completedEnvironmentSteps)
-                if (!completedSteps.add(step)) throw new IllegalStateException("duplicate environment step ID");
-            history.addAll(source.operations.history);
-        }
-        if (causes.containsKey(operationId) || finalResults.containsKey(operationId)
-            || completedSteps.contains(operationId) || permits.containsKey(operationId))
-            throw new IllegalStateException("merge operation ID already used");
-        OperationRecord.Snapshot snapshot = new OperationRecord.Snapshot(operationId, null,
-            primary.id, primary.id, primary.id, null, serverTick, primary.version,
-            null, null, OperationRecord.Kind.MERGE, observationEpoch);
-        OperationRecord.Result result = new OperationRecord.Result(snapshot, 0,
-            OperationRecord.Outcome.COMPLETED, "connected encounters merged", 0, 0, nextVersion, true);
-        for (Encounter source : sources) {
-            View closed = new View(source.id, EncounterPhase.ENDED,
-                sourceVersions.get(source.id), null, source.order, null,
-                memberViews(source), source.operations.history, source.region, source.round);
-            for (Member member : source.members.values()) member.eligibleRound = migratedEligibleRound;
-            closedEncounters.put(source.id, closed);
-            encounters.remove(source.id);
-            mergedInto.put(source.id, primary.id);
-            for (UUID member : source.members.keySet()) membership.put(member, primary.id);
-        }
-        for (Encounter participant : encounters.values())
-            participant.causalMergeNeighbors.removeAll(plan.encounters());
-        primary.causalMergeNeighbors.clear();
-        primary.members.clear(); primary.members.putAll(members);
-        primary.hostile.clear(); primary.hostile.addAll(hostile);
-        primary.attackersWithRegisteredAttempt.clear();
-        primary.attackersWithRegisteredAttempt.addAll(firstAttempts);
-        primary.operations.finalResults.clear(); primary.operations.finalResults.putAll(finalResults);
-        primary.operations.stepResults.clear(); primary.operations.stepResults.putAll(stepResults);
-        primary.operations.causes.clear(); primary.operations.causes.putAll(causes);
-        primary.permits.clear(); primary.permits.putAll(permits);
-        primary.operations.childrenByRoot.clear(); primary.operations.childrenByRoot.putAll(childrenByRoot);
-        primary.completedEnvironmentSteps.clear(); primary.completedEnvironmentSteps.addAll(completedSteps);
-        primary.operations.history.clear(); primary.operations.history.addAll(history);
-        primary.operations.causes.put(operationId, snapshot);
-        primary.operations.finalResults.put(operationId, result);
-        primary.operations.stepResults.put(operationId, Map.of(0, result));
-        primary.operations.history.add(result);
-        primary.region = sampledRegion;
-        primary.version = nextVersion;
-        primary.structuralRevision = nextStructuralRevision;
-        committedMerges.put(operationId, new MergeReceipt(plan, sampledRegion, serverTick, primary.id));
-        return result;
-    }
-
-    private static <T> void mergeUnique(Map<UUID, T> destination, Map<UUID, T> source) {
-        for (var entry : source.entrySet())
-            if (destination.putIfAbsent(entry.getKey(), entry.getValue()) != null)
-                throw new IllegalStateException("duplicate operation identity in merge participants");
-    }
-
-    private static boolean sameRegion(EncounterRegion first, EncounterRegion second) {
-        return first.dimension().equals(second.dimension()) && first.discovery().equals(second.discovery())
-            && first.anchors().equals(second.anchors()) && first.radius() == second.radius()
-            && first.version() == second.version();
-    }
-
-    private int comparePriority(Encounter first, Encounter second) {
-        InitiativeRoll firstCurrent = priorityOf(first);
-        InitiativeRoll secondCurrent = priorityOf(second);
-        if (firstCurrent == null || secondCurrent == null) {
-            if (firstCurrent != null) return 1;
-            if (secondCurrent != null) return -1;
-        } else {
-            int initiative = Integer.compare(firstCurrent.initiative(), secondCurrent.initiative());
-            if (initiative != 0) return initiative;
-            int tieBreak = Integer.compare(secondCurrent.tieBreak(), firstCurrent.tieBreak());
-            if (tieBreak != 0) return tieBreak;
-        }
-        return second.id.compareTo(first.id);
-    }
-
-    private Member currentMember(Encounter encounter) {
-        if (encounter.phase == EncounterPhase.ENVIRONMENT || encounter.order.isEmpty()) return null;
-        return encounter.members.get(encounter.order.get(encounter.cursor));
-    }
-
-    private InitiativeRoll priorityOf(Encounter encounter) {
-        Member current = currentMember(encounter);
-        return current == null ? encounter.boundaryPriority
-            : new InitiativeRoll(current.initiative, current.tieBreak);
+        return encounterMerge.commitMerge(plan, sampledRegion, operationId, serverTick);
     }
 
     /** Issue a bounded damage capability while its causal operation is executing. */
     public void issueOutcomePermit(OutcomePermit permit) {
-        Objects.requireNonNull(permit);
-        UUID canonicalId = canonicalEncounterId(permit.encounterId());
-        Encounter encounter = require(canonicalId);
-        PermitState previous = encounter.permits.get(permit.id());
-        if (previous != null) {
-            if (!previous.permit.equals(permit)) throw new IllegalStateException("permit payload conflict");
-            return;
-        }
-        if (!canonicalId.equals(permit.encounterId()))
-            throw new IllegalStateException("merged source cannot issue a new permit");
-        OperationRecord.Snapshot parent = encounter.operations.pending.get(permit.parentId());
-        if (parent == null || (parent.kind() != OperationRecord.Kind.ATTACK
-            && parent.kind() != OperationRecord.Kind.DAMAGE
-            && parent.kind() != OperationRecord.Kind.INTERRUPT && parent.kind() != OperationRecord.Kind.END_TURN
-            && parent.kind() != OperationRecord.Kind.TRIGGERED && parent.kind() != OperationRecord.Kind.NATIVE_EFFECT
-            && parent.kind() != OperationRecord.Kind.USE_ITEM && parent.kind() != OperationRecord.Kind.ENVIRONMENT))
-            throw new IllegalStateException("permit requires an executing cause");
-        if (parent.kind() == OperationRecord.Kind.END_TURN
-            && (!permit.source().equals(parent.owner()) || !permit.targets().equals(Set.of(parent.owner()))))
-            throw new IllegalArgumentException("turn settlement permits only the finishing participant");
-        if (!encounter.members.keySet().containsAll(permit.targets()))
-            throw new IllegalArgumentException("permit target is not a member");
-        long nextVersion = Math.addExact(encounter.version, 1);
-        encounter.permits.put(permit.id(), new PermitState(permit));
-        encounter.version = nextVersion;
+        outcomePermits.issueOutcomePermit(permit);
     }
 
     public boolean revokeEffectPermit(UUID encounterId, UUID permitId) {
-        Encounter encounter = require(canonicalEncounterId(encounterId));
-        if (!encounter.permits.containsKey(permitId)) return false;
-        long nextVersion = Math.addExact(encounter.version, 1);
-        encounter.permits.remove(permitId);
-        encounter.version = nextVersion;
-        return true;
+        return outcomePermits.revokeEffectPermit(encounterId, permitId);
     }
 
     /** Capture before world execution. Duplicate IDs never authorize a second execution. */
     public boolean beginOperation(OperationRecord.Snapshot snapshot) {
-        return beginOperation(snapshot, null);
+        return operationAdmission.beginOperation(snapshot);
     }
 
     /** Finite child admission after server-owned reaction evidence has been resolved. No root-action bypass. */
     public boolean beginTriggeredOperation(OperationRecord.Snapshot snapshot, ExecutionRequest request) {
-        Objects.requireNonNull(request);
-        if (closedEncounters.containsKey(snapshot.encounterId())) {
-            var result = resultFor(snapshot.encounterId(), snapshot.operationId());
-            if (result == null || !result.snapshot().equals(snapshot))
-                throw new IllegalStateException("closed encounter trigger payload conflict");
-            return false;
-        }
-        var encounter = require(snapshot.encounterId());
-        var previous = encounter.operations.causes.get(snapshot.operationId());
-        if (previous != null) {
-            if (!previous.equals(snapshot)) throw new IllegalArgumentException("trigger operation payload conflict");
-            return false;
-        }
-        var parent = encounter.operations.pending.get(snapshot.parentId());
-        var definition = abilities.require(snapshot.intent());
-        boolean reaction = definition.cost().requiresReaction() || definition.cost().equals(ActionCost.FREE);
-        if (snapshot.kind() != OperationRecord.Kind.TRIGGERED || parent == null
-                || definition.activation() != AbilityDefinition.Activation.TRIGGERED
-                || !snapshot.operationId().equals(request.operation()) || !snapshot.owner().equals(request.actor())
-                || !snapshot.intent().equals(request.intent()) || !definition.cost().equals(request.cost())
-                || !definition.executor().equals(request.executor()) || !snapshot.intent().source().equals(request.evidence())
-                || !snapshot.encounterId().equals(request.encounter()) || request.encounterVersion() != encounter.version
-                || snapshot.encounterVersion() != encounter.version
-                || !Objects.equals(snapshot.observationEpoch(), parent.observationEpoch())
-                || observationEpoch != null && !observationEpoch.equals(snapshot.observationEpoch())
-                || !reaction && (!snapshot.owner().equals(parent.owner()) || !snapshot.owner().equals(currentId(encounter)))
-                || reaction && !snapshot.owner().equals(parent.owner()) && !snapshot.owner().equals(parent.target())
-                || !snapshot.owner().equals(snapshot.source())
-                || childDepth(encounter, parent) >= 8
-                || encounter.operations.childrenByRoot.getOrDefault(rootOf(encounter, parent), 0) >= 64) return false;
-        var member = encounter.members.get(snapshot.owner());
-        if (member == null || definition.cost().requiresAction() && !member.economy.hasAction()
-                || definition.cost().requiresReaction() && !member.economy.hasReaction()
-                || resourcePending(encounter, snapshot.owner(), definition.cost().resource())) return false;
-        long nextVersion = Math.addExact(encounter.version, 1);
-        if (definition.cost().commitPoint() == ActionCost.CommitPoint.LEGAL_ATTACK) {
-            if (definition.cost().requiresReaction()) member.economy.spendReaction();
-            else if (definition.cost().requiresAction()) member.economy.spendAction();
-        }
-        encounter.operations.childrenByRoot.merge(rootOf(encounter, parent), 1, Integer::sum);
-        encounter.operations.pending.put(snapshot.operationId(), snapshot); encounter.operations.causes.put(snapshot.operationId(), snapshot);
-        encounter.version = nextVersion;
-        return true;
-    }
-
-    /** Pending accepted-effect operations retain their claim without maintaining a second balance. */
-    private boolean resourcePending(Encounter encounter, UUID actor, ActionCost.Resource resource) {
-        if (resource != ActionCost.Resource.ACTION && resource != ActionCost.Resource.REACTION) return false;
-        return encounter.operations.pending.values().stream().anyMatch(operation -> operation.owner().equals(actor)
-                && operationCost(encounter, operation).resource() == resource
-                && operationCost(encounter, operation).commitPoint() == ActionCost.CommitPoint.ACCEPTED_EFFECT
-                && encounter.operations.stepResults.getOrDefault(operation.operationId(), Map.of()).isEmpty());
+        return operationAdmission.beginTriggeredOperation(snapshot, request);
     }
 
     /** Refund the action of a sustained use interrupted before it produced an effect. */
     public boolean refundUseAction(UUID encounterId, UUID owner) {
-        Encounter encounter = encounters.get(encounterId);
-        if (encounter == null) return false;
-        Member member = encounter.members.get(owner);
-        if (member == null || !member.economy.refundAction()) return false;
-        encounter.version = Math.addExact(encounter.version, 1);
-        return true;
+        return operationAdmission.refundUseAction(encounterId, owner);
     }
 
     /** Register a projectile's first causal attack during an authorized environment step. */
     public boolean beginCausalProjectileAttack(ProjectileOrigin origin, OperationRecord.Snapshot snapshot) {
-        Objects.requireNonNull(origin);
-        Objects.requireNonNull(snapshot);
-        Encounter encounter = require(snapshot.encounterId());
-        OperationRecord.Snapshot previous = encounter.operations.causes.get(snapshot.operationId());
-        if (previous != null) {
-            if (!previous.equals(snapshot)) throw new IllegalStateException("projectile operation payload conflict");
-            return false;
-        }
-        UUID principal = origin.ownerId() == null ? origin.projectileId() : origin.ownerId();
-        if (encounter.phase != EncounterPhase.ENVIRONMENT || encounter.authorizedEnvironmentStep == null
-            || snapshot.encounterVersion() != encounter.version || snapshot.parentId() != null
-            || snapshot.kind() != OperationRecord.Kind.ATTACK
-            || !principal.equals(snapshot.owner()) || !origin.projectileId().equals(snapshot.source())
-            || snapshot.target() == null || !encounter.members.containsKey(snapshot.target())
-            || snapshot.target().equals(principal) || !encounter.operations.pending.isEmpty()) return false;
-        long nextVersion = Math.addExact(encounter.version, 1);
-        encounter.operations.pending.put(snapshot.operationId(), snapshot);
-        encounter.operations.causes.put(snapshot.operationId(), snapshot);
-        if (encounter.members.containsKey(principal))
-            encounter.attackersWithRegisteredAttempt.add(principal);
-        encounter.version = nextVersion;
-        return true;
+        return causalAttacks.beginCausalProjectileAttack(origin, snapshot);
     }
 
     /**
@@ -1047,76 +550,18 @@ public final class EncounterAuthority {
      * charged one action, so the intrusion is never free and never queue-jumps the initiative order.
      */
     public boolean beginIntrusionAttack(OperationRecord.Snapshot snapshot) {
-        Objects.requireNonNull(snapshot);
-        if (closedEncounters.containsKey(snapshot.encounterId())) return false;
-        Encounter encounter = require(snapshot.encounterId());
-        OperationRecord.Snapshot previous = encounter.operations.causes.get(snapshot.operationId());
-        if (previous != null) {
-            if (!previous.equals(snapshot)) throw new IllegalStateException("intrusion operation payload conflict");
-            return false;
-        }
-        if (snapshot.encounterVersion() != encounter.version
-            || snapshot.parentId() != null
-            || snapshot.kind() != OperationRecord.Kind.ATTACK
-            || snapshot.source() == null || !snapshot.source().equals(snapshot.owner())
-            || snapshot.target() == null || snapshot.target().equals(snapshot.owner())
-            || !encounter.members.containsKey(snapshot.owner())
-            || !encounter.members.containsKey(snapshot.target())
-            || !encounter.operations.pending.isEmpty()
-            || (encounter.phase != EncounterPhase.ACTIVE && encounter.phase != EncounterPhase.CANDIDATE)) return false;
-        Member member = encounter.members.get(snapshot.owner());
-        long nextVersion = Math.addExact(encounter.version, 1);
-        Map<UUID, InitiativeRoll> rolls = encounter.phase == EncounterPhase.CANDIDATE
-            ? sampleInitiatives(encounter) : Map.of();
-        member.preserveSpentActionOnNextTurn = true;
-        boolean activated = encounter.phase == EncounterPhase.CANDIDATE;
-        if (encounter.phase == EncounterPhase.CANDIDATE) {
-            encounter.hostile.add(new Relation(snapshot.owner(), snapshot.target()));
-            activate(encounter, rolls);
-        }
-        encounter.operations.pending.put(snapshot.operationId(), snapshot);
-        encounter.operations.causes.put(snapshot.operationId(), snapshot);
-        encounter.attackersWithRegisteredAttempt.add(snapshot.owner());
-        encounter.version = nextVersion;
-        if (activated) notifyActorTurn(encounter);
-        return true;
+        return causalAttacks.beginIntrusionAttack(snapshot);
     }
 
     /** Charge one action to a member's next own turn; used by immediate out-of-turn settlements. */
     public void preserveActionOnNextTurn(UUID encounterId, UUID member) {
-        Member target = require(encounterId).members.get(member);
-        if (target != null) target.preserveSpentActionOnNextTurn = true;
+        causalAttacks.preserveActionOnNextTurn(encounterId, member);
     }
 
     /** A verified item launch may produce one bounded causal effect in an authorized environment step.
      * This grants no new action and does not debit the shooter's next turn. */
     public boolean beginCausalItemImpact(ProjectileOrigin origin, OperationRecord.Snapshot snapshot) {
-        Objects.requireNonNull(origin); Objects.requireNonNull(snapshot);
-        Encounter encounter = require(snapshot.encounterId());
-        var previous = encounter.operations.causes.get(snapshot.operationId());
-        if (previous != null) {
-            if (!previous.equals(snapshot)) throw new IllegalStateException("item impact payload conflict");
-            return false;
-        }
-        var launch = encounter.operations.finalResults.get(origin.rootOperationId());
-        if (!origin.launchVerified() || launch == null || launch.outcome() != OperationRecord.Outcome.COMPLETED
-            || launch.snapshot().kind() != OperationRecord.Kind.USE_ITEM
-            || !Objects.equals(origin.ownerId(),launch.snapshot().owner())
-            || !Objects.equals(snapshot.owner(),origin.ownerId())
-            || !Objects.equals(snapshot.source(),origin.projectileId())
-            || !Objects.equals(snapshot.parentId(),origin.rootOperationId())
-            || snapshot.kind() != OperationRecord.Kind.ENVIRONMENT
-            || snapshot.encounterVersion() != encounter.version
-            || encounter.phase != EncounterPhase.ENVIRONMENT || encounter.authorizedEnvironmentStep == null
-            || !encounter.operations.pending.isEmpty()) return false;
-        UUID root = rootOf(encounter,launch.snapshot());
-        if (root == null || encounter.operations.childrenByRoot.getOrDefault(root,0)>=64) return false;
-        long nextVersion = Math.addExact(encounter.version,1);
-        encounter.operations.pending.put(snapshot.operationId(),snapshot);
-        encounter.operations.causes.put(snapshot.operationId(),snapshot);
-        encounter.operations.childrenByRoot.merge(root,1,Integer::sum);
-        encounter.version=nextVersion;
-        return true;
+        return causalAttacks.beginCausalItemImpact(origin, snapshot);
     }
 
     /** Record an arrow collision that cannot be authorized, before vanilla applies its impact. */
@@ -1124,186 +569,30 @@ public final class EncounterAuthority {
                                                                 UUID ownerId, UUID projectileId,
                                                                 UUID targetId, long serverTick,
                                                                 String reason) {
-        return recordCausalProjectileContact(encounterId, operationId, ownerId, projectileId, targetId, serverTick,
-            OperationRecord.Outcome.REJECTED, reason);
+        return causalAttacks.rejectCausalProjectileEffect(encounterId, operationId, ownerId, projectileId, targetId, serverTick, reason);
     }
 
     /** A contact with no permitted world mutation still has an explicit observed outcome. */
     public OperationRecord.Result recordCausalProjectileContact(UUID encounterId, UUID operationId,
             UUID ownerId, UUID projectileId, UUID targetId, long serverTick, OperationRecord.Outcome outcome, String reason) {
-        if (outcome != OperationRecord.Outcome.COMPLETED && outcome != OperationRecord.Outcome.REJECTED)
-            throw new IllegalArgumentException("contact outcome");
-        Objects.requireNonNull(operationId);
-        Objects.requireNonNull(ownerId);
-        Objects.requireNonNull(projectileId);
-        Objects.requireNonNull(reason);
-        if (reason.isBlank()) throw new IllegalArgumentException("empty rejection reason");
-        Encounter encounter = require(encounterId);
-        OperationRecord.Result previous = encounter.operations.finalResults.get(operationId);
-        if (previous != null) {
-            OperationRecord.Snapshot prior = previous.snapshot();
-            if (prior.kind() != OperationRecord.Kind.ENVIRONMENT
-                || !prior.owner().equals(ownerId) || !projectileId.equals(prior.source())
-                || !Objects.equals(targetId, prior.target())
-                || previous.outcome() != outcome
-                || !previous.reason().equals(reason))
-                throw new IllegalStateException("projectile effect ID payload conflict");
-            return previous;
-        }
-        if (encounter.phase != EncounterPhase.ENVIRONMENT || encounter.authorizedEnvironmentStep == null
-            || !encounter.operations.pending.isEmpty() || encounter.operations.causes.containsKey(operationId))
-            throw new IllegalStateException("projectile rejection requires an environment step");
-        long nextVersion = Math.addExact(encounter.version, 1);
-        OperationRecord.Snapshot snapshot = new OperationRecord.Snapshot(operationId, null,
-            encounterId, ownerId, projectileId, targetId, serverTick, encounter.version,
-            null, null, OperationRecord.Kind.ENVIRONMENT, observationEpoch);
-        OperationRecord.Result result = new OperationRecord.Result(snapshot, 0,
-            outcome, reason, 0, 0, nextVersion, true);
-        encounter.operations.causes.put(operationId, snapshot);
-        encounter.operations.finalResults.put(operationId, result);
-        encounter.operations.stepResults.put(operationId, Map.of(0, result));
-        encounter.operations.history.add(result);
-        encounter.version = nextVersion;
-        return result;
+        return causalAttacks.recordCausalProjectileContact(encounterId, operationId, ownerId, projectileId, targetId, serverTick, outcome, reason);
     }
 
     /** Effect operations must present a server-issued capability. */
     public boolean beginOperation(OperationRecord.Snapshot snapshot, UUID permitId) {
-        return beginOperation(snapshot, permitId, false);
+        return operationAdmission.beginOperation(snapshot, permitId);
     }
 
     /** A plan may run one movement step, then its exact selected capability, sequentially. */
     public boolean beginPlanStep(OperationRecord.Snapshot snapshot) {
-        return beginOperation(snapshot, null, true);
-    }
-
-    private boolean beginOperation(OperationRecord.Snapshot snapshot, UUID permitId, boolean planStep) {
-        Objects.requireNonNull(snapshot);
-        if (closedEncounters.containsKey(snapshot.encounterId())) {
-            OperationRecord.Result previousResult = resultFor(snapshot.encounterId(), snapshot.operationId());
-            if (previousResult == null) throw new IllegalStateException("closed encounter has no such operation");
-            if (!previousResult.snapshot().equals(snapshot)) throw new IllegalStateException("operation payload conflict");
-            return false;
-        }
-        Encounter encounter = require(snapshot.encounterId());
-        OperationRecord.Snapshot previous = encounter.operations.causes.get(snapshot.operationId());
-        if (previous != null) {
-            if (!previous.equals(snapshot)) throw new IllegalStateException("operation payload conflict");
-            return false;
-        }
-        if (snapshot.encounterVersion() != encounter.version) return false;
-        OperationRecord.Snapshot plan = planStep ? encounter.operations.pending.get(snapshot.parentId()) : null;
-        if (planStep) {
-            if (plan == null || plan.kind() != OperationRecord.Kind.PLAN || permitId != null
-                || !plan.owner().equals(snapshot.owner()) || !plan.source().equals(snapshot.source())
-                || encounter.operations.pending.size() != 1
-                || snapshot.kind() != OperationRecord.Kind.MOVE && snapshot.kind() != abilities.require(plan.intent()).executionKind()
-                || !Objects.equals(snapshot.target(), snapshot.kind() == OperationRecord.Kind.MOVE ? null : plan.target())
-                || snapshot.kind() != OperationRecord.Kind.MOVE && !Objects.equals(snapshot.targetCell(), plan.targetCell()))
-                return false;
-            for (OperationRecord.Snapshot cause : encounter.operations.causes.values()) {
-                if (!plan.operationId().equals(cause.parentId())) continue;
-                if (cause.kind() != OperationRecord.Kind.MOVE || snapshot.kind() == OperationRecord.Kind.MOVE)
-                    return false;
-            }
-        }
-        if (snapshot.parentId() != null && !planStep) {
-            OperationRecord.Snapshot parent = encounter.operations.causes.get(snapshot.parentId());
-            UUID rootId = parent == null ? null : rootOf(encounter, parent);
-            PermitState permit = encounter.permits.get(permitId);
-            boolean damage = parent != null && permit != null
-                && (snapshot.kind() == OperationRecord.Kind.DAMAGE || snapshot.kind() == OperationRecord.Kind.NATIVE_EFFECT)
-                && (parent.kind() == OperationRecord.Kind.ATTACK || parent.kind() == OperationRecord.Kind.DAMAGE
-                    || parent.kind() == OperationRecord.Kind.INTERRUPT || parent.kind() == OperationRecord.Kind.TRIGGERED
-                    || (parent.kind() == OperationRecord.Kind.NATIVE_EFFECT || parent.kind() == OperationRecord.Kind.USE_ITEM
-                        || parent.kind() == OperationRecord.Kind.ENVIRONMENT) && encounter.operations.pending.containsKey(parent.operationId())
-                    || parent.kind() == OperationRecord.Kind.END_TURN && encounter.operations.pending.containsKey(parent.operationId())
-                        && snapshot.owner().equals(snapshot.source()) && snapshot.owner().equals(snapshot.target()))
-                && (snapshot.kind() != OperationRecord.Kind.NATIVE_EFFECT || encounter.operations.pending.containsKey(parent.operationId()))
-                && snapshot.owner().equals(parent.owner())
-                && permit.permit.parentId().equals(snapshot.parentId())
-                && permit.permit.source().equals(snapshot.source())
-                && permit.permit.targets().contains(snapshot.target())
-                && permit.permit.phases().contains(encounter.phase)
-                && encounter.round <= permit.effectiveValidThroughRound
-                && permit.used < permit.permit.maxUses()
-                && encounter.members.containsKey(snapshot.target());
-            boolean reaction = parent != null && snapshot.kind() == OperationRecord.Kind.INTERRUPT
-                && encounter.phase == EncounterPhase.ACTIVE && encounter.operations.pending.containsKey(parent.operationId())
-                && (parent.kind() == OperationRecord.Kind.ATTACK || parent.kind() == OperationRecord.Kind.DAMAGE)
-                && snapshot.owner().equals(parent.target()) && Objects.equals(snapshot.target(), parent.owner())
-                && encounter.members.containsKey(snapshot.owner())
-                && snapshot.owner().equals(snapshot.source())
-                && encounter.members.get(snapshot.owner()).economy.hasReaction()
-                && !resourcePending(encounter, snapshot.owner(), ActionCost.Resource.REACTION);
-            if ((!damage && !reaction) || (reaction && permitId != null)
-                || childDepth(encounter, parent) >= 8 || rootId == null
-                || encounter.operations.childrenByRoot.getOrDefault(rootId, 0) >= 64) return false;
-            long nextVersion = Math.addExact(encounter.version, 1);
-            if (reaction) encounter.members.get(snapshot.owner()).economy.spendReaction();
-            if (damage) permit.used++;
-            encounter.operations.childrenByRoot.merge(rootId, 1, Integer::sum);
-            encounter.operations.pending.put(snapshot.operationId(), snapshot);
-            encounter.operations.causes.put(snapshot.operationId(), snapshot);
-            encounter.version = nextVersion;
-            return true;
-        }
-        if (permitId != null || !encounter.members.containsKey(snapshot.owner())) return false;
-        if (encounter.phase != EncounterPhase.ACTIVE && encounter.phase != EncounterPhase.CANDIDATE) return false;
-        if (encounter.phase == EncounterPhase.CANDIDATE && snapshot.kind() != OperationRecord.Kind.ATTACK
-            && snapshot.kind() != OperationRecord.Kind.TURN_START
-            && snapshot.kind() != OperationRecord.Kind.END_TURN && snapshot.kind() != OperationRecord.Kind.MOVE
-            && snapshot.kind() != OperationRecord.Kind.DASH
-            && snapshot.kind() != OperationRecord.Kind.PLAN && !planStep) return false;
-        if ((!planStep && !encounter.operations.pending.isEmpty()) || snapshot.source() == null || !snapshot.source().equals(snapshot.owner())
-            || snapshot.kind() == OperationRecord.Kind.DAMAGE || snapshot.kind() == OperationRecord.Kind.NATIVE_EFFECT || snapshot.kind() == OperationRecord.Kind.INTERRUPT
-            || snapshot.kind() == OperationRecord.Kind.ENVIRONMENT || snapshot.kind() == OperationRecord.Kind.MERGE
-            || snapshot.kind() == OperationRecord.Kind.START || snapshot.kind() == OperationRecord.Kind.JOIN) return false;
-        if (!planStep && (snapshot.kind() == OperationRecord.Kind.PLACE || snapshot.kind() == OperationRecord.Kind.BREAK
-            || snapshot.kind() == OperationRecord.Kind.USE_ITEM || snapshot.kind() == OperationRecord.Kind.USE_BLOCK)) return false;
-        UUID current = encounter.order.get(encounter.cursor);
-        if (!snapshot.owner().equals(current)) return false;
-        if (snapshot.kind() == OperationRecord.Kind.TURN_START && (snapshot.target() != null
-                || snapshot.parentId() != null || snapshot.intent() != null
-                || !snapshot.operationId().equals(new TurnBoundary(encounter.id, encounter.round, current).operation())))
-            return false;
-        Member member = encounter.members.get(current);
-        if (snapshot.kind() == OperationRecord.Kind.ATTACK
-            && (snapshot.target() == null || !encounter.members.containsKey(snapshot.target())
-                || snapshot.target().equals(snapshot.owner()))) return false;
-        if (operationCost(encounter, snapshot).requiresAction() && !member.economy.hasAction()) return false;
-        if (snapshot.kind() == OperationRecord.Kind.PLAN && abilities.require(snapshot.intent()).cost().requiresAction()
-            && !member.economy.hasAction()) return false;
-        if (snapshot.kind() == OperationRecord.Kind.DASH)
-            Math.addExact(member.economy.movementTicks(), effectiveMovement(member));
-        long nextVersion = Math.addExact(encounter.version, 1);
-        Map<UUID, InitiativeRoll> initiativeRolls = encounter.phase == EncounterPhase.CANDIDATE
-            && snapshot.kind() == OperationRecord.Kind.ATTACK ? sampleInitiatives(encounter) : Map.of();
-        if (operationCost(encounter, snapshot).requiresAction()
-            && operationCost(encounter, snapshot).commitPoint() == ActionCost.CommitPoint.LEGAL_ATTACK) member.economy.spendAction();
-        if (snapshot.kind() == OperationRecord.Kind.DODGE) member.dodging = true;
-        if (snapshot.kind() == OperationRecord.Kind.DISENGAGE) member.disengaged = true;
-        if (snapshot.kind() == OperationRecord.Kind.DASH) member.economy.addMovement(effectiveMovement(member));
-        boolean activated = encounter.phase == EncounterPhase.CANDIDATE && snapshot.kind() == OperationRecord.Kind.ATTACK;
-        if (activated) {
-            encounter.hostile.add(new Relation(snapshot.owner(), snapshot.target()));
-            activate(encounter, initiativeRolls);
-            if (!snapshot.owner().equals(currentId(encounter)))
-                member.preserveSpentActionOnNextTurn = true;
-        }
-        encounter.operations.pending.put(snapshot.operationId(), snapshot);
-        encounter.operations.causes.put(snapshot.operationId(), snapshot);
-        if (snapshot.kind() == OperationRecord.Kind.ATTACK)
-            encounter.attackersWithRegisteredAttempt.add(snapshot.owner());
-        encounter.version = nextVersion;
-        if (activated) notifyActorTurn(encounter);
-        return true;
+        return operationAdmission.beginPlanStep(snapshot);
     }
 
     /** Durable pre-start rejection. It grants no operation permission and consumes no resource. */
     public OperationRecord.Result rejectPlan(OperationRecord.Snapshot snapshot, String reason) {
         return rejectPlan(snapshot, reason, ActionFailure.Details.REJECTED);
     }
+
     public OperationRecord.Result rejectPlan(OperationRecord.Snapshot snapshot, String reason, ActionFailure.Details failure) {
         Objects.requireNonNull(snapshot);
         if (snapshot.kind() != OperationRecord.Kind.PLAN || snapshot.parentId() != null)
@@ -1319,10 +608,7 @@ public final class EncounterAuthority {
         if (encounter.operations.causes.containsKey(snapshot.operationId())) throw new IllegalStateException("operation already registered");
         long version = Math.addExact(encounter.version, 1);
         var result = new OperationRecord.Result(snapshot, 0, OperationRecord.Outcome.REJECTED, reason, 0, 0, version, true, null, null, failure);
-        encounter.operations.causes.put(snapshot.operationId(), snapshot);
-        encounter.operations.history.add(result);
-        encounter.operations.stepResults.put(snapshot.operationId(), new HashMap<>(Map.of(0, result)));
-        encounter.operations.finalResults.put(snapshot.operationId(), result);
+        encounter.operations.recordTerminal(result);
         encounter.version = version;
         return result;
     }
@@ -1348,8 +634,7 @@ public final class EncounterAuthority {
     }
 
     public UUID beginCandidate(UUID id, EncounterRegion region, Set<UUID> members, RoundTime time) {
-        Objects.requireNonNull(time);
-        return beginCandidate(id, region, members, Map.of(), time);
+        return encounterMembership.beginCandidate(id, region, members, time);
     }
 
     public OperationRecord.Result publish(UUID encounterId, UUID operationId, int step,
@@ -1360,13 +645,13 @@ public final class EncounterAuthority {
         if (closedEncounters.containsKey(encounterId)) {
             for (OperationRecord.Result previous : closedEncounters.get(encounterId).results()) {
                 if (previous.snapshot().operationId().equals(operationId) && previous.step() == step)
-                    return matchingResult(previous, outcome, reason, movementTicks, damage, terminal, trace, conclusion, failure);
+                    return OperationLedger.matchingResult(previous, outcome, reason, movementTicks, damage, terminal, trace, conclusion, failure);
             }
             throw new IllegalStateException("closed encounter has no such step");
         }
         Encounter encounter = require(encounterId);
         OperationRecord.Result existingStep = encounter.operations.stepResults.getOrDefault(operationId, Map.of()).get(step);
-        if (existingStep != null) return matchingResult(existingStep, outcome, reason, movementTicks, damage, terminal, trace, conclusion, failure);
+        if (existingStep != null) return OperationLedger.matchingResult(existingStep, outcome, reason, movementTicks, damage, terminal, trace, conclusion, failure);
         if (encounter.operations.finalResults.containsKey(operationId)) throw new IllegalStateException("operation already terminal");
         if (step != encounter.operations.stepResults.getOrDefault(operationId, Map.of()).size())
             throw new IllegalStateException("out-of-order operation step");
@@ -1381,14 +666,14 @@ public final class EncounterAuthority {
             || encounter.operations.pending.size() != 1)) throw new IllegalStateException("turn changed during operation");
         long nextVersion = Math.addExact(encounter.version, 1);
         Map<UUID, InitiativeRoll> rolls = finishTurn && encounter.phase == EncounterPhase.CANDIDATE
-            && !encounter.hostile.isEmpty() ? sampleInitiatives(encounter) : Map.of();
+            && !encounter.hostile.isEmpty() ? turnScheduler.sampleInitiatives(encounter) : Map.of();
         OperationRecord.Result result = new OperationRecord.Result(snapshot, step, outcome, reason,
             movementTicks, damage, nextVersion, terminal, trace, conclusion, failure);
         boolean commitAction = snapshot.kind() != OperationRecord.Kind.PLAN
-            && operationCost(encounter, snapshot).commitPoint() == ActionCost.CommitPoint.ACCEPTED_EFFECT && step == 0
+            && operationAdmission.operationCost(encounter, snapshot).commitPoint() == ActionCost.CommitPoint.ACCEPTED_EFFECT && step == 0
             && (outcome == OperationRecord.Outcome.ACCEPTED || outcome == OperationRecord.Outcome.COMPLETED
                 || outcome == OperationRecord.Outcome.PARTIAL || outcome == OperationRecord.Outcome.UNKNOWN);
-        boolean reactionCost = operationCost(encounter, snapshot).requiresReaction();
+        boolean reactionCost = operationAdmission.operationCost(encounter, snapshot).requiresReaction();
         if (commitAction && (member == null || (reactionCost ? !member.economy.hasReaction() : !member.economy.hasAction())))
             throw new IllegalStateException("reserved action unavailable");
         if (terminal
@@ -1401,42 +686,14 @@ public final class EncounterAuthority {
         }
         if (member != null) member.economy.spendMovement(movementTicks);
         encounter.version = nextVersion;
-        encounter.operations.history.add(result);
-        encounter.operations.stepResults.computeIfAbsent(operationId, ignored -> new HashMap<>()).put(step, result);
-        if (terminal) {
-            encounter.operations.pending.remove(operationId);
-            encounter.operations.finalResults.put(operationId, result);
-            if (finishTurn) finishMemberTurnState(encounter, rolls);
-        }
+        encounter.operations.append(result);
+        if (finishTurn) turnScheduler.finishMemberTurnState(encounter, rolls);
         return result;
-    }
-
-    private static OperationRecord.Result matchingResult(OperationRecord.Result previous,
-                                                          OperationRecord.Outcome outcome, String reason,
-                                                          int movementTicks, float damage, boolean terminal,
-                                                          DamageTrace trace, ExecutionConclusion conclusion, ActionFailure.Details failure) {
-        if (previous.outcome() != outcome || !previous.reason().equals(reason)
-            || previous.actualMovementTicks() != movementTicks
-            || Float.compare(previous.actualDamage(), damage) != 0 || previous.terminal() != terminal
-            || !Objects.equals(previous.damageTrace(), trace) || !Objects.equals(previous.conclusion(), conclusion)
-            || !previous.failure().equals(failure))
-            throw new IllegalStateException("operation step payload conflict");
-        return previous;
     }
 
     /** Completes one member turn, including candidate hostility review; returns true on activation. */
     boolean endTurn(UUID encounterId, UUID owner) {
-        Encounter encounter = require(encounterId);
-        if (encounter.phase != EncounterPhase.CANDIDATE && encounter.phase != EncounterPhase.ACTIVE)
-            throw new IllegalStateException("not a member turn");
-        if (!owner.equals(encounter.order.get(encounter.cursor))) throw new IllegalStateException("not owner");
-        if (!encounter.operations.pending.isEmpty()) throw new IllegalStateException("action still executing");
-        long nextVersion = Math.addExact(encounter.version, 1);
-        Map<UUID, InitiativeRoll> rolls = encounter.phase == EncounterPhase.CANDIDATE
-            && !encounter.hostile.isEmpty() ? sampleInitiatives(encounter) : Map.of();
-        encounter.version = nextVersion;
-        boolean activated = finishMemberTurnState(encounter, rolls);
-        return activated;
+        return turnScheduler.endTurn(encounterId, owner);
     }
 
     /** Number of committed environment steps, independent of wall time and completed-ID archives. */
@@ -1447,281 +704,38 @@ public final class EncounterAuthority {
 
     /** One observed environmental callback. The scheduler step, not its original actor, is the authority. */
     public boolean beginEnvironmentEffect(OperationRecord.Snapshot snapshot, UUID step) {
-        Objects.requireNonNull(snapshot); Objects.requireNonNull(step);
-        var encounter = require(snapshot.encounterId());
-        var prior = encounter.operations.causes.get(snapshot.operationId());
-        if (prior != null) {
-            if (!prior.equals(snapshot)) throw new IllegalStateException("environment effect payload conflict");
-            return false;
-        }
-        if (snapshot.kind() != OperationRecord.Kind.ENVIRONMENT || snapshot.parentId() != null
-            || snapshot.source() == null || snapshot.sourceCell() == null
-            || encounter.phase != EncounterPhase.ENVIRONMENT || !step.equals(encounter.authorizedEnvironmentStep)
-            || !snapshot.owner().equals(currentId(encounter)) || encounter.members.containsKey(snapshot.owner())
-            || snapshot.encounterVersion() != encounter.version || !encounter.operations.pending.isEmpty()) return false;
-        long version = Math.addExact(encounter.version, 1);
-        encounter.operations.pending.put(snapshot.operationId(), snapshot);
-        encounter.operations.causes.put(snapshot.operationId(), snapshot);
-        encounter.version = version;
-        return true;
+        return turnScheduler.beginEnvironmentEffect(snapshot, step);
     }
 
     /** Reserve one named simulation step; only one may execute at a time. */
     public boolean authorizeEnvironmentStep(UUID encounterId, UUID stepId) {
-        Objects.requireNonNull(stepId);
-        Encounter encounter = require(encounterId);
-        if (encounter.completedEnvironmentSteps.contains(stepId)) return false;
-        if (encounter.phase != EncounterPhase.ENVIRONMENT || encounter.environmentRemaining < 1
-            || !encounter.operations.pending.isEmpty()) throw new IllegalStateException("not ready for environment simulation");
-        if (encounter.authorizedEnvironmentStep != null) {
-            if (encounter.authorizedEnvironmentStep.equals(stepId)) return false;
-            throw new IllegalStateException("another environment step is executing");
-        }
-        Math.addExact(encounter.environmentTime, 1); // Reject exhausted clocks before world authorization.
-        long nextVersion = Math.addExact(encounter.version, 1);
-        encounter.authorizedEnvironmentStep = stepId;
-        encounter.environmentStepAuthorized = true;
-        encounter.version = nextVersion;
-        return true;
+        return turnScheduler.authorizeEnvironmentStep(encounterId, stepId);
     }
 
     /** Abort a reserved step when no simulation was performed. */
     public boolean cancelEnvironmentStep(UUID encounterId, UUID stepId) {
-        Objects.requireNonNull(stepId);
-        Encounter encounter = require(encounterId);
-        if (!Objects.equals(encounter.authorizedEnvironmentStep, stepId)) return false;
-        long nextVersion = Math.addExact(encounter.version, 1);
-        encounter.authorizedEnvironmentStep = null;
-        encounter.version = nextVersion;
-        return true;
+        return turnScheduler.cancelEnvironmentStep(encounterId, stepId);
     }
 
     /** A world tick may already have changed the world when it fails. Keep that uncertainty
      *  under the reserved step ID without charging an environment budget. */
     public OperationRecord.Result failEnvironmentStep(UUID encounterId, UUID stepId,
                                                       long serverTick, String reason) {
-        Objects.requireNonNull(stepId);
-        Objects.requireNonNull(reason);
-        Encounter encounter = require(encounterId);
-        OperationRecord.Result previous = encounter.operations.finalResults.get(stepId);
-        if (previous != null) {
-            if (previous.outcome() != OperationRecord.Outcome.UNKNOWN || !previous.reason().equals(reason))
-                throw new IllegalStateException("environment step result conflict");
-            return previous;
-        }
-        if (!stepId.equals(encounter.authorizedEnvironmentStep)
-            || encounter.completedEnvironmentSteps.contains(stepId))
-            throw new IllegalStateException("environment step was not reserved");
-        long nextVersion = Math.addExact(encounter.version, 1);
-        // The encounter ID is the stable environment principal; no member owned this step.
-        OperationRecord.Snapshot snapshot = new OperationRecord.Snapshot(stepId, null,
-            encounterId, encounterId, null, null, serverTick, encounter.version,
-            null, null, OperationRecord.Kind.ENVIRONMENT, observationEpoch);
-        OperationRecord.Result result = new OperationRecord.Result(snapshot, 0,
-            OperationRecord.Outcome.UNKNOWN, reason, 0, 0, nextVersion, true);
-        encounter.authorizedEnvironmentStep = null;
-        encounter.completedEnvironmentSteps.add(stepId);
-        encounter.operations.causes.put(stepId, snapshot);
-        encounter.operations.finalResults.put(stepId, result);
-        encounter.operations.stepResults.computeIfAbsent(stepId, ignored -> new HashMap<>()).put(0, result);
-        encounter.operations.history.add(result);
-        encounter.version = nextVersion;
-        return result;
+        return turnScheduler.failEnvironmentStep(encounterId, stepId, serverTick, reason);
     }
 
     /** Caller supplies a stable ID for the simulation step it actually completed. */
     public boolean commitEnvironmentStep(UUID encounterId, UUID stepId) {
-        Objects.requireNonNull(stepId);
-        Encounter encounter = require(encounterId);
-        if (encounter.completedEnvironmentSteps.contains(stepId)) return false;
-        if (encounter.phase != EncounterPhase.ENVIRONMENT || encounter.environmentRemaining < 1)
-            throw new IllegalStateException("not an environment turn");
-        if (!stepId.equals(encounter.authorizedEnvironmentStep) || !encounter.operations.pending.isEmpty())
-            throw new IllegalStateException("environment step was not authorized or is still executing");
-        long nextVersion = Math.addExact(encounter.version, 1);
-        long nextRound = encounter.environmentRemaining == 1 ? Math.addExact(encounter.round, 1) : encounter.round;
-        long nextEnvironmentTime = Math.addExact(encounter.environmentTime, 1);
-        List<UUID> nextOrder = null;
-        if (encounter.environmentRemaining == 1) {
-            nextOrder = new ArrayList<>();
-            for (Member member : encounter.members.values())
-                if (member.eligibleRound <= nextRound) nextOrder.add(member.id);
-            sortMembers(encounter, nextOrder);
-            if (nextOrder.isEmpty()) throw new IllegalStateException("no eligible member for next round");
-            nextOrder.add(encounter.environment.id());
-        }
-        // The world step already executed. Commit the accounting and the version before the turn
-        // transition, so a failing boundary observer cannot leave mutated budgets under the old
-        // version (which a later abort would try to record as still-reserved and fail).
-        encounter.completedEnvironmentSteps.add(stepId);
-        encounter.authorizedEnvironmentStep = null;
-        encounter.environmentTime = nextEnvironmentTime;
-        encounter.version = nextVersion;
-        if (--encounter.environmentRemaining == 0) {
-            encounter.phase = encounter.hostile.isEmpty() ? EncounterPhase.CANDIDATE : EncounterPhase.ACTIVE;
-            encounter.round = nextRound;
-            encounter.order.clear();
-            encounter.order.addAll(nextOrder);
-            encounter.cursor = 0;
-            beginMemberTurn(encounter, encounter.members.get(encounter.order.get(encounter.cursor)));
-        }
-        return true;
+        return turnScheduler.commitEnvironmentStep(encounterId, stepId);
     }
 
     public Set<UUID> end(UUID encounterId) {
-        Encounter encounter = encounters.get(encounterId);
-        if (encounter == null) return Set.of();
-        Math.addExact(encounter.version, (long) encounter.operations.pending.size() + 1);
-        for (UUID operationId : pendingChildrenFirst(encounter).stream().map(OperationRecord.Snapshot::operationId).toList()) {
-            int step = encounter.operations.stepResults.getOrDefault(operationId, Map.of()).size();
-            publish(encounterId, operationId, step, OperationRecord.Outcome.UNKNOWN,
-                "encounter ended before world outcome was confirmed", 0, 0, true);
-        }
-        encounter.phase = EncounterPhase.ENDED;
-        encounter.version++;
-        closedEncounters.put(encounterId, view(encounterId));
-        encounters.remove(encounterId);
-        for (Encounter remaining : encounters.values())
-            if (remaining.causalMergeNeighbors.remove(encounterId))
-                remaining.structuralRevision = Math.addExact(remaining.structuralRevision, 1);
-        for (UUID member : encounter.members.keySet()) membership.remove(member);
-        return Set.copyOf(encounter.members.keySet());
+        return encounterMembership.end(encounterId);
     }
 
-    private Encounter require(UUID id) {
+    Encounter require(UUID id) {
         Encounter encounter = encounters.get(id);
         if (encounter == null) throw new IllegalArgumentException("unknown encounter " + id);
         return encounter;
-    }
-    private void activate(Encounter encounter, Map<UUID, InitiativeRoll> rolls) {
-        encounter.phase = EncounterPhase.ACTIVE;
-        for (Member member : encounter.members.values()) applyRoll(member, rolls.get(member.id));
-        buildOrder(encounter);
-    }
-    private void notifyActorTurn(Encounter encounter) {
-        actorTurnObserver.accept(new TurnBoundary(encounter.id, encounter.round, currentId(encounter)));
-    }
-    private InitiativeRoll sampleRoll() { return new InitiativeRoll(1 + random.nextInt(20), random.nextInt()); }
-    private Map<UUID, InitiativeRoll> sampleInitiatives(Encounter encounter) {
-        Map<UUID, InitiativeRoll> rolls = new HashMap<>();
-        for (Member member : encounter.members.values()) rolls.put(member.id, sampleRoll());
-        return rolls;
-    }
-    private void applyRoll(Member member, InitiativeRoll roll) {
-        member.initiative = roll.initiative();
-        member.tieBreak = roll.tieBreak();
-    }
-    private void reroll(Encounter encounter) {
-        Map<UUID, InitiativeRoll> rolls = sampleInitiatives(encounter);
-        encounter.order.clear();
-        for (Member member : encounter.members.values()) {
-            applyRoll(member, rolls.get(member.id));
-            encounter.order.add(member.id);
-        }
-        sortOrder(encounter);
-        encounter.cursor = 0;
-    }
-    private void buildOrder(Encounter encounter) {
-        encounter.order.clear();
-        for (Member member : encounter.members.values())
-            if (member.eligibleRound <= encounter.round) encounter.order.add(member.id);
-        sortOrder(encounter);
-        encounter.cursor = 0;
-    }
-    private static void sortMembers(Encounter encounter, List<UUID> order) {
-        var initiative = Comparator.<UUID>comparingInt(id -> encounter.members.get(id).initiative).reversed()
-                .thenComparingInt(id -> encounter.members.get(id).tieBreak).thenComparing(UUID::compareTo);
-        order.sort(Comparator.<UUID, UUID>comparing(id -> {
-            var leader = encounter.members.get(id).summoner;
-            return leader == null ? id : leader;
-        }, initiative).thenComparing(id -> encounter.members.get(id).summoner != null).thenComparing(UUID::compareTo));
-    }
-
-    private void sortOrder(Encounter encounter) {
-        encounter.order.remove(encounter.environment.id());
-        sortMembers(encounter, encounter.order);
-        encounter.order.add(encounter.environment.id());
-    }
-    private boolean finishMemberTurnState(Encounter encounter, Map<UUID, InitiativeRoll> rolls) {
-        if (encounter.phase == EncounterPhase.CANDIDATE && !encounter.hostile.isEmpty()) {
-            activate(encounter, rolls);
-            notifyActorTurn(encounter);
-            return true;
-        }
-        advanceCursorState(encounter);
-        return false;
-    }
-    private void advanceCursorState(Encounter encounter) {
-        Member finishing = encounter.members.get(encounter.order.get(encounter.cursor));
-        if (finishing != null) finishing.disengaged = false;
-        encounter.cursor++;
-        if (encounter.cursor >= encounter.order.size() - 1) {
-            enterEnvironment(encounter);
-        } else beginMemberTurn(encounter, encounter.members.get(encounter.order.get(encounter.cursor)));
-    }
-    private void enterEnvironment(Encounter encounter) {
-        if (encounter.order.size() > 1) {
-            Member previous = encounter.members.get(encounter.order.get(encounter.order.size() - 2));
-            if (previous != null) encounter.boundaryPriority = new InitiativeRoll(previous.initiative, previous.tieBreak);
-        }
-        encounter.cursor = encounter.order.size() - 1;
-        encounter.phase = EncounterPhase.ENVIRONMENT;
-        encounter.environmentRemaining = encounter.time.ticks();
-        encounter.environmentStepAuthorized = false;
-    }
-    private void beginMemberTurn(Encounter encounter, Member member) {
-        member.economy.reset(member.movementBudget);
-        if (member.preserveSpentActionOnNextTurn) {
-            member.economy.spendAction();
-            member.preserveSpentActionOnNextTurn = false;
-        }
-        member.dodging = false;
-        member.disengaged = false;
-        actorTurnObserver.accept(new TurnBoundary(encounter.id, encounter.round, member.id));
-        int penalty = member.movementBudget - effectiveMovement(member);
-        if (penalty > 0) member.economy.spendMovement(penalty);
-    }
-    private static List<OperationRecord.Snapshot> pendingChildrenFirst(Encounter encounter) {
-        return encounter.operations.pending.values().stream()
-            .sorted(Comparator.comparingInt((OperationRecord.Snapshot value) -> childDepth(encounter, value)).reversed())
-            .toList();
-    }
-
-    private ActionCost operationCost(Encounter encounter, OperationRecord.Snapshot snapshot) {
-        if (snapshot.kind() == OperationRecord.Kind.TRIGGERED) return abilities.require(snapshot.intent()).cost();
-        if (snapshot.kind() == OperationRecord.Kind.PLAN) return ActionCost.FREE;
-        if (snapshot.parentId() != null) {
-            var parent = encounter.operations.causes.get(snapshot.parentId());
-            if (parent != null && parent.kind() == OperationRecord.Kind.PLAN) {
-                // Approach movement has its own measured cost, independent of the chosen ability.
-                if (snapshot.kind() == OperationRecord.Kind.MOVE) return ActionCost.MOVE;
-                if (snapshot.kind() == abilities.require(parent.intent()).executionKind()) return abilities.require(parent.intent()).cost();
-                throw new IllegalStateException("plan step does not match ability definition");
-            }
-        }
-        return switch (snapshot.kind()) {
-            case ATTACK, DASH, DODGE, DISENGAGE, HELP -> ActionCost.ATTACK;
-            case MOVE -> ActionCost.MOVE;
-            case PLACE, BREAK, USE_ITEM -> ActionCost.USE;
-            default -> ActionCost.FREE;
-        };
-    }
-
-    private static int childDepth(Encounter encounter, OperationRecord.Snapshot parent) {
-        int depth = 1;
-        while (parent.parentId() != null) {
-            parent = encounter.operations.causes.get(parent.parentId());
-            if (parent == null) return Integer.MAX_VALUE;
-            depth++;
-        }
-        return depth;
-    }
-
-    private static UUID rootOf(Encounter encounter, OperationRecord.Snapshot parent) {
-        while (parent.parentId() != null) {
-            parent = encounter.operations.causes.get(parent.parentId());
-            if (parent == null) return null;
-        }
-        return parent.operationId();
     }
 }

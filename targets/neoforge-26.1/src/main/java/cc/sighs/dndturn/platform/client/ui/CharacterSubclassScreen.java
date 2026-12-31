@@ -17,7 +17,7 @@ public final class CharacterSubclassScreen extends CharacterChoiceScreen {
     }
 
     public static void receiveOpen(CharacterProtocol.SubclassOpen payload, IPayloadContext context) {
-        context.enqueueWork(() -> {
+        cc.sighs.dndturn.platform.client.ClientSession.enqueue(context, () -> {
             Minecraft minecraft = Minecraft.getInstance();
             if (minecraft.player != null && minecraft.level != null) {
                 minecraft.setScreen(new CharacterSubclassScreen(payload.page(), payload.json()));

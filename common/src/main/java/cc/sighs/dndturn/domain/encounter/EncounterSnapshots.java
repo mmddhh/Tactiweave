@@ -1,4 +1,5 @@
 package cc.sighs.dndturn.domain.encounter;
+
 import cc.sighs.dndturn.domain.encounter.operation.OperationRecord;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -22,7 +23,7 @@ final class EncounterSnapshots {
             List<EncounterStateSnapshot.MemberState> members = new ArrayList<>();
             for (Member member : encounter.members.values()) members.add(new EncounterStateSnapshot.MemberState(
                 member.id, member.initiative, member.tieBreak, member.eligibleRound,
-                member.economy.movementTicks(), member.movementBudget, member.economy.hasAction(),
+                member.economy.movementTicks(), member.movementBudget, member.economy.grant(), member.economy.hasAction(),
                 member.economy.hasReaction(), member.dodging, member.disengaged,
                 member.preserveSpentActionOnNextTurn, member.summoner));
             List<EncounterStateSnapshot.Hostility> hostile = encounter.hostile.stream()
@@ -86,16 +87,25 @@ final class EncounterSnapshots {
             for (EncounterStateSnapshot.MemberState value : state.members()) {
                 int budget = value.movementTicksPerTurn();
                 if (value.id() == null || value.eligibleRound() < 0 || value.movementTicks() < 0
-                    || value.movementTicks() > budget
+                    || value.grant() == null
                     || value.eligibleRound() > state.round() && value.eligibleRound() - state.round() != 1)
                     throw new IllegalArgumentException("invalid member snapshot");
                 Member member = new Member(value.id(), budget);
-                member.economy.restoreMovement(value.movementTicks());
                 member.initiative = value.initiative();
                 member.tieBreak = value.tieBreak();
                 member.eligibleRound = value.eligibleRound();
                 member.summoner = value.summoner();
                 if (!value.action()) member.economy.spendAction();
+                var dash = value.grant().operation();
+                if (dash != null) {
+                    var cause = state.causes().get(dash);
+                    if (cause == null || !dash.equals(cause.operationId()) || cause.kind() != OperationRecord.Kind.DASH
+                            || !value.id().equals(cause.owner()) || !value.id().equals(cause.source())
+                            || !(cause.equals(state.pending().get(dash))
+                                || state.history().stream().anyMatch(r -> r.terminal() && cause.equals(r.snapshot()))))
+                        throw new IllegalArgumentException("missing dash payment");
+                }
+                member.economy.restoreMovement(value.movementTicks(), value.grant());
                 if (!value.reaction()) member.economy.spendReaction();
                 member.dodging = value.dodging();
                 member.disengaged = value.disengaged();
@@ -131,22 +141,7 @@ final class EncounterSnapshots {
                     throw new IllegalArgumentException("invalid hostility snapshot");
                 encounter.hostile.add(new Relation(relation.source(), relation.target()));
             }
-            encounter.operations.history.addAll(state.history());
-            for (OperationRecord.Result result : state.history()) {
-                UUID operationId = result.snapshot().operationId();
-                if (encounter.operations.stepResults.computeIfAbsent(operationId, ignored -> new HashMap<>())
-                    .putIfAbsent(result.step(), result) != null)
-                    throw new IllegalArgumentException("duplicate result step snapshot");
-                if (result.terminal() && encounter.operations.finalResults.putIfAbsent(operationId, result) != null)
-                    throw new IllegalArgumentException("duplicate terminal result snapshot");
-            }
-            encounter.operations.pending.putAll(state.pending());
-            encounter.operations.causes.putAll(state.causes());
-            for (var entry : encounter.operations.pending.entrySet())
-                if (!entry.getKey().equals(entry.getValue().operationId())
-                    || !entry.getValue().equals(encounter.operations.causes.get(entry.getKey()))
-                    || encounter.operations.finalResults.containsKey(entry.getKey()))
-                    throw new IllegalArgumentException("invalid pending operation snapshot");
+            encounter.operations.restore(state);
             encounter.attackersWithRegisteredAttempt.addAll(state.attackersWithRegisteredAttempt());
             for (EncounterStateSnapshot.PermitState value : state.permits()) {
                 PermitState permit = new PermitState(value.permit());

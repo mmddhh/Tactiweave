@@ -1,4 +1,5 @@
 package cc.sighs.dndturn.platform.bootstrap;
+
 import cc.sighs.dndturn.platform.network.*;
 import static cc.sighs.dndturn.platform.network.EncounterProtocol.*;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
@@ -12,6 +13,7 @@ public final class PayloadRegistration {
         registrar.playToClient(CharacterProtocol.AsiOpen.TYPE, CharacterProtocol.AsiOpen.CODEC);
         registrar.playToClient(CharacterProtocol.SubclassOpen.TYPE, CharacterProtocol.SubclassOpen.CODEC);
         registrar.playToClient(CharacterProtocol.Reply.TYPE, CharacterProtocol.Reply.CODEC);
+        registrar.playToClient(ActionProtocol.SelectionResult.TYPE, ActionProtocol.SelectionResult.CODEC);
         registrar.playToClient(ActionProtocol.Options.TYPE, ActionProtocol.Options.CODEC);
         registrar.playToClient(ActionProtocol.Projection.TYPE, ActionProtocol.Projection.CODEC);
         registrar.playToClient(BodyState.TYPE, BodyState.STREAM_CODEC);

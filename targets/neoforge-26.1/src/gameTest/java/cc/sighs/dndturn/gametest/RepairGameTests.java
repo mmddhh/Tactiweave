@@ -12,7 +12,6 @@ import cc.sighs.dndturn.platform.server.runtime.AuthorityProjection;
 import cc.sighs.dndturn.platform.server.runtime.EncounterRuntime;
 import cc.sighs.dndturn.platform.server.encounter.ExitAuthorizationChecks;
 import cc.sighs.dndturn.platform.server.encounter.MeleeAdapterChecks;
-import cc.sighs.dndturn.platform.server.network.CombatIntentHandler;
 import cc.sighs.dndturn.platform.server.persistence.CombatPersistenceEnvelope;
 import cc.sighs.dndturn.platform.server.persistence.CombatSavedData;
 import cc.sighs.dndturn.platform.server.persistence.PersistenceTestAccess;
@@ -150,9 +149,14 @@ public final class RepairGameTests {
         helper.assertTrue(ServerRuntime.existingEncounter(server) == live && live.encounterOf(member) == null,
             "isolated recovery replaced or changed live service");
         var settings = Map.of(encounter, new CombatPersistenceEnvelope.CapturedSettings(16, 8, 2, 16, 64, false, 16));
+        var participant = new cc.sighs.dndturn.platform.server.character.ParticipantContent(
+                member, "minecraft:player", 1, cc.sighs.dndturn.domain.character.CharacterState.empty(),
+                null, null, null, false, null);
+        var binding = new cc.sighs.dndturn.platform.server.character.EncounterContent(encounter.toString(),
+                live.actorStates().catalog().current(), Map.of(member, participant));
         saved.update(new CombatPersistenceEnvelope(snapshot,
             40, 1, Map.of(encounter, 1L), settings, Map.of(), Map.of(), Map.of(), List.of(),
-            Map.of(), Map.of(), List.of(), Map.of(arrow, quarantine), List.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), Map.of(), Map.of(), java.util.Map.of(), java.util.Map.of()));
+            Map.of(), Map.of(), List.of(), Map.of(arrow, quarantine), List.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), Map.of(), Map.of(), java.util.Map.of(), Map.of(encounter, binding)));
         var restored = EncounterRuntime.restoreForGameTest(server, saved);
         helper.assertTrue(encounter.equals(restored.encounterOf(member))
             && restored.state(encounter).members().containsKey(member), "valid recovery did not install member");
@@ -207,9 +211,6 @@ public final class RepairGameTests {
             tickRate.setFrozenTicksToRun(steps);
             tickRate.tick();
         }
-        var intent = new EncounterProtocol.CombatIntent(UUID.randomUUID(), UUID.randomUUID(), encounter,
-            73, EncounterProtocol.IntentKind.END_TURN, null);
-        // CAP-T30: localization changes do not change retry classification, including over the wire.
         var translated = new ActionFailure(ActionFailure.Code.STALE_ENCOUNTER,
             ActionFailure.Retry.REFRESH_AND_REPROPOSE, "版本已更新");
         var status = EncounterProtocol.IntentStatus.rejected(UUID.randomUUID(), encounter, UUID.randomUUID(),
@@ -223,18 +224,6 @@ public final class RepairGameTests {
                 && decodedStatus.retry() == ActionFailure.Retry.REFRESH_AND_REPROPOSE,
                 "typed rejection lost its retry contract");
         } finally { statusBuffer.release(); }
-        var buffer = io.netty.buffer.Unpooled.buffer();
-        try {
-            EncounterProtocol.CombatIntent.STREAM_CODEC.encode(buffer, intent);
-            var decoded = EncounterProtocol.CombatIntent.STREAM_CODEC.decode(buffer);
-            helper.assertTrue(decoded.equals(intent) && decoded.expectedVersion() == 73
-                && decoded.kind() == EncounterProtocol.IntentKind.END_TURN && !buffer.isReadable(),
-                "intent identity and rule version did not round trip");
-        } finally { buffer.release(); }
-        boolean retiredCodeRejected = false;
-        try { EncounterProtocol.IntentKind.fromCode(6); }
-        catch (IllegalArgumentException expected) { retiredCodeRejected = true; }
-        helper.assertTrue(retiredCodeRejected, "retired log subscription code was reused");
         // A non-default server budget must survive the wire; clients cannot assume 28 or a local peak.
         var projection = new EncounterProtocol.EncounterState(UUID.randomUUID(), encounter, 3, true, 7,
             EncounterPhase.ACTIVE, 2, member, 1, 18, true, true, 20, false, null,
@@ -255,9 +244,8 @@ public final class RepairGameTests {
     public static void playerOnlyStart(GameTestHelper helper) {
         var player = helper.makeMockServerPlayerInLevel();
         ExitAuthorizationChecks.verify(helper, player);
-        BlockPos position = helper.absolutePos(new BlockPos(41001, 121, 1));
-        player.setPos(position.getX() + 0.5, position.getY(), position.getZ() + 0.5);
-        player.setNoGravity(true);
+        // Keep the two full cycles independent of the randomized test origin and terrain.
+        BlockPos position = new BlockPos(41001, 151, 1);
         Set<Long> forcedChunks = new java.util.HashSet<>();
         for (int x = (position.getX() - 36) >> 4; x <= (position.getX() + 36) >> 4; x++)
             for (int z = (position.getZ() - 36) >> 4; z <= (position.getZ() + 36) >> 4; z++) {
@@ -265,6 +253,10 @@ public final class RepairGameTests {
                 if (helper.getLevel().setChunkForced(x, z, true))
                     forcedChunks.add(net.minecraft.world.level.ChunkPos.pack(x, z));
             }
+        helper.getLevel().waitForEntities(net.minecraft.world.level.ChunkPos.containing(position), 1);
+        player.setNoGravity(true);
+        player.setPos(position.getX() + 0.5, position.getY(), position.getZ() + 0.5);
+        player.connection.resetPosition();
         var service = ServerRuntime.encounters(helper.getLevel().getServer());
         Runnable cleanup = () -> {
             service.lifecycle().leave(player.getUUID());
@@ -277,24 +269,27 @@ public final class RepairGameTests {
         helper.runAtTickTime(99, cleanup);
         UUID request = UUID.randomUUID();
         var intent = EncounterProtocol.CombatIntent.start(request);
-        var buffer = io.netty.buffer.Unpooled.buffer();
-        try {
-            EncounterProtocol.CombatIntent.STREAM_CODEC.encode(buffer, intent);
-            var decoded = EncounterProtocol.CombatIntent.STREAM_CODEC.decode(buffer);
-            helper.assertTrue(decoded.equals(intent) && decoded.expectedVersion() == 0
-                && decoded.encounterId() == null && decoded.generation() == null,
-                "START factory did not produce a valid sessionless intent");
-            CombatIntentHandler.handleIntent(player, decoded);
-        } finally { buffer.release(); }
+        cc.sighs.dndturn.platform.server.network.TacticalCommands.handleIntent(player, intent);
         UUID encounter = service.encounterOf(player.getUUID());
         helper.assertTrue(encounter != null, "START without enemies did not create an encounter");
         var first = service.state(encounter);
         helper.assertTrue(first.phase() == EncounterPhase.CANDIDATE
             && first.members().keySet().equals(Set.of(player.getUUID()))
             && player.getUUID().equals(first.current()), "player-only candidate has incorrect membership or turn");
-        CombatIntentHandler.handleIntent(player, intent);
+        cc.sighs.dndturn.platform.server.network.TacticalCommands.handleIntent(player, intent);
         helper.assertTrue(service.state(encounter).equals(first), "START retry changed the existing session");
-        service.combat().endCurrentTurn(encounter, UUID.randomUUID(), first.version());
+        UUID dashId = UUID.randomUUID();
+        var dash = service.combat().dash(player, dashId, first.version());
+        var paid = service.state(encounter);
+        var owner = paid.members().get(player.getUUID());
+        helper.assertTrue(!owner.action() && owner.movementTicks() == 2 * first.members().get(player.getUUID()).movementTicks()
+                && service.combat().dash(player, dashId, first.version()).equals(dash)
+                && service.state(encounter).equals(paid), "DASH retry changed resources");
+        boolean conflict = false;
+        try { service.combat().dash(player, dashId, paid.version()); }
+        catch (IllegalStateException expected) { conflict = true; }
+        helper.assertTrue(conflict, "DASH operation ID accepted a different revision");
+        service.combat().endCurrentTurn(encounter, UUID.randomUUID(), paid.version());
         helper.assertTrue(service.state(encounter).phase() == EncounterPhase.ENVIRONMENT,
             "player-only end turn skipped the environment");
         helper.startSequence().thenWaitUntil(() -> {

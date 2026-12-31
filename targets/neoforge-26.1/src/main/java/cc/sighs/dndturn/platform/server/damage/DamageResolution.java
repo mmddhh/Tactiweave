@@ -1,5 +1,9 @@
 package cc.sighs.dndturn.platform.server.damage;
+
 import cc.sighs.dndturn.domain.encounter.StateView;
+import cc.sighs.dndturn.application.action.DamageSettlement;
+import cc.sighs.dndturn.domain.mob.MobAction;
+import cc.sighs.dndturn.platform.server.character.SaveService;
 import cc.sighs.dndturn.domain.encounter.operation.DamageTrace;
 import cc.sighs.dndturn.domain.encounter.operation.ProjectileOrigin;
 import cc.sighs.dndturn.domain.resolution.AttackProfile;
@@ -25,30 +29,45 @@ import net.minecraft.world.item.ItemStack;
 
 /** Shared attack dice and immutable damage observation evidence. */
 public final class DamageResolution {
+    private final EncounterContentCache content;
+    public DamageResolution(EncounterContentCache content) { this.content = content; }
+
     private final Random attackRandom = new Random();
     private final Map<UUID, Random> gameTestAttackRandom = new HashMap<>();
 
-    public record Attack(AttackResolution.Plan plan, List<DamagePacket.Resolved> segments) {
+    public record Attack(DamageSettlement.Strike plan) {
+        public List<DamagePacket.Resolved> segments() { return plan.segments(); }
         public DamageTrace.DamageEvidence evidence(DamageTrace.DamageEvidence observation) {
-            return observation.withSegments(segments, null);
+            return observation.withSegments(plan.segments(), plan.save());
         }
     }
 
     public Attack resolveAttack(UUID encounter, LivingEntity target, int ac, int reduction, double damage,
             CombatRules.RollMode mode, DamageTrace captured, int attackBonus, AttackProfile profile) {
+        var launch = captured == null ? null : new CombatRules.AttackRoll(captured.firstDie(), captured.secondDie(),
+                captured.selectedDie(), captured.rollTotal(), captured.hit(), captured.critical());
+        return new Attack(DamageSettlement.resolve(new AttackResolution.Defense(ac, reduction), mode, attackBonus,
+                true, launch, damage, profile == null ? null : profile.damage(),
+                profile == null ? null : DefenseProfile.from(content.mob(encounter, target), profile.magical()),
+                random(encounter), null, 0, false));
+    }
+
+    public Attack resolveAction(UUID encounter, LivingEntity target, int ac, int reduction,
+                                CombatRules.RollMode mode, MobAction action) {
         var random = random(encounter);
-        int first = captured == null ? 1 + random.nextInt(20) : captured.firstDie();
-        int second = captured == null ? mode == CombatRules.RollMode.NORMAL ? first : 1 + random.nextInt(20) : captured.secondDie();
-        var dice = new AttackResolution.Dice(first, second);
-        var defense = new AttackResolution.Defense(ac, reduction);
-        var plan = AttackResolution.resolve(new AttackResolution.Input(
-                CombatRules.RULES_REVISION, defense, damage, mode, dice, attackBonus));
-        if (profile == null || !plan.roll().hit()) return new Attack(plan, List.of());
-        var mob = EncounterContentCache.server().mob(encounter, target);
-        var segments = profile.damage().resolve(DefenseProfile.from(mob, profile.magical()), random, null, 0, false);
-        int applied = segments.stream().mapToInt(DamagePacket.Resolved::applied).sum();
-        return new Attack(AttackResolution.resolve(new AttackResolution.Input(
-                CombatRules.RULES_REVISION, defense, applied, mode, dice, attackBonus)), segments);
+        return new Attack(DamageSettlement.resolve(new AttackResolution.Defense(ac, reduction), mode,
+                action.attackBonus(), action.kind() == MobAction.Kind.ATTACK, null, 0,
+                action.damage().isEmpty() ? null : new DamagePacket(action.damage()),
+                DefenseProfile.from(content.mob(encounter, target), action.magical()), random,
+                action.saveAbility() == null ? null : () -> {
+                    var check = SaveService.roll(target, action.saveAbility(), action.saveDc(), action.id(), random);
+                    return new DamagePacket.Save(check.die(), check.bonus(), check.dc(), check.success());
+                }, action.saveFrom(), action.halfOnSave()));
+    }
+
+    public static DamageSettlement.Observation observe(LivingEntity target, float health, float absorption,
+                                                        boolean accepted, boolean known) {
+        return DamageSettlement.observe(health, target.getHealth(), absorption, target.getAbsorptionAmount(), accepted, known);
     }
 
     public static DamageTrace attackTrace(UUID operationId, UUID targetId,
@@ -122,5 +141,4 @@ public final class DamageResolution {
     public Random random(UUID encounter) { return gameTestAttackRandom.getOrDefault(encounter, attackRandom); }
     public void seed(UUID encounter, Random random) { gameTestAttackRandom.put(encounter, random); }
     public void forget(UUID encounter) { gameTestAttackRandom.remove(encounter); }
-
 }

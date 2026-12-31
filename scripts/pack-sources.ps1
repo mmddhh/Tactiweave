@@ -15,7 +15,7 @@ param(
 
     # Sibling project files taken from $RepositoryRoot and placed at the archive root, next to
     # common/ and targets/. Names that do not exist are reported and skipped.
-    [string[]] $RootFile = @('build.gradle', 'gradle.properties', 'settings.gradle', 'AGENTS.md', 'AGENT.md'),
+    [string[]] $RootFile = @('build.gradle', 'gradle.properties', 'settings.gradle', 'AGENTS.md', 'README.md'),
 
     # Directory names skipped at any depth inside a packed directory. They hold build output, caches
     # or editor/VCS state that does not belong in a source archive.

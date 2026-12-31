@@ -3,7 +3,7 @@ package cc.sighs.dndturn.domain.resolution;
 import java.util.Objects;
 import java.util.Random;
 
-/** Version-independent rules from docs/dndrule.txt. Balancing inputs belong to callers. */
+/** Version-independent combat rules. Balancing inputs belong to callers. */
 public final class CombatRules {
     /** Captured with damage results; advance when the implemented rule semantics change. */
     public static final String RULES_REVISION = "0.9";

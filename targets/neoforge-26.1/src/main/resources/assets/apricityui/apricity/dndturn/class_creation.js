@@ -701,11 +701,9 @@ CLASS_FEATURES["wizard"] = {
 
 /* ------------------------------------------------------------------ page logic */
 
-var BUDGET = 27;
-var MIN_SCORE = 8;
-var MAX_SCORE = 15;
-var POINT_COST = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 };
-
+var BUDGET, MIN_SCORE, MAX_SCORE, POINT_COST;
+var CLASSES = [];
+var RACE_DATA = [];
 
 var ABILITIES = [
   { key: "str" }, { key: "dex" }, { key: "con" },
@@ -722,28 +720,7 @@ var TABS = [
 /* 子职元数据：该职业 子职选择等级 + 子职 ID 有序表。
  * 显示名由 id 的 path 生成键 subclass.dndclasses.<path>.name。
  * 只有选择等级 <= 1 的职业可在创建界面选择，其余仅作预览。 */
-var SUBCLASS_META = {
-  barbarian: { level: 3, ids: ["dndclasses:berserker", "dndclasses:totem_warrior"] },
-  bard: { level: 3, ids: ["dndclasses:lore", "dndclasses:valor"] },
-  cleric: { level: 1, ids: [
-    "dndclasses:knowledge", "dndclasses:life", "dndclasses:light", "dndclasses:nature",
-    "dndclasses:tempest", "dndclasses:trickery", "dndclasses:war"] },
-  druid: { level: 2, ids: ["dndclasses:land", "dndclasses:moon"] },
-  fighter: { level: 3, ids: ["dndclasses:champion", "dndclasses:battle_master", "dndclasses:eldritch_knight"] },
-  monk: { level: 3, ids: ["dndclasses:open_hand", "dndclasses:shadow", "dndclasses:four_elements"] },
-  paladin: { level: 3, ids: ["dndclasses:devotion", "dndclasses:ancients", "dndclasses:vengeance"] },
-  ranger: { level: 3, ids: ["dndclasses:hunter", "dndclasses:beast_master"] },
-  rogue: { level: 3, ids: ["dndclasses:thief", "dndclasses:assassin", "dndclasses:arcane_trickster"] },
-  sorcerer: { level: 1, ids: ["dndclasses:draconic_bloodline", "dndclasses:wild_magic"] },
-  warlock: { level: 1, ids: ["dndclasses:archfey", "dndclasses:fiend", "dndclasses:great_old_one"] },
-  wizard: { level: 2, ids: [
-    "dndclasses:abjuration", "dndclasses:conjuration", "dndclasses:divination", "dndclasses:enchantment",
-    "dndclasses:evocation", "dndclasses:illusion", "dndclasses:necromancy", "dndclasses:transmutation"] }
-};
-
-function subclassMeta(c) {
-  return SUBCLASS_META[c.key] || { level: 3, ids: [] };
-}
+function subclassMeta(c) { return c.subclasses; }
 
 function subclassNameKey(c, index) {
   var meta = subclassMeta(c);
@@ -760,138 +737,6 @@ function itemName(id) {
   return t("item." + ns + "." + path);
 }
 
-function eq(items) { return { items: items }; }
-
-function armorSet(prefix) {
-  return [prefix + "_helmet", prefix + "_chestplate", prefix + "_leggings", prefix + "_boots"];
-}
-
-
-var CLASSES = [
-  {
-    key: "barbarian", hitDie: "D12",
-    primaryKey: "class.dndclasses.barbarian.primary", primaryAbilities: ["str"],
-    saves: ["str", "con"],
-    armor: ["light", "medium", "shield"], weapons: ["martial", "simple"],
-    equipment: [
-      eq(["dndclasses:iron_greataxe", "dndclasses:iron_handaxe", "dndclasses:iron_handaxe"]),
-      eq(["dndclasses:iron_longsword"])
-    ]
-  },
-  {
-    key: "bard", hitDie: "D8",
-    primaryKey: "class.dndclasses.bard.primary", primaryAbilities: ["cha"],
-    saves: ["dex", "cha"],
-    armor: ["light"], weapons: ["hand_crossbow", "longsword", "rapier", "shortsword", "simple"],
-    equipment: [
-      eq(armorSet("dndclasses:iron_leather").concat(["dndclasses:iron_rapier", "dndclasses:iron_dagger"])),
-      eq(armorSet("dndclasses:iron_leather").concat(["dndclasses:iron_longsword", "dndclasses:iron_dagger"]))
-    ]
-  },
-  {
-    key: "cleric", hitDie: "D8",
-    primaryKey: "class.dndclasses.cleric.primary", primaryAbilities: ["wis"],
-    saves: ["wis", "cha"],
-    armor: ["light", "medium", "shield"], weapons: ["simple"],
-    equipment: [
-      eq(armorSet("dndclasses:iron_scale_mail").concat(["dndclasses:iron_mace", "minecraft:shield"])),
-      eq(armorSet("dndclasses:iron_scale_mail").concat(["dndclasses:iron_warhammer", "minecraft:shield"]))
-    ]
-  },
-  {
-    key: "druid", hitDie: "D8",
-    primaryKey: "class.dndclasses.druid.primary", primaryAbilities: ["wis"],
-    saves: ["int", "wis"],
-    armor: ["light", "medium", "shield_nonmetal"], weapons: ["simple", "scimitar", "quarterstaff", "sling"],
-    equipment: [
-      eq(armorSet("dndclasses:iron_leather").concat(["dndclasses:iron_quarterstaff"])),
-      eq(armorSet("dndclasses:iron_leather").concat(["dndclasses:iron_scimitar", "minecraft:shield"]))
-    ]
-  },
-  {
-    key: "fighter", hitDie: "D10",
-    primaryKey: "class.dndclasses.fighter.primary", primaryAbilities: ["str", "dex"],
-    saves: ["str", "con"],
-    armor: ["all", "shield"], weapons: ["martial", "simple"],
-    equipment: [
-      eq(armorSet("dndclasses:iron_chain_mail").concat(["minecraft:shield", "dndclasses:iron_longsword"])),
-      eq(armorSet("dndclasses:iron_chain_mail").concat(["dndclasses:iron_greatsword"]))
-    ]
-  },
-  {
-    key: "monk", hitDie: "D8",
-    primaryKey: "class.dndclasses.monk.primary", primaryAbilities: ["dex", "wis"],
-    saves: ["str", "dex"],
-    armor: ["none"], weapons: ["simple", "shortsword"],
-    equipment: [
-      eq(["dndclasses:iron_shortsword", "dndclasses:iron_dagger"]),
-      eq(["dndclasses:iron_quarterstaff"])
-    ]
-  },
-  {
-    key: "paladin", hitDie: "D10",
-    primaryKey: "class.dndclasses.paladin.primary", primaryAbilities: ["str", "cha"],
-    saves: ["wis", "cha"],
-    armor: ["all", "shield"], weapons: ["martial", "simple"],
-    equipment: [
-      eq(armorSet("dndclasses:iron_chain_mail").concat(["minecraft:shield", "dndclasses:iron_longsword"])),
-      eq(armorSet("dndclasses:iron_plate").concat(["dndclasses:iron_greatsword"]))
-    ]
-  },
-  {
-    key: "ranger", hitDie: "D10",
-    primaryKey: "class.dndclasses.ranger.primary", primaryAbilities: ["dex", "wis"],
-    saves: ["str", "dex"],
-    armor: ["light", "medium", "shield"], weapons: ["martial", "simple"],
-    equipment: [
-      eq(armorSet("dndclasses:iron_leather").concat(["dndclasses:iron_shortsword", "dndclasses:iron_longbow", "dndclasses:iron_arrow"])),
-      eq(armorSet("dndclasses:iron_leather").concat(["dndclasses:iron_shortsword", "dndclasses:iron_shortsword"]))
-    ]
-  },
-  {
-    key: "rogue", hitDie: "D8",
-    primaryKey: "class.dndclasses.rogue.primary", primaryAbilities: ["dex"],
-    saves: ["dex", "int"],
-    armor: ["light"], weapons: ["hand_crossbow", "longsword", "rapier", "shortsword", "simple"],
-    equipment: [
-      eq(armorSet("dndclasses:iron_leather").concat(["dndclasses:iron_rapier", "dndclasses:iron_shortbow", "dndclasses:iron_arrow"])),
-      eq(armorSet("dndclasses:iron_leather").concat(["dndclasses:iron_shortsword", "dndclasses:iron_shortsword"]))
-    ]
-  },
-  {
-    key: "sorcerer", hitDie: "D6",
-    primaryKey: "class.dndclasses.sorcerer.primary", primaryAbilities: ["cha"],
-    saves: ["con", "cha"],
-    armor: ["none"], weapons: ["dagger", "sling", "quarterstaff", "light_crossbow"],
-    equipment: [
-      eq(["dndclasses:iron_light_crossbow", "dndclasses:iron_dagger", "dndclasses:iron_bolt"]),
-      eq(["dndclasses:iron_quarterstaff", "dndclasses:iron_dagger"])
-    ]
-  },
-  {
-    key: "warlock", hitDie: "D8",
-    primaryKey: "class.dndclasses.warlock.primary", primaryAbilities: ["cha"],
-    saves: ["wis", "cha"],
-    armor: ["light"], weapons: ["simple"],
-    equipment: [
-      eq(["dndclasses:iron_light_crossbow", "dndclasses:iron_dagger", "dndclasses:iron_bolt"]),
-      eq(["dndclasses:iron_quarterstaff", "dndclasses:iron_dagger"])
-    ]
-  },
-  {
-    key: "wizard", hitDie: "D6",
-    primaryKey: "class.dndclasses.wizard.primary", primaryAbilities: ["int"],
-    saves: ["int", "wis"],
-    armor: ["none"], weapons: ["dagger", "sling", "quarterstaff", "light_crossbow"],
-    equipment: [
-      eq(["dndclasses:iron_quarterstaff", "dndclasses:iron_dagger"]),
-      eq(["dndclasses:iron_light_crossbow", "dndclasses:iron_dagger", "dndclasses:iron_bolt"])
-    ]
-  }
-];
-
-/* 语言中立的职业图标：内联 SVG，颜色继承 .seal 的 color（金色）。
- * 竖/横笔画用 rect 而非 line：AUI 的 Svg 渲染会跳过零面积的退化笔画。 */
 function svg(inner) {
   return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
     + 'stroke-linecap="round" stroke-linejoin="round">' + inner + '</svg>';
@@ -1519,7 +1364,7 @@ function commitCharacter() {
   var payload = {
     race: DND_RACE.race, subrace: DND_RACE.subrace,
     picks: DND_RACE.picks, class: c.key,
-    subclass: chosenSubclassId(c).replace("dndclasses:", "dndturn:"),
+    subclass: chosenSubclassId(c),
     abilities: state.abilities, kit: state.equipment
   };
 
@@ -1677,7 +1522,7 @@ function renderSheet(data) {
   var header = byId("sheet-header");
   if (!body) return;
   clearNode(body);
-  var c = findClass(data["class"]);
+  var c = data["class"] ? { key: data["class"], hitDie: data.hitDie, subclasses: data.subclasses } : null;
   if (header) header.innerHTML = t("screen.dndclasses.sheet.character");
 
   if (!c) {
@@ -1770,71 +1615,28 @@ function pollPageState() {
   if (data.mode === "sheet") {
     pageMode = "sheet";
     renderSheet(data);
-  } else if (!pageMode) {
+  } else if (data.mode === "create" && data.classes && data.races) {
+    CLASSES = data.classes;
+    RACE_DATA = data.races;
+    BUDGET = data.budget;
+    MIN_SCORE = data.minScore;
+    MAX_SCORE = data.maxScore;
+    POINT_COST = data.costs;
+    for (var i = 0; i < CLASSES.length; i++) {
+      CLASSES[i].primaryKey = "class.dndclasses." + CLASSES[i].key + ".primary";
+    }
+    state.selected = null;
+    for (var j = 0; j < ABILITIES.length; j++) state.abilities[ABILITIES[j].key] = MIN_SCORE;
     pageMode = "create";
     showCreateView();
+    initRace();
+    renderClassList();
+    renderDetail();
+    dndClassRefresh();
   }
 }
 
 /* ------------------------------------------------------------ race step */
-
-var RACE_DATA = [
-  { key: "dwarf", speed: 25, size: "medium", subraces: [
-    { key: "hill_dwarf", asi: { con: 2, wis: 1 }, asiChoice: 0, speed: 25,
-      traits: ["darkvision_60", "dwarf_resilience", "stonecunning", "dwarf_combat_training", "tool_proficiency"] },
-    { key: "mountain_dwarf", asi: { con: 2, str: 2 }, asiChoice: 0, speed: 25,
-      traits: ["darkvision_60", "dwarf_resilience", "stonecunning", "dwarf_combat_training", "dwarf_armor_training"] }
-  ]},
-  { key: "elf", speed: 30, size: "medium", subraces: [
-    { key: "high_elf", asi: { dex: 2, int: 1 }, asiChoice: 0, speed: 30,
-      traits: ["darkvision_60", "keen_senses", "fey_ancestry", "trance", "elf_weapon_training", "high_elf_cantrip"] },
-    { key: "wood_elf", asi: { dex: 2, wis: 1 }, asiChoice: 0, speed: 35,
-      traits: ["darkvision_60", "keen_senses", "fey_ancestry", "trance", "elf_weapon_training", "fleet_of_foot", "mask_of_the_wild"] },
-    { key: "dark_elf", asi: { dex: 2, cha: 1 }, asiChoice: 0, speed: 30,
-      traits: ["superior_darkvision_120", "sunlight_sensitivity", "drow_magic", "keen_senses", "fey_ancestry", "trance"] }
-  ]},
-  { key: "halfling", speed: 25, size: "small", subraces: [
-    { key: "lightfoot", asi: { dex: 2, cha: 1 }, asiChoice: 0, speed: 25,
-      traits: ["lucky", "brave", "halfling_nimbleness"] },
-    { key: "stout", asi: { dex: 2, con: 1 }, asiChoice: 0, speed: 25,
-      traits: ["lucky", "brave", "halfling_nimbleness", "stout_resilience"] }
-  ]},
-  { key: "human", speed: 30, size: "medium", subraces: [
-    { key: "standard_human", asi: { str: 1, dex: 1, con: 1, int: 1, wis: 1, cha: 1 }, asiChoice: 0, speed: 30, traits: [] },
-    { key: "variant_human", asi: {}, asiChoice: 2, speed: 30, traits: ["skill_versatility", "feat"] }
-  ]},
-  { key: "dragonborn", speed: 30, size: "medium", subraces: [
-    { key: "dragonborn", asi: { str: 2, cha: 1 }, asiChoice: 0, speed: 30,
-      traits: ["draconic_ancestry", "breath_weapon", "damage_resistance"] }
-  ]},
-  { key: "gnome", speed: 25, size: "small", subraces: [
-    { key: "forest_gnome", asi: { int: 2, dex: 1 }, asiChoice: 0, speed: 25,
-      traits: ["darkvision_60", "gnome_cunning", "natural_illusionist"] },
-    { key: "rock_gnome", asi: { int: 2, con: 1 }, asiChoice: 0, speed: 25,
-      traits: ["darkvision_60", "gnome_cunning", "artificers_lore", "tinker"] }
-  ]},
-  { key: "half_elf", speed: 30, size: "medium", subraces: [
-    { key: "half_elf", asi: { cha: 2 }, asiChoice: 2, speed: 30,
-      traits: ["darkvision_60", "fey_ancestry", "skill_versatility"] }
-  ]},
-  { key: "half_orc", speed: 30, size: "medium", subraces: [
-    { key: "half_orc", asi: { str: 2, con: 1 }, asiChoice: 0, speed: 30,
-      traits: ["darkvision_60", "menacing", "relentless_endurance", "savage_attacks"] }
-  ]},
-  { key: "tiefling", speed: 30, size: "medium", subraces: [
-    { key: "tiefling", asi: { cha: 2, int: 1 }, asiChoice: 0, speed: 30,
-      traits: ["darkvision_60", "hellish_resistance", "infernal_legacy"] }
-  ]}
-];
-(function () {
-  var colors = ["black", "blue", "brass", "bronze", "copper", "gold", "green", "red", "silver", "white"];
-  for (var i = 0; i < colors.length; i++) {
-    RACE_DATA[4].subraces.push({
-      key: colors[i], asi: { str: 2, cha: 1 }, asiChoice: 0, speed: 30,
-      traits: ["draconic_ancestry", "breath_weapon", "damage_resistance", "draconic_" + colors[i]]
-    });
-  }
-})();
 
 var raceState = { race: null, subrace: null, picks: [] };
 var raceBound = false;
@@ -1855,13 +1657,7 @@ function raceFindSub(race, key) {
 }
 
 function racePattern(sub) {
-  var values = [];
-  if (!sub) return values;
-  var keys = Object.keys(sub.asi || {});
-  for (var i = 0; i < keys.length; i++) values.push(sub.asi[keys[i]]);
-  for (var j = 0; j < (sub.asiChoice || 0); j++) values.push(1);
-  values.sort(function (a, b) { return b - a; });
-  return values;
+  return sub ? sub.bonuses.slice() : [];
 }
 
 function raceResetPicks(sub) {
@@ -2105,25 +1901,10 @@ function init() {
     if (action) action.value = "subclass";
   });
 
-  initRace();
-  renderClassList();
-  renderDetail();
-  renderAbility();
-  updateFooterSummary();
-  refreshConfirmState();
-
   enterLoading();
   pollPageState();
   if (typeof setInterval === "function") {
     setInterval(pollPageState, 150);
-  }
-  if (typeof setTimeout === "function") {
-    setTimeout(function () {
-      if (!pageMode) {
-        pageMode = "create";
-        showCreateView();
-      }
-    }, 1500);
   }
 }
 

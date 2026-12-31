@@ -1,395 +1,160 @@
 {
   "minecraft:creeper": {
     "actions": [],
-    "traits": [
-      "易爆：受火焰伤害后第二个回合开始爆炸"
-    ],
-    "checks": [
-      "proximity_fuse"
-    ]
+    "checks": ["proximity_fuse"],
+    "setup": {"budget": 25, "distance": 3, "water": false, "fuse": true}
   },
   "minecraft:drowned": {
-    "actions": [
-      "bash"
-    ],
-    "traits": [
-      "水陆两栖",
-      "不死坚韧",
-      "感染"
-    ],
-    "checks": [
-      "amphibious_movement"
-    ]
+    "actions": ["bash"],
+    "setup": {"budget": 20, "distance": 0.95, "water": false}
   },
   "minecraft:husk": {
-    "actions": [
-      "bash"
-    ],
-    "traits": [
-      "不死坚韧",
-      "感染"
-    ],
-    "checks": []
+    "actions": ["bash"],
+    "setup": {"budget": 20, "distance": 0.95, "water": false}
   },
   "minecraft:phantom": {
-    "actions": [
-      "bite"
-    ],
-    "traits": [
-      "飞出触及范围不引发借机攻击"
-    ],
-    "checks": [
-      "flying_approach"
-    ]
+    "actions": ["bite"],
+    "setup": {"budget": 60, "distance": 0.95, "water": false}
   },
   "minecraft:silverfish": {
-    "actions": [
-      "bite"
-    ],
-    "traits": [
-      "至少一个未失能蠹虫在目标5尺内时攻击有优势"
-    ],
-    "checks": []
+    "actions": ["bite"],
+    "setup": {"budget": 30, "distance": 0.95, "water": false}
   },
   "minecraft:enderman": {
-    "actions": [
-      "slam"
-    ],
-    "traits": [
-      "惧水",
-      "维度行者"
-    ],
-    "checks": [
-      "projectile_reaction",
-      "bonus_teleport",
-      "forced_teleport"
-    ]
+    "actions": ["slam"],
+    "setup": {"budget": 30, "distance": 0.95, "water": false}
   },
   "minecraft:slime": {
-    "actions": [
-      "slam"
-    ],
-    "traits": [
-      "分裂"
-    ],
-    "checks": [
-      "jump",
-      "split_before_immunity"
-    ]
+    "actions": ["slam"],
+    "setup": {"budget": 0, "distance": 1.5, "water": false}
   },
   "minecraft:spider": {
-    "actions": [
-      "bite"
-    ],
-    "traits": [
-      "蛛行",
-      "蛛网感知",
-      "蛛网行者"
-    ],
-    "checks": []
+    "actions": ["bite"],
+    "setup": {"budget": 40, "distance": 0.95, "water": false}
   },
   "minecraft:cave_spider": {
-    "actions": [
-      "bite"
-    ],
-    "traits": [
-      "蛛行",
-      "蛛网感知",
-      "蛛网行者"
-    ],
-    "checks": [
-      "venom_stabilization",
-      "web_sense",
-      "ceiling"
-    ]
+    "actions": ["bite"],
+    "checks": ["venom_stabilization"],
+    "setup": {"budget": 40, "distance": 0.95, "water": false}
   },
   "minecraft:stray": {
-    "actions": [
-      "arrow"
-    ],
-    "traits": [],
-    "checks": [
-      "long_range"
-    ]
+    "actions": ["arrow"],
+    "setup": {"budget": 30, "distance": 1.6, "water": false, "bow": true}
   },
   "minecraft:skeleton": {
-    "actions": [
-      "arrow"
-    ],
-    "traits": [],
-    "checks": [
-      "ammunition",
-      "long_range"
-    ]
+    "actions": ["arrow"],
+    "checks": ["ammunition"],
+    "setup": {"budget": 30, "distance": 1.6, "water": false, "bow": true, "ammo": true}
   },
   "minecraft:vex": {
-    "actions": [
-      "slash"
-    ],
-    "traits": [
-      "可穿过生物和物件",
-      "飞出触及范围不引发借机攻击"
-    ],
-    "checks": [
-      "inside_block_force"
-    ]
+    "actions": ["slash"],
+    "setup": {"budget": 50, "distance": 0.7, "water": false, "hover": true}
   },
   "minecraft:vindicator": {
-    "actions": [
-      "axe"
-    ],
-    "traits": [],
-    "checks": []
+    "actions": ["axe"],
+    "setup": {"budget": 35, "distance": 0.95, "water": false}
   },
   "minecraft:witch": {
-    "actions": [
-      "potion"
-    ],
-    "traits": [],
-    "checks": [
-      "instant_damage_potion",
-      "recharge"
-    ]
+    "actions": ["potion"],
+    "setup": {"budget": 30, "distance": 3, "water": false}
   },
   "minecraft:zombie": {
-    "actions": [
-      "bash"
-    ],
-    "traits": [
-      "不死坚韧",
-      "感染"
-    ],
-    "checks": []
+    "actions": ["bash"],
+    "setup": {"budget": 20, "distance": 0.95, "water": false}
   },
   "minecraft:zombie_villager": {
-    "actions": [
-      "bash"
-    ],
-    "traits": [
-      "不死坚韧",
-      "感染"
-    ],
-    "checks": []
+    "actions": ["bash"],
+    "setup": {"budget": 20, "distance": 0.95, "water": false}
   },
   "minecraft:bogged": {
-    "actions": [
-      "arrow"
-    ],
-    "traits": [],
-    "checks": []
+    "actions": ["arrow"],
+    "setup": {"budget": 30, "distance": 1.6, "water": false, "bow": true}
   },
   "minecraft:parched": {
-    "actions": [
-      "arrow"
-    ],
-    "traits": [],
-    "checks": []
+    "actions": ["arrow"],
+    "setup": {"budget": 30, "distance": 1.6, "water": false, "bow": true}
   },
   "minecraft:creaking": {
-    "actions": [
-      "bash"
-    ],
-    "traits": [
-      "木头人",
-      "嘎枝之心"
-    ],
-    "checks": [
-      "gaze_exclusion",
-      "heart_particles"
-    ]
+    "actions": ["bash"],
+    "traits": ["木头人"],
+    "checks": ["gaze_exclusion"],
+    "setup": {"budget": 35, "distance": 0.95, "water": false, "brain": true, "gaze": true}
   },
   "minecraft:pillager": {
-    "actions": [
-      "crossbow"
-    ],
-    "traits": [],
-    "checks": []
+    "actions": ["crossbow"],
+    "setup": {"budget": 30, "distance": 1.6, "water": false, "bow": true, "crossbow": true}
   },
   "minecraft:ravager": {
-    "actions": [
-      "gore"
-    ],
-    "traits": [],
-    "checks": []
+    "actions": ["gore"],
+    "setup": {"budget": 35, "distance": 1.5, "water": false}
   },
   "minecraft:warden": {
-    "actions": [
-      "slam",
-      "sonic_boom"
-    ],
-    "traits": [
-      "循声辩位"
-    ],
-    "checks": [
-      "sniff",
-      "silence",
-      "sonic_recharge"
-    ]
+    "actions": ["slam", "sonic_boom"],
+    "traits": ["循声辩位"],
+    "checks": ["silence"],
+    "setup": {"budget": 30, "distance": 0.95, "water": false, "brain": true, "sound": true}
   },
   "minecraft:blaze": {
-    "actions": [
-      "slam",
-      "fireball_volley"
-    ],
-    "traits": [
-      "火焰本源"
-    ],
-    "checks": [
-      "water",
-      "snowball"
-    ]
+    "actions": ["slam", "fireball_volley"],
+    "setup": {"budget": 30, "distance": 0.95, "water": false}
   },
   "minecraft:ghast": {
-    "actions": [
-      "fireball",
-      "burst"
-    ],
-    "traits": [],
-    "checks": []
+    "actions": ["fireball", "burst"],
+    "setup": {"budget": 25, "distance": 3, "water": false}
   },
   "minecraft:magma_cube": {
-    "actions": [
-      "slam"
-    ],
-    "traits": [
-      "分裂"
-    ],
-    "checks": [
-      "jump",
-      "split_before_immunity"
-    ]
+    "actions": ["slam"],
+    "setup": {"budget": 0, "distance": 1.5, "water": false}
   },
   "minecraft:piglin_brute": {
-    "actions": [
-      "axe"
-    ],
-    "traits": [],
-    "checks": []
+    "actions": ["axe"],
+    "setup": {"budget": 35, "distance": 0.95, "water": false, "brain": true}
   },
   "minecraft:wither_skeleton": {
-    "actions": [
-      "sword"
-    ],
-    "traits": [],
-    "checks": []
+    "actions": ["sword"],
+    "setup": {"budget": 30, "distance": 0.95, "water": false}
   },
   "minecraft:piglin": {
-    "actions": [
-      "weapon",
-      "crossbow"
-    ],
-    "traits": [],
-    "checks": [
-      "equipment_selection"
-    ]
+    "actions": ["weapon", "crossbow"],
+    "checks": ["equipment_selection"],
+    "setup": {"budget": 30, "distance": 1.6, "water": false, "brain": true, "bow": true, "crossbow": true}
   },
   "minecraft:hoglin": {
-    "actions": [
-      "gore"
-    ],
-    "traits": [
-      "远离诡异菌"
-    ],
-    "checks": []
+    "actions": ["gore"],
+    "setup": {"budget": 30, "distance": 1.5, "water": false, "brain": true}
   },
   "minecraft:zoglin": {
-    "actions": [
-      "gore"
-    ],
-    "traits": [
-      "远离诡异菌"
-    ],
-    "checks": []
+    "actions": ["gore"],
+    "setup": {"budget": 30, "distance": 1.5, "water": false, "brain": true}
   },
   "minecraft:endermite": {
-    "actions": [
-      "bite"
-    ],
-    "traits": [],
-    "checks": []
+    "actions": ["bite"],
+    "setup": {"budget": 25, "distance": 0.95, "water": false}
   },
   "minecraft:shulker": {
-    "actions": [
-      "bullet",
-      "close",
-      "teleport"
-    ],
-    "traits": [],
-    "checks": [
-      "open",
-      "reflect_arrow"
-    ]
+    "actions": ["bullet", "close", "teleport"],
+    "setup": {"budget": 0, "distance": 3, "water": false}
   },
   "minecraft:ender_dragon": {
-    "actions": [
-      "bite",
-      "claw",
-      "tail",
-      "acid_breath"
-    ],
-    "traits": [
-      "水陆两栖",
-      "传奇抗性3/日"
-    ],
-    "checks": [
-      "frightful_presence",
-      "multipart_hit",
-      "daily_resistance"
-    ]
+    "actions": ["bite", "claw", "tail", "acid_breath"],
+    "setup": {"budget": 60, "distance": 0.95, "water": false}
   },
   "minecraft:wither": {
-    "actions": [
-      "wither_head",
-      "wither_burst",
-      "blue_wither_head",
-      "blue_burst"
-    ],
-    "traits": [
-      "传奇抗性3/日",
-      "不死本源",
-      "悲恸",
-      "憎恶"
-    ],
-    "checks": [
-      "kill_healing",
-      "daily_resistance"
-    ]
+    "actions": ["wither_head", "wither_burst", "blue_wither_head", "blue_burst"],
+    "setup": {"budget": 60, "distance": 3, "water": false}
   },
   "minecraft:elder_guardian": {
-    "actions": [
-      "laser",
-      "curse"
-    ],
-    "traits": [
-      "水中呼吸",
-      "刺球"
-    ],
-    "checks": [
-      "occlusion",
-      "curse_recharge"
-    ]
+    "actions": ["laser", "curse"],
+    "checks": ["occlusion"],
+    "setup": {"budget": 35, "distance": 3, "water": true, "channel": "laser"}
   },
   "minecraft:guardian": {
-    "actions": [
-      "laser"
-    ],
-    "traits": [
-      "水中呼吸",
-      "刺球"
-    ],
-    "checks": [
-      "occlusion",
-      "swimming_approach"
-    ]
+    "actions": ["laser"],
+    "checks": ["occlusion", "swimming_approach"],
+    "setup": {"budget": 35, "distance": 3, "water": true, "channel": "laser"}
   },
   "minecraft:evoker": {
-    "actions": [
-      "summon_vex",
-      "fang_line"
-    ],
-    "traits": [],
-    "checks": [
-      "summon_recharge"
-    ]
+    "actions": ["summon_vex", "fang_line"],
+    "setup": {"budget": 30, "distance": 1.4, "water": false, "summon": "summon_vex"}
   }
 }

@@ -41,7 +41,20 @@ public final class CharacterContentLoader {
         } catch (IOException error) {
             throw new IllegalStateException("cannot load character content from " + root, error);
         }
-        return new ContentSnapshot(UUID.randomUUID().toString(), classes, races, mobs);
+        Path file = root.resolve("creation.json");
+        try (var input = Files.exists(file) ? Files.newInputStream(file)
+                : CharacterContentLoader.class.getResourceAsStream("/dndturn-content/creation.json")) {
+            if (input == null) throw new IllegalArgumentException("missing character options");
+            byte[] bytes = input.readNBytes((int) MAX_FILE_BYTES + 1);
+            if (bytes.length > MAX_FILE_BYTES) throw new IllegalArgumentException("creation content too large");
+            var options = new com.google.gson.Gson().fromJson(new String(bytes, StandardCharsets.UTF_8),
+                    cc.sighs.dndturn.domain.character.CreationOptions.class);
+            var snapshot = new ContentSnapshot(UUID.randomUUID().toString(), classes, races, mobs, options);
+            CharacterOptions.projection(snapshot);
+            return snapshot;
+        } catch (IOException failure) {
+            throw new IllegalStateException("cannot read creation choices", failure);
+        }
     }
 
     private static void loadDefaultMobs(Map<String, cc.sighs.dndturn.domain.mob.MobDefinition> target)
@@ -59,7 +72,8 @@ public final class CharacterContentLoader {
     }
 
     private static void loadMobs(Path directory, Map<String, cc.sighs.dndturn.domain.mob.MobDefinition> target)
-            throws IOException {        Set<String> seen = new HashSet<>();
+            throws IOException {
+        Set<String> seen = new HashSet<>();
         for (Path file : files(directory)) {
             var json = read(file);
             var mob = MobDefinitionLoader.read(json, file);

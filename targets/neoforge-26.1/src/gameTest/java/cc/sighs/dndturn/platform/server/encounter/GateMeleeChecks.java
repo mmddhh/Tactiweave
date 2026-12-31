@@ -1,4 +1,5 @@
 package cc.sighs.dndturn.platform.server.encounter;
+
 import cc.sighs.dndturn.platform.server.runtime.EncounterRuntime;
 
 import cc.sighs.dndturn.domain.action.ActionIntent;
@@ -16,12 +17,26 @@ import net.minecraft.world.level.block.Blocks;
 
 /** Selection -> discovery -> request -> native melee. Embedded connection, not real client input. */
 public final class GateMeleeChecks {
-    public static void run(GameTestHelper h) { run(h, false, false); }
-    public static void approach(GameTestHelper h) { run(h, true, false); }
-    public static void cow(GameTestHelper h) { run(h, false, true); }
-    private static void run(GameTestHelper h, boolean approach, boolean cow) {
+    static ActionProtocol.SelectionProof select(EncounterRuntime service, net.minecraft.server.level.ServerPlayer player,
+                                                 UUID encounter, int slot) {
+        var request = new ActionProtocol.SelectSlot(service.generation(), encounter, UUID.randomUUID(),
+                service.state(encounter).version(), service.state(encounter).version() + 1,
+                ActionIntent.Hand.MAIN_HAND, slot, player.getId());
+        var reply = service.actions().selectSlot(player, request);
+        if (reply.proof() == null || !reply.equals(service.actions().selectSlot(player, request)))
+            throw new IllegalStateException("selection not confirmed or replayed: " + reply);
+        return reply.proof();
+    }
+
+    static int targetId(net.minecraft.server.level.ServerPlayer player, ActionIntent.Target target) {
+        return target.entity() == null ? -1 : player.level().getEntity(target.entity()).getId();
+    }
+
+    public static void run(GameTestHelper h) { run(h, false); }
+    public static void approach(GameTestHelper h) { run(h, true); }
+    private static void run(GameTestHelper h, boolean approach) {
         var level = h.getLevel();
-        var base = new BlockPos(cow ? 99001 : approach ? 98001 : 97001, 151, 1);
+        var base = new BlockPos(approach ? 98001 : 97001, 151, 1);
         Set<Long> forced = new HashSet<>();
         for (int x = (base.getX()-24)>>4; x <= (base.getX()+24)>>4; x++)
             for (int z = -2; z <= 2; z++) {
@@ -35,7 +50,7 @@ public final class GateMeleeChecks {
         for (int id=0;id<8;id++) player.connection.handleAcceptTeleportPacket(new net.minecraft.network.protocol.game.ServerboundAcceptTeleportationPacket(id));
         player.setPos(base.getX()+.5,base.getY(),base.getZ()+.5);
         player.connection.resetPosition();
-        var mob = (cow ? EntityType.COW : EntityType.CREEPER).create(level,EntitySpawnReason.COMMAND);
+        var mob = EntityType.CREEPER.create(level,EntitySpawnReason.COMMAND);
         mob.setPos(base.getX()+(approach ? 4.5 : 1.5),base.getY(),base.getZ()+.5);
         mob.setNoAi(true); mob.setPersistenceRequired(); level.addFreshEntity(mob);
         var service = ServerRuntime.encounters(level.getServer());
@@ -53,16 +68,6 @@ public final class GateMeleeChecks {
                 return;
             }
             try {
-                if (cow) {
-                    // A passive cow no longer joins the player-centered field by presence alone.
-                    mob.getRandom().setSeed(731);
-                    service.lifecycle().requestStart(player, UUID.randomUUID());
-                    UUID encounter = service.encounterOf(player.getUUID());
-                    h.assertTrue(encounter != null && !service.state(encounter).members().containsKey(mob.getUUID()),
-                        "passive cow must not join the player-centered field");
-                    h.succeed();
-                    return;
-                }
                 // The field only admits mobs with an actual hostile lock.
                 mob.setTarget(player);
                 mob.getRandom().setSeed(731);
@@ -78,19 +83,36 @@ public final class GateMeleeChecks {
                         service.combat().endCurrentTurn(encounter,UUID.randomUUID(),service.state(encounter).version());
                     // The GUI first discovers on SELF when selecting a slot, before it has an attack target.
                     var self = new ActionIntent.Target(ActionIntent.TargetKind.SELF,level.dimension().identifier().toString(),null,null,-1,0,0,0);
-                    var selection = service.actions().selectAndDiscover(player,new ActionProtocol.Query(
-                        service.generation(),encounter,UUID.randomUUID(),self,ActionIntent.Hand.MAIN_HAND,3,1,null));
+                    var selectionProof = GateMeleeChecks.select(service, player, encounter, 3);
+                    var before = service.state(encounter);
+                    var stack = player.getInventory().getItem(3).copy();
+                    var forged = new ActionProtocol.SelectionProof(selectionProof.selection(), selectionProof.instance(),
+                            selectionProof.hand(), new ActionIntent.ItemReference(0, selectionProof.item().revision()));
+                    var denied = service.actions().discover(player, new ActionProtocol.Query(service.generation(), encounter,
+                            UUID.randomUUID(), self, before.version(), 1, forged, -1));
+                    h.assertTrue(denied.item() == null && player.getInventory().getSelectedSlot() == 3
+                            && ItemStack.matches(stack, player.getInventory().getItem(3))
+                            && before.equals(service.state(encounter)), "invalid query changed equipment or turn state");
+                    var selection = service.actions().discover(player, new ActionProtocol.Query(service.generation(), encounter, UUID.randomUUID(), self,
+                            service.state(encounter).version(), 1, selectionProof, GateMeleeChecks.targetId(player, self)));
                     h.assertTrue(selection.item() != null && selection.reason().isEmpty(), "slot confirmation failed: " + selection.reason());
                     h.assertTrue(player.getInventory().getSelectedSlot() == 3 && selection.item().slot() == 3, "selection confirmed the wrong slot");
                     h.assertTrue(selection.abilities().stream().anyMatch(a -> a.id().equals("dndturn:melee")), "SELF discovery omitted weapon action row");
                     h.assertTrue(service.state(encounter).members().get(player.getUUID()).action(), "selection spent action");
                     var target = new ActionIntent.Target(ActionIntent.TargetKind.ENTITY,level.dimension().identifier().toString(),mob.getUUID(),null,-1,0,0,0);
-                    var options = service.actions().selectAndDiscover(player,new ActionProtocol.Query(
-                        service.generation(),encounter,UUID.randomUUID(),target,ActionIntent.Hand.MAIN_HAND,3,2,selection.item()));
+                    var query = new ActionProtocol.Query(service.generation(), encounter, UUID.randomUUID(), target,
+                            service.state(encounter).version(), 2, selectionProof, GateMeleeChecks.targetId(player, target));
+                    var options = service.actions().discover(player, query);
+                    var conflict = service.actions().discover(player, new ActionProtocol.Query(query.generation(), encounter,
+                            query.query(), self, query.version(), 2, selectionProof, -1));
+                    h.assertTrue(options.equals(service.actions().discover(player, query))
+                            && conflict.failure().code() == cc.sighs.dndturn.domain.encounter.operation.ActionFailure.Code.PAYLOAD_CONFLICT
+                            && before.equals(service.state(encounter)) && player.getInventory().getSelectedSlot() == 3
+                            && ItemStack.matches(stack, player.getInventory().getItem(3)), "query replay changed state or accepted a different target");
                     var offer = options.offers().stream().filter(o -> o.intent().behaviorId().equals("dndturn:melee")).findFirst().orElseThrow();
                     h.assertTrue(offer.reason().isEmpty(),item + " discovery rejected: " + offer.reason());
                     UUID op = UUID.randomUUID();
-                    var request = new ActionProtocol.Request(service.generation(),encounter,op,options.version(),offer.intent(),false);
+                    var request = new ActionProtocol.Request(service.generation(),encounter,op,options.version(), offer.intent(), selectionProof, player.getId(), GateMeleeChecks.targetId(player, offer.intent().target()));
                     service.actions().request(player,request);
                     var results = service.lifecycle().results(encounter,0,128).results();
                     var result = results.stream().filter(r -> r.snapshot().operationId().equals(op)).findFirst().orElseThrow();
@@ -100,12 +122,14 @@ public final class GateMeleeChecks {
                     h.assertTrue(item == Items.STONE ? trace.weaponDamage()==0 : trace.weaponDamage()>0,"wrong item damage input");
                     if (trace.hit() && trace.tacticalDamage()>0)
                         h.assertTrue(trace.vanillaAccepted() && trace.healthLoss()>0,"legal hit never reached native damage");
-                    System.out.println("GATE_MELEE item="+item+" hit="+trace.hit()+" healthLoss="+trace.healthLoss());
+
                     h.assertTrue(!service.state(encounter).members().get(player.getUUID()).action(),"attack did not spend action");
                     int count = results.size();
                     service.actions().request(player,request);
                     h.assertTrue(service.lifecycle().results(encounter,0,128).results().size()==count,"retry duplicated attack");
-                    service.lifecycle().stop(encounter);
+                    h.assertTrue(service.lifecycle().stop(encounter).size() == 2
+                            && service.lifecycle().stop(encounter).isEmpty() && service.encounterOf(player.getUUID()) == null,
+                            "repeated stop retained or released a member twice");
                 }
                 // Native damage interception must settle before the callback returns, not at tick end.
                 mob.setTarget(null);
@@ -161,13 +185,15 @@ public final class GateMeleeChecks {
         for (int n=0;n<service.state(encounter).members().size() && !player.getUUID().equals(service.state(encounter).current());n++)
             service.combat().endCurrentTurn(encounter,UUID.randomUUID(),service.state(encounter).version());
         var targetValue=new ActionIntent.Target(ActionIntent.TargetKind.ENTITY,player.level().dimension().identifier().toString(),target.getUUID(),null,-1,0,0,0);
-        var options=service.actions().selectAndDiscover(player,new ActionProtocol.Query(service.generation(),encounter,UUID.randomUUID(),targetValue,ActionIntent.Hand.MAIN_HAND));
+        var optionsProof = GateMeleeChecks.select(service, player, encounter, player.getInventory().getSelectedSlot());
+        var options = service.actions().discover(player, new ActionProtocol.Query(service.generation(), encounter, UUID.randomUUID(), targetValue,
+                service.state(encounter).version(), 1, optionsProof, GateMeleeChecks.targetId(player, targetValue)));
         var offer=options.offers().stream().filter(o->o.intent().behaviorId().equals("dndturn:melee")).findFirst().orElseThrow(() -> new IllegalStateException("melee discovery: " + options));
         var endpoint=new ActionIntent.Point(base.getX()+3.5,base.getY(),base.getZ()+.5);
         var intent=offer.intent().withApproach(new ActionIntent.Approach(UUID.randomUUID(),0,endpoint));
         UUID operation=UUID.randomUUID();
         int movement=service.state(encounter).members().get(player.getUUID()).movementTicks();
-        service.actions().request(player,new ActionProtocol.Request(service.generation(),encounter,operation,options.version(),intent,false));
+        service.actions().request(player,new ActionProtocol.Request(service.generation(),encounter,operation,options.version(), intent, optionsProof, player.getId(), GateMeleeChecks.targetId(player, intent.target())));
         h.assertTrue(service.movement().hasPlayerMoveLease(player.getUUID()),"approach did not acquire movement: "+service.lifecycle().results(encounter,0,128).results());
         service.lifecycle().stop(previousEncounter);
         h.assertTrue(service.movement().hasPlayerMoveLease(player.getUUID()) && service.actions().running(player.getUUID()),

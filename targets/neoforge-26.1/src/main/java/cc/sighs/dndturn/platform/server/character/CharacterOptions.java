@@ -2,6 +2,12 @@ package cc.sighs.dndturn.platform.server.character;
 
 import cc.sighs.dndturn.platform.network.CharacterProtocol;
 import cc.sighs.dndturn.platform.server.runtime.ServerRuntime;
+import cc.sighs.dndturn.domain.character.Ability;
+import cc.sighs.dndturn.domain.character.ContentSnapshot;
+import cc.sighs.dndturn.domain.character.PointBuy;
+import com.google.gson.Gson;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
@@ -11,48 +17,71 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 /** Sends the bounded creation catalogue; the server still validates the submitted choice. */
 public final class CharacterOptions {
-    private static final Set<UUID> offered = new HashSet<>();
+    private final Set<UUID> offered = new HashSet<>();
 
-    private CharacterOptions() {}
+    static String projection(ContentSnapshot content) {
+        var classes = new java.util.ArrayList<Map<String, Object>>();
+        content.creation().classes().forEach((key, rules) -> {
+            var profession = content.requireClass("dndturn:" + key);
+            classes.add(Map.of("key", key, "hitDie", "D" + profession.hitDie(),
+                    "saves", profession.saveProficiencies().stream().sorted().map(Ability::id).toList(),
+                    "armor", rules.armor(), "weapons", rules.weapons(), "primaryAbilities", rules.primary(),
+                    "equipment", rules.kits().stream().map(items -> Map.of("items", items)).toList(),
+                    "subclasses", Map.of("level", rules.level(),
+                            "ids", rules.ids().stream().map(id -> "dndturn:" + id).toList())));
+        });
+        var races = new java.util.ArrayList<Map<String, Object>>();
+        content.creation().races().forEach((key, variants) -> {
+            var race = content.requireRace("dndturn:" + key);
+            races.add(Map.of("key", key, "size", race.size(), "speed", race.speed(),
+                    "subraces", variants.entrySet().stream().map(entry -> Map.of("key", entry.getKey(),
+                            "bonuses", entry.getValue().bonuses(), "traits", entry.getValue().traits())).toList()));
+        });
+        var costs = new LinkedHashMap<Integer, Integer>();
+        for (int i = PointBuy.MIN_SCORE; i <= PointBuy.MAX_SCORE; i++) costs.put(i, PointBuy.cost(i));
+        String json = new Gson().toJson(Map.of("mode", "create", "revision", content.revision(),
+                "classes", classes, "races", races, "budget", PointBuy.BUDGET, "costs", costs,
+                "minScore", PointBuy.MIN_SCORE, "maxScore", PointBuy.MAX_SCORE));
+        if (json.length() > CharacterProtocol.Open.LIMIT) throw new IllegalArgumentException("creation projection too large");
+        return json;
+    }
 
-
-    public static void send(ServerPlayer player) {
+    public void send(ServerPlayer player) {
+        var runtime = ServerRuntime.encounters(player.level().getServer());
         offered.add(player.getUUID());
-        PacketDistributor.sendToPlayer(player, new CharacterProtocol.Open(page(player, CharacterProtocol.Create.class)));
+        PacketDistributor.sendToPlayer(player, new CharacterProtocol.Open(page(player, CharacterProtocol.Create.class), projection(runtime.actorStates().catalog().current())));
     }
 
     /** New players get the creation screen once; players who already created keep their existing sheet. */
-    public static void offer(MinecraftServer server) {
+    public void offer(MinecraftServer server, cc.sighs.dndturn.platform.server.runtime.EncounterRuntime service) {
         if (server.getClass().getName().startsWith("net.minecraft.gametest")) return;
-        var service = cc.sighs.dndturn.platform.server.runtime.ServerRuntime.existingEncounter(server);
-        if (service == null) return;
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             if (service.actorStates().state(player.getUUID()).persistent().character().created()) continue;
             if (offered.add(player.getUUID())) send(player);
         }
     }
 
-    public static void forget(UUID player) {
+    public void forget(UUID player) {
         offered.remove(player);
         selections.remove(player);
     }
 
-    public static void clear() { offered.clear(); selections.clear(); receipts.clear(); }
+    public void clear() { offered.clear(); selections.clear(); receipts.clear(); }
 
     private record Selection(CharacterProtocol.Page page, Class<? extends CharacterProtocol.Intent> kind) {}
     private record Receipt(UUID actor, CharacterProtocol.Submit request, CharacterProtocol.Reply reply) {}
-    private static final java.util.Map<UUID, Selection> selections = new java.util.HashMap<>();
-    private static final java.util.LinkedHashMap<UUID, Receipt> receipts = new java.util.LinkedHashMap<>();
+    private final java.util.Map<UUID, Selection> selections = new java.util.HashMap<>();
+    private final java.util.LinkedHashMap<UUID, Receipt> receipts = new java.util.LinkedHashMap<>();
 
-    static CharacterProtocol.Page page(ServerPlayer player, Class<? extends CharacterProtocol.Intent> kind) {
+    CharacterProtocol.Page page(ServerPlayer player, Class<? extends CharacterProtocol.Intent> kind) {
         var runtime = ServerRuntime.encounters(player.level().getServer());
         var page = new CharacterProtocol.Page(runtime.generation(), runtime.actorStates().state(player.getUUID()).revision(),
-                CharacterContentService.current().revision(), UUID.randomUUID());
+                runtime.actorStates().catalog().current().revision(), UUID.randomUUID());
         selections.put(player.getUUID(), new Selection(page, kind));
         return page;
     }
 
-    public static CharacterProtocol.Reply submit(ServerPlayer player, CharacterProtocol.Submit request) {
+    public CharacterProtocol.Reply submit(ServerPlayer player, CharacterProtocol.Submit request) {
         UUID id = player.getUUID();
         var runtime = ServerRuntime.encounters(player.level().getServer());
         var page = request.page();
@@ -66,7 +95,7 @@ public final class CharacterOptions {
         else if (selection == null || !selection.page.equals(page) || !selection.kind.isInstance(request.intent()))
             result = "STALE_SELECTION";
         else if (before.revision() != page.expectedActorRevision()) result = "STALE_ACTOR";
-        else if (!page.contentRevision().equals(CharacterContentService.current().revision())) result = "STALE_CONTENT";
+        else if (!page.contentRevision().equals(runtime.actorStates().catalog().current().revision())) result = "STALE_CONTENT";
         else if (!player.isAlive() || runtime.encounterOf(id) != null) result = "PLAYER_UNAVAILABLE";
         else {
             try {

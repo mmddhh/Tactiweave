@@ -61,8 +61,8 @@ public final class MinecraftCombatRuntime {
             formal.syncBodyStateTransitions();
             formal.advancePersistenceClock();
             formal.persistIfChanged();
+            formal.actorStates().options().offer(event.getServer(), formal);
         }
-        cc.sighs.dndturn.platform.server.character.CharacterOptions.offer(event.getServer());
     }
 
     public static boolean isFormalEntitySimulationPaused(Entity entity) {
@@ -79,10 +79,10 @@ public final class MinecraftCombatRuntime {
 
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
-            cc.sighs.dndturn.platform.server.character.CharacterOptions.forget(player.getUUID());
             MinecraftServer server = player.level().getServer();
             EncounterRuntime formal = ServerRuntime.existingEncounter(server);
             if (formal != null) {
+                formal.actorStates().options().forget(player.getUUID());
                 formal.entityProjections().removeViewer(player.getUUID());
                 formal.lifecycle().consentDisconnected(player.getUUID());
                 if (!formal.lifecycle().waitingForRecovery(player.getUUID())) formal.lifecycle().leave(player.getUUID());
@@ -181,7 +181,6 @@ public final class MinecraftCombatRuntime {
     }
 
     public static void onServerStarted(ServerStartedEvent event) {
-        cc.sighs.dndturn.platform.server.character.CharacterContentService.load(event.getServer());
         ServerRuntime.start(event.getServer());
     }
 
@@ -200,14 +199,10 @@ public final class MinecraftCombatRuntime {
     }
 
     public static void onServerStopped(ServerStoppedEvent event) {
-        cc.sighs.dndturn.platform.server.character.EncounterContentCache.server().clear();
-        cc.sighs.dndturn.platform.server.character.CharacterOptions.clear();
-        cc.sighs.dndturn.platform.server.character.CharacterContentService.clear();
         ServerRuntime.release(event.getServer());
     }
 
     public static void onServerStopping(ServerStoppingEvent event) {
         ServerRuntime.release(event.getServer());
     }
-
 }

@@ -1,5 +1,10 @@
 package cc.sighs.dndturn.domain.encounter;
 
+import cc.sighs.dndturn.application.action.DamageSettlement;
+import cc.sighs.dndturn.domain.mob.*;
+import cc.sighs.dndturn.domain.resolution.AttackResolution;
+import cc.sighs.dndturn.domain.resolution.CombatRules;
+
 import cc.sighs.dndturn.domain.encounter.time.RoundTime;
 import cc.sighs.dndturn.domain.ability.*;
 import cc.sighs.dndturn.domain.action.*;
@@ -100,7 +105,7 @@ class CombatStructureTest {
                     new ActionIntent.Target(ActionIntent.TargetKind.SELF, "overworld", null, null, -1, 0, 0, 0),
                     GrantEvidence.intrinsic("test:source", 1, actor, id(9)));
             return new OperationRecord.Snapshot(id(n), parent.operationId(), encounter, actor, actor, null, 1,
-                    engine.view(encounter).version(), null, null, OperationRecord.Kind.TRIGGERED, null, intent);
+                    engine.view(encounter).version(), null, null, OperationRecord.Kind.TRIGGERED, null, intent, null);
         }
         ExecutionRequest request(OperationRecord.Snapshot operation, AbilityDefinition definition) {
             return new ExecutionRequest(operation.operationId(), actor, id(9), encounter, operation.encounterVersion(),
@@ -178,5 +183,30 @@ class CombatStructureTest {
         var missing = new ActorActivations.Input(event, binding, empty, empty, empty, 0);
         assertThrows(FactSlice.MissingFact.class, () -> new ActorActivations().resolve(registration, missing));
         assertEquals(RuleFacts.AVAILABILITY, f.paid.reads());
+    }
+
+    @Test void oneRollAndOneReductionPerStrikeIncludingLaunchedAndSaveDamage() {
+        var armor = new AttackResolution.Defense(14, 2);
+        var profile = new DefenseProfile(java.util.Set.of(DamageType.FIRE), java.util.Set.of(DamageType.COLD),
+                java.util.Set.of(DamageType.POISON), true);
+        var packet = new DamagePacket(java.util.List.of(new DamageComponent(0, 0, 7, DamageType.FIRE),
+                new DamageComponent(0, 0, 10, DamageType.COLD), new DamageComponent(0, 0, 5, DamageType.POISON)));
+        var dice = new java.util.Random() {
+            boolean rolled;
+            public int nextInt(int bound) {
+                assertFalse(rolled, "repeated hit check");
+                rolled = true;
+                return 19;
+            }
+        };
+        var strike = DamageSettlement.resolve(armor, CombatRules.RollMode.NORMAL, 5, true, null,
+                0, packet, profile, dice, null, 0, false);
+        assertEquals(22, strike.damage());
+        assertEquals(strike, DamageSettlement.resolve(armor, CombatRules.RollMode.NORMAL, 5, true, strike.roll(),
+                0, packet, profile, dice, null, 0, false));
+        var area = DamageSettlement.resolve(armor, CombatRules.RollMode.NORMAL, 0, false, null,
+                0, packet, profile, dice, () -> new DamagePacket.Save(16, 1, 15, true), 2, true);
+        assertEquals(5, area.damage());
+        assertFalse(area.roll().critical());
     }
 }

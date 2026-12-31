@@ -12,15 +12,18 @@ public final class CharacterCreationScreen extends CharacterChoiceScreen {
     private static final String PAYLOAD = "class-payload";
     private static final String STATE = "page-state";
 
-    public CharacterCreationScreen(CharacterProtocol.Page page) {
-        super(PAGE, page);
+    private final String options;
+
+    public CharacterCreationScreen(CharacterProtocol.Open payload) {
+        super(PAGE, payload.page());
+        options = payload.options();
     }
 
     public static void receiveOpen(CharacterProtocol.Open payload, IPayloadContext context) {
-        context.enqueueWork(() -> {
+        cc.sighs.dndturn.platform.client.ClientSession.enqueue(context, () -> {
             Minecraft minecraft = Minecraft.getInstance();
             if (minecraft.player == null || minecraft.level == null) return;
-            minecraft.setScreen(new CharacterCreationScreen(payload.page()));
+            minecraft.setScreen(new CharacterCreationScreen(payload));
         });
     }
 
@@ -30,9 +33,7 @@ public final class CharacterCreationScreen extends CharacterChoiceScreen {
         Document document = getLinkedDocument();
         if (document == null) return;
         Element state = document.getElementById(STATE);
-        if (state != null && (state.getValue() == null || !state.getValue().contains("\"mode\":\"create\""))) {
-            state.setValue("{\"mode\":\"create\"}");
-        }
+        if (state != null && !options.equals(state.getValue())) state.setValue(options);
         Element payload = document.getElementById(PAYLOAD);
         if (payload == null) return;
         String value = payload.getValue();

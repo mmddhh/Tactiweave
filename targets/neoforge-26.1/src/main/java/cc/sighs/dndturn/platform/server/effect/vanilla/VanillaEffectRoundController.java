@@ -1,5 +1,7 @@
 package cc.sighs.dndturn.platform.server.effect.vanilla;
 
+import cc.sighs.dndturn.platform.server.damage.DamageResolution;
+
 import cc.sighs.dndturn.domain.encounter.EncounterAuthority;
 import cc.sighs.dndturn.domain.encounter.EncounterPhase;
 import cc.sighs.dndturn.domain.encounter.operation.OperationRecord;
@@ -278,7 +280,7 @@ public final class VanillaEffectRoundController {
     }
 
     /** All participant durations are owned here; unsupported callbacks are never ticked. */
-    
+
     public boolean holdEffect(LivingEntity actor, MobEffectInstance effect) {
         var runtime=this;
         if(runtime.restored.contains(actor.getUUID())) return true;
@@ -539,15 +541,16 @@ public final class VanillaEffectRoundController {
         var child=new OperationRecord.Snapshot(operation,root.operationId(),root.encounterId(),root.owner(),root.owner(),target.getUUID(),
             frame.runtime.service.clock(),engine.stateView(root.encounterId()).version(),root.sourceCell(),root.sourceCell(),
             OperationRecord.Kind.DAMAGE,frame.runtime.service.generation());
-        float health=target.getHealth(); boolean admitted=false;
+        float health=target.getHealth(), absorption=target.getAbsorptionAmount(); boolean admitted=false;
         try {
             if(!engine.beginOperation(child,permit)) throw new IllegalStateException("periodic damage admission failed");
             admitted=true;frame.damageSource=source;frame.priorInvulnerability=target.invulnerableTime;
             frame.accepted=target.hurtServer(level,source,(float)frame.amount);
             if(frame.accepted) target.invulnerableTime=0;
             else if(target.invulnerableTime==0) target.invulnerableTime=frame.priorInvulnerability;
-            engine.publish(root.encounterId(),operation,0,OperationRecord.Outcome.COMPLETED,
-                frame.effect+" nativeAccepted="+frame.accepted,0,Math.max(0,health-target.getHealth()),true);
+            var observation = DamageResolution.observe(target, health, absorption, frame.accepted, true);
+            engine.publish(root.encounterId(),operation,0,observation.outcome(),
+                frame.effect+" nativeAccepted="+frame.accepted+" absorption="+observation.absorptionLoss(),0,observation.healthLoss(),true);
             return frame.accepted;
         } catch(RuntimeException failure) {
             if(admitted && engine.pendingOperation(root.encounterId(),operation)!=null)

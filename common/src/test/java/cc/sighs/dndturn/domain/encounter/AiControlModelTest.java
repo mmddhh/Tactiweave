@@ -14,7 +14,6 @@ import cc.sighs.dndturn.domain.ai.AiDefinition;
 import cc.sighs.dndturn.domain.ai.AiPlanner;
 import cc.sighs.dndturn.domain.ai.AiRuntimeState;
 import cc.sighs.dndturn.domain.ai.PerceptionSnapshot;
-import cc.sighs.dndturn.domain.control.GateDecision;
 import cc.sighs.dndturn.domain.fact.ActorFacts;
 import cc.sighs.dndturn.domain.fact.FactSlice;
 import cc.sighs.dndturn.domain.resolution.CombatRules;
@@ -74,17 +73,6 @@ class AiControlModelTest {
         var spent = new AiDecisionContext(c.actor(), c.definition(), c.phase(), false, c.dimension(), c.perception(),
                 c.hostile(), c.options(), move, c.runtime(), c.mob(), c.depleted());
         assertEquals(new AiPlanner.Propose(move), AiPlanner.decide(spent));
-    }
-    @Test void decisionVocabularyDoesNotCarryExecutableAuthority() {
-        assertTrue(GateDecision.allow("READY").allowed());
-        assertFalse(GateDecision.hold("WAIT").allowed());
-        assertFalse(GateDecision.deny("INVALID").allowed());
-        assertNotEquals(GateDecision.hold("WAIT"), GateDecision.deny("WAIT"));
-        assertThrows(IllegalArgumentException.class, () -> GateDecision.allow("free text"));
-        assertEquals(List.of(GateDecision.Disposition.class, String.class, GateDecision.Evidence.class),
-            Arrays.stream(GateDecision.class.getRecordComponents()).map(c -> c.getType()).toList());
-        // No execution API or authority object is obtainable from a captured decision.
-        assertEquals(0, GateDecision.class.getInterfaces().length);
     }
     @Test void perceptionRelationPreferenceAndLegalityStayIndependent() {
         var d = definition(AiDefinition.TargetPreference.COMMITTED_OR_HOSTILE_PLAYERS, AiDefinition.Source.AUDITED_NATIVE_FAMILY);

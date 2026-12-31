@@ -48,6 +48,7 @@ public final class DNDTurnNeoForgeClient {
             cc.sighs.dndturn.platform.client.ui.CharacterSubclassScreen::receiveOpen);
         event.register(cc.sighs.dndturn.platform.network.CharacterProtocol.Reply.TYPE,
             cc.sighs.dndturn.platform.client.ui.CharacterChoiceScreen::receiveReply);
+        event.register(ActionProtocol.SelectionResult.TYPE, ClientTacticalPlan::receiveSelection);
         event.register(ActionProtocol.Options.TYPE, ClientTacticalPlan::receiveOptions);
         event.register(ActionProtocol.Projection.TYPE, ClientTacticalPlan::receive);
         event.register(EncounterProtocol.BodyState.TYPE, cc.sighs.dndturn.platform.client.ClientSession::receive);

@@ -11,9 +11,36 @@ import cc.sighs.dndturn.domain.encounter.operation.TriggeredExecutionRecord;
 import cc.sighs.dndturn.domain.encounter.operation.WorldOutcomeObservation;
 import cc.sighs.dndturn.domain.fact.ResourceKey;
 import java.util.*;
+import cc.sighs.dndturn.domain.mob.MobDefinition;
 
 /** Single actor writer. The target confines this owner to the server thread. */
 public final class ActorStates {
+    /** One command advances the actor clock and any resources tied to this boundary. */
+    public static List<Change> turnStartChanges(State state, MobDefinition mob, Random random) {
+        var changes = new ArrayList<Change>();
+        changes.add(new Advance(EffectDefinition.Clock.TURN_START));
+        if (mob != null) {
+            var resources = state.persistent().resources();
+            if (mob.legendaryResistance() > 0) {
+                String day = MobDefinition.DAY_PROGRESS;
+                String used = MobDefinition.LEGENDARY_USED;
+                double elapsed = resources.getOrDefault(day, 0.0);
+                boolean reset = elapsed + 1 >= 14_400;
+                changes.add(new Resource(new ResourceKey(day),
+                        reset ? -elapsed : 1, !resources.containsKey(day)));
+                if (reset && resources.containsKey(used))
+                    changes.add(new Resource(new ResourceKey(used), -resources.get(used), false));
+            }
+            for (var action : mob.actions()) {
+                int threshold = action.rechargeMin();
+                if (threshold > 0 && resources.getOrDefault(action.rechargeKey(), 0.0) > 0
+                        && random.nextInt(6) + 1 >= threshold)
+                    changes.add(new Resource(new ResourceKey(action.rechargeKey()), -1, false));
+            }
+        }
+        return List.copyOf(changes);
+    }
+
     public record State(long revision, ActorPersistentState persistent, ActorRuntimeState runtime,
                         Map<EffectDefinition.Clock, Long> clocks) {
         public State(long revision, ActorPersistentState persistent, ActorRuntimeState runtime) {

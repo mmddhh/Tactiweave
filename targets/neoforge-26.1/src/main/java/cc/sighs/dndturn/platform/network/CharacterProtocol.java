@@ -70,10 +70,16 @@ public final class CharacterProtocol {
         }
     }
 
-    public record Open(Page page) implements CustomPacketPayload {
+    public record Open(Page page, String options) implements CustomPacketPayload {
+        public static final int LIMIT = 32768;
+        public Open {
+            java.util.Objects.requireNonNull(page);
+            if (options.isBlank() || options.length() > LIMIT) throw new IllegalArgumentException("creation options");
+        }
         public static final Type<Open> TYPE = new Type<>(Identifier.fromNamespaceAndPath("dndturn", "character_open"));
         public static final StreamCodec<RegistryFriendlyByteBuf, Open> CODEC = StreamCodec.of(
-            (buffer, value) -> value.page.write(buffer), buffer -> new Open(Page.read(buffer)));
+            (buffer, value) -> { value.page.write(buffer); buffer.writeUtf(value.options(), LIMIT); },
+            buffer -> new Open(Page.read(buffer), buffer.readUtf(LIMIT)));
         public Type<Open> type() { return TYPE; }
     }
 

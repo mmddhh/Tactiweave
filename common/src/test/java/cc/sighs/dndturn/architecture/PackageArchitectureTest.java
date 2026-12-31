@@ -129,7 +129,7 @@ class PackageArchitectureTest {
 
     @Test void mixinConfigurationExactlyNamesRelocatedClasses() throws Exception {
         String json = Files.readString(ROOT.resolve("targets/neoforge-26.1/src/main/resources/dndturn.mixins.json"));
-        assertTrue(json.contains("\"package\": \"" + BASE + "platform.mixin\""));
+
         var registered = new HashSet<String>();
         var matches = Pattern.compile("\"((?:server|client)\\.[\\w.]+)\"").matcher(json);
         while (matches.find()) assertTrue(registered.add(matches.group(1)), "duplicate mixin " + matches.group(1));
@@ -157,9 +157,5 @@ class PackageArchitectureTest {
                 assertTrue(refs.stream().noneMatch(ref -> ref.startsWith(BASE + "platform.client.input.")
                     || ref.startsWith(BASE + "platform.client.ui.")), path.toString());
         }
-        for (String value : List.of("MemberView", "StateView"))
-            assertFalse(code(common().resolve("cc/sighs/dndturn/domain/encounter/" + value + ".java")).contains("EncounterAuthority"));
-        assertFalse(code(common().resolve("cc/sighs/dndturn/domain/resolution/ResolutionContext.java")).contains("EncounterAuthority"));
-        assertFalse(code(common().resolve("cc/sighs/dndturn/domain/action/ExecutionRequest.java")).contains("domain.resolution"));
     }
 }

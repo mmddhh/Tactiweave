@@ -29,7 +29,6 @@ import cc.sighs.dndturn.domain.mob.DamageComponent;
 import cc.sighs.dndturn.domain.mob.DamageType;
 import cc.sighs.dndturn.domain.mob.DamagePacket;
 import cc.sighs.dndturn.platform.server.actor.ActorStateAuthority;
-import cc.sighs.dndturn.platform.server.character.EncounterContentCache;
 import cc.sighs.dndturn.platform.server.character.SaveService;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
@@ -58,14 +57,14 @@ public final class ArrowConditions extends MinecraftAbilityAdapter {
 
     public static DamagePacket.Save impact(ActorStateAuthority states, UUID encounter, UUID operation, UUID owner,
                                             LivingEntity target, java.util.Random random) {
-        var bound = EncounterContentCache.server().participant(encounter, owner);
+        var bound = states.content().participant(encounter, owner);
         if (bound == null || bound.mob() == null || !target.isAlive()) return null;
         var action = bound.mob().actions().stream().filter(a -> a.kind() == MobAction.Kind.ATTACK
                 && a.range() > 0 && a.condition() != null && a.saveAbility() != null).findFirst().orElse(null);
         if (action == null) return null;
         var check = SaveService.roll(target, action.saveAbility(), action.saveDc(), action.id(), random);
         var save = new DamagePacket.Save(check.die(), check.bonus(), check.dc(), check.success());
-        var defense = EncounterContentCache.server().mob(encounter, target);
+        var defense = states.content().mob(encounter, target);
         if (save.success() || defense != null && defense.conditionImmunities().contains(action.condition())) return save;
         var definition = switch (action.condition()) {
             case "slowed" -> SLOW;

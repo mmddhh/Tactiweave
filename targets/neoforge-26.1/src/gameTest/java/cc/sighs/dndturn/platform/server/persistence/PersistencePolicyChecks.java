@@ -1,6 +1,16 @@
 package cc.sighs.dndturn.platform.server.persistence;
 
+import cc.sighs.dndturn.domain.actor.ActorActivations;
+import cc.sighs.dndturn.domain.actor.ActorPersistentState;
+import cc.sighs.dndturn.domain.actor.ActorRuntimeState;
+import cc.sighs.dndturn.domain.actor.ActorStates;
+import cc.sighs.dndturn.domain.effect.EffectDefinition;
 import com.google.gson.JsonParser;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import net.minecraft.gametest.framework.GameTestHelper;
 
 /** Current-only format policy; rejection must not rewrite the original value body. */
@@ -8,6 +18,7 @@ public final class PersistencePolicyChecks {
     private PersistencePolicyChecks() {}
     public static void verify(GameTestHelper helper, CombatSavedData current) {
         verifyActor(helper);
+        verifyArchive(helper);
         String original = current.json();
         helper.assertTrue(PersistenceTestAccess.saved(original).envelope().equals(current.envelope()), "current format changed on read");
         var decorated = JsonParser.parseString(original).getAsJsonObject();
@@ -49,7 +60,7 @@ public final class PersistencePolicyChecks {
     }
     private static void verifyActor(GameTestHelper helper) {
         var current = new ActorSavedData();
-        current.update(new cc.sighs.dndturn.domain.actor.ActorStates());
+        current.update(new ActorStates());
         helper.assertTrue(new ActorSavedData(current.json()).restore().snapshot().isEmpty(),
             "current actor checkpoint failed roundtrip");
         for (String field : new String[] {"actors", "receipts", "faults", "deliveries", "invocations", "simulationArchive"}) {
@@ -69,4 +80,23 @@ public final class PersistencePolicyChecks {
         helper.assertTrue(rejected && obsolete.json().equals(root.toString()), "obsolete actor repair metadata accepted");
     }
 
+    private static void verifyArchive(GameTestHelper h) {
+        UUID actor = UUID.randomUUID(); var owner = new ActorStates();
+        owner.restore(Map.of(actor, new ActorStates.State(1, ActorPersistentState.empty(), ActorRuntimeState.empty(),
+                Map.of(EffectDefinition.Clock.SIMULATION_STEP,16384L))), List.of());
+        var events = new ArrayList<ActorStates.ReactionDelivery>();
+        for (int n=1;n<=16384;n++) {
+            UUID id = UUID.nameUUIDFromBytes((actor + ":SIMULATION_STEP:" + n).getBytes(StandardCharsets.UTF_8));
+            events.add(new ActorStates.ReactionDelivery(id,actor,List.of(new ActorActivations.Event(id,null,actor,null,null,
+                    EffectDefinition.Clock.SIMULATION_STEP,n)),ActorStates.DeliveryStatus.COMPLETED));
+        }
+        owner.restoreDeliveries(events); owner.fault(actor,"ACTIVATION_FAILED:IllegalStateException");
+        var data = new ActorSavedData(); data.update(owner); var restored = data.restore();
+        h.assertTrue(restored.compactSimulationHistory()==16384,"completed clock history not compacted");
+        data.update(restored); restored = data.restore();
+        var first = events.getFirst();
+        h.assertTrue(restored.registerReactions(first.root(),actor,first.events()).status()==ActorStates.DeliveryStatus.COMPLETED,
+                "archived event replayed after codec roundtrip");
+        h.assertTrue("ACTIVATION_FAILED:IllegalStateException".equals(restored.faultReason(actor)),"compaction cleared fault");
+    }
 }

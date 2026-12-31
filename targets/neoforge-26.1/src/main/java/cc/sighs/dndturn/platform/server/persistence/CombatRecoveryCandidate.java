@@ -32,8 +32,11 @@ public final class CombatRecoveryCandidate {
         saved.pendingProjectileAttacks().forEach((id, pending) -> {
             Objects.requireNonNull(pending.targetId()); Objects.requireNonNull(pending.sourceEncounterId());
         });
+        if (!saved.encounterContent().keySet().equals(candidate.encounterIds()))
+            throw new IllegalArgumentException("incomplete encounter content");
         saved.encounterContent().forEach((encounterId, content) -> {
-            if (!candidate.encounterIds().contains(encounterId))
+            if (!encounterId.toString().equals(content.encounterId())
+                    || !candidate.stateView(encounterId).members().keySet().equals(content.participants().keySet()))
                 throw new IllegalArgumentException("content snapshot belongs to an inactive encounter");
             content.participants().forEach((actor, participant) -> {
                 if (!encounterId.equals(candidate.encounterOf(actor)))

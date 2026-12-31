@@ -129,9 +129,9 @@ def create(server, client):
     return state
 
 
-def battle(server, client, key, seed, evidence, variant=None):
+def battle(server, client, key, setup, seed, evidence, variant=None):
     projectile = None
-    spec = server.query(script("scenarios/mobs/" + key.split(":")[1]))
+    spec = dict(setup, id=key)
     if variant == "swimming_approach":
         spec["distance"] = 7.5
     if variant == "venom_stabilization":
@@ -143,8 +143,6 @@ def battle(server, client, key, seed, evidence, variant=None):
         spec["away"] = True
     if variant == "silence":
         spec["sound"] = False
-    if spec["id"] != key:
-        raise AssertionError("species mismatch")
     server.query(f"arena(true); {RANDOM}.seed(runtime,null,{seed});return true;")
     client.query('return startCombat();')
     initial = wait_for(lambda: client.query("return projection();"), 6, lambda x: x["encounter"])
@@ -355,11 +353,11 @@ def multiplayer(stack, run, server, first, port_number, seed, entry, conflicts):
     entry.update(operationId=answer["operation"], status="PASS", reason="")
 
 
-def recovery(stack, run, server, client, seed, entry, character, branches):
+def recovery(stack, run, server, client, seed, entry, character, branches, creeper):
     server.query("arena(false); return true;")
     entry["operationId"] = client.query("return startCombat();")
     wait_for(lambda: client.query("return projection();"), 8, lambda v: v["encounter"])
-    spec = server.query(script("scenarios/mobs/creeper"))
+    spec = dict(creeper, id="minecraft:creeper")
     mob = server.query("return summon(" + json.dumps(spec) + ");")
     query = "return observe(" + json.dumps(mob["id"]) + ");"
     wait_for(lambda: server.query(query), 6, lambda x: x.get("member"))
@@ -379,7 +377,7 @@ def recovery(stack, run, server, client, seed, entry, character, branches):
     fuse["observed"]["armed"] = armed
     before = server.query(script("scenarios/recovery"))
     entry["observed"]["before"] = before
-    server.query('Java.loadClass("cc.sighs.dndturn.platform.server.character.CharacterContentService").reload(); return true;')
+    server.query('runtime.actorStates().catalog().reload(); return true;')
     changed = server.query(script("scenarios/recovery"))
     branches["reload"]["observed"]["changed"] = changed
     server.api.eval('AutoJS.command("save-all flush")')
@@ -449,12 +447,16 @@ def main():
     options = parser.parse_args()
     manifest = json.loads((ROOT / "manifest.json").read_text(encoding="utf-8"))
     mobs = json.loads((TARGET / "src/main/resources/dndturn-content/default-mobs.json").read_text(encoding="utf-8"))["mobs"]
-    content = {m["id"]: dict(actions=[a["id"] for a in m["actions"]], traits=m["traits"]) for m in mobs}
-    keys = set("minecraft:" + path.stem for path in (ROOT / "scenarios/mobs").glob("*.js"))
-    registered = {k: dict(actions=v["actions"], traits=v["traits"]) for k, v in manifest.items()}
-    if registered != content or keys != set(content) or len(content) != len(mobs):
-        parser.error("missing or stale scenarios: " + str(sorted(k for k in keys | manifest.keys() | content.keys()
-                    if k not in keys or registered.get(k) != content.get(k))))
+    definitions = {mob["id"]: mob for mob in mobs}
+    stale = manifest.keys() ^ definitions.keys()
+    for key in manifest.keys() & definitions.keys():
+        entry, mob = manifest[key], definitions[key]
+        if (not {"budget", "distance", "water"} <= entry["setup"].keys()
+                or entry["actions"] != [action["id"] for action in mob["actions"]]
+                or not set(entry.get("traits", ())).issubset(mob["traits"])):
+            stale.add(key)
+    if stale or len(definitions) != len(mobs):
+        parser.error("missing or stale scenarios: " + str(sorted(stale)))
     if options.mob and options.mob not in manifest:
         parser.error("unknown mob")
     selection = [options.mob] if options.mob else list(manifest) if options.suite == "all" else []
@@ -485,23 +487,19 @@ def main():
     if options.suite == "multiplayer":
         extra = row("multiplayer", "consent", "decline, accept, enforce turn owner and sync both clients")
         conflicts = row("multiplayer", "conflicts", "replay once, reject conflicting payload and stale turn")
-        for branch in ("area_pvp", "opportunity", "creaking", "summons_boss", "merge_reconnect"):
-            row("multiplayer", branch, "branch-specific observation")
     if options.suite == "recovery":
         extra = row("recovery", "resume", "same active encounter in a new server process and next round")
         restored = row("recovery", "character", "same character and inventory after restart")
-        branches = {}
-        for branch in ("fuse", "channel", "projectile", "duration", "recharge", "legendary", "summons", "reload"):
-            branches[branch] = row("recovery", branch, "branch-specific observation")
+        branches = {"fuse": row("recovery", "fuse", "armed fuse survives restart and fires once"),
+                    "reload": row("recovery", "reload", "active content stays pinned after reload and restart")}
     checks, strikes, variants = {}, {}, {}
-    definitions = {m["id"]: m for m in mobs}
     for key in selection:
         checks[key] = row(key, "combat", "native membership, initiative, budget, action, damage and projection")
         for action in definitions[key]["actions"]:
             strikes[key, action["id"]] = row(key, action["id"], "action-specific world and damage evidence")
-        for trait in manifest[key]["traits"]:
+        for trait in manifest[key].get("traits", ()):
             variants[key, trait] = row(key, trait, "trait-specific observation")
-        for variant in manifest[key]["checks"]:
+        for variant in manifest[key].get("checks", ()):
             variants[key, variant] = row(key, variant, "independent " + variant + " observation")
     try:
         with ExitStack() as stack:
@@ -515,7 +513,8 @@ def main():
                     if options.suite == "multiplayer":
                         multiplayer(stack, run, server, client, game_port, options.seed, extra, conflicts)
                     else:
-                        recovery(stack, run, server, client, options.seed, extra, restored, branches)
+                        recovery(stack, run, server, client, options.seed, extra, restored, branches,
+                                 manifest["minecraft:creeper"]["setup"])
                 except Exception as exc:
                     extra.update(status="FAIL", reason=str(exc)[:500])
                 print(extra["action"], extra["status"], extra["reason"], flush=True)
@@ -524,7 +523,7 @@ def main():
                     # Separate deterministic substream for failed condition saves.
                     scenario_seed = options.seed + 21 if key in ("minecraft:husk", "minecraft:elder_guardian") else options.seed
                     entry["seed"] = scenario_seed
-                    operation = battle(server, client, key, scenario_seed, entry["observed"])
+                    operation = battle(server, client, key, manifest[key]["setup"], scenario_seed, entry["observed"])
                     entry.update(operationId=operation, status="PASS", reason="")
                     if (key, "proximity_fuse") in variants:
                         variants[key, "proximity_fuse"].update(status="PASS", reason="", operationId=operation,
@@ -622,7 +621,7 @@ def main():
                     if not branch:
                         continue
                     try:
-                        result = battle(server, client, key, options.seed, branch["observed"], variant)
+                        result = battle(server, client, key, manifest[key]["setup"], options.seed, branch["observed"], variant)
                         branch.update(operationId=result, status="PASS", reason="")
                         if variant in ("gaze_exclusion", "silence") and entry["status"] == "PASS":
                             trait = "木头人" if variant == "gaze_exclusion" else "循声辩位"

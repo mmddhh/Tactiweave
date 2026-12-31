@@ -1,306 +1,834 @@
 {
-  "kits": {
-    "barbarian": [
-      [
-        "dndturn:iron_greataxe",
-        "dndturn:iron_handaxe",
-        "dndturn:iron_handaxe"
+  "classes": {
+    "barbarian": {
+      "level": 3,
+      "ids": [
+        "berserker",
+        "totem_warrior"
       ],
-      [
-        "dndturn:iron_longsword"
-      ]
-    ],
-    "bard": [
-      [
-        "dndturn:iron_leather_helmet",
-        "dndturn:iron_leather_chestplate",
-        "dndturn:iron_leather_leggings",
-        "dndturn:iron_leather_boots",
-        "dndturn:iron_rapier",
-        "dndturn:iron_dagger"
+      "primary": [
+        "str"
       ],
-      [
-        "dndturn:iron_leather_helmet",
-        "dndturn:iron_leather_chestplate",
-        "dndturn:iron_leather_leggings",
-        "dndturn:iron_leather_boots",
-        "dndturn:iron_longsword",
-        "dndturn:iron_dagger"
-      ]
-    ],
-    "cleric": [
-      [
-        "dndturn:iron_scale_mail_helmet",
-        "dndturn:iron_scale_mail_chestplate",
-        "dndturn:iron_scale_mail_leggings",
-        "dndturn:iron_scale_mail_boots",
-        "dndturn:iron_mace",
-        "minecraft:shield"
+      "armor": [
+        "light",
+        "medium",
+        "shield"
       ],
-      [
-        "dndturn:iron_scale_mail_helmet",
-        "dndturn:iron_scale_mail_chestplate",
-        "dndturn:iron_scale_mail_leggings",
-        "dndturn:iron_scale_mail_boots",
-        "dndturn:iron_warhammer",
-        "minecraft:shield"
-      ]
-    ],
-    "druid": [
-      [
-        "dndturn:iron_leather_helmet",
-        "dndturn:iron_leather_chestplate",
-        "dndturn:iron_leather_leggings",
-        "dndturn:iron_leather_boots",
-        "dndturn:iron_quarterstaff"
+      "weapons": [
+        "martial",
+        "simple"
       ],
-      [
-        "dndturn:iron_leather_helmet",
-        "dndturn:iron_leather_chestplate",
-        "dndturn:iron_leather_leggings",
-        "dndturn:iron_leather_boots",
-        "dndturn:iron_scimitar",
-        "minecraft:shield"
-      ]
-    ],
-    "fighter": [
-      [
-        "dndturn:iron_chain_mail_helmet",
-        "dndturn:iron_chain_mail_chestplate",
-        "dndturn:iron_chain_mail_leggings",
-        "dndturn:iron_chain_mail_boots",
-        "minecraft:shield",
-        "dndturn:iron_longsword"
+      "asi": [
+        4,
+        8,
+        12,
+        16,
+        19
       ],
-      [
-        "dndturn:iron_chain_mail_helmet",
-        "dndturn:iron_chain_mail_chestplate",
-        "dndturn:iron_chain_mail_leggings",
-        "dndturn:iron_chain_mail_boots",
-        "dndturn:iron_greatsword"
+      "kits": [
+        [
+          "dndturn:iron_greataxe",
+          "dndturn:iron_handaxe",
+          "dndturn:iron_handaxe"
+        ],
+        [
+          "dndturn:iron_longsword"
+        ]
       ]
-    ],
-    "monk": [
-      [
-        "dndturn:iron_shortsword",
-        "dndturn:iron_dagger"
+    },
+    "bard": {
+      "level": 3,
+      "ids": [
+        "lore",
+        "valor"
       ],
-      [
-        "dndturn:iron_quarterstaff"
-      ]
-    ],
-    "paladin": [
-      [
-        "dndturn:iron_chain_mail_helmet",
-        "dndturn:iron_chain_mail_chestplate",
-        "dndturn:iron_chain_mail_leggings",
-        "dndturn:iron_chain_mail_boots",
-        "minecraft:shield",
-        "dndturn:iron_longsword"
+      "primary": [
+        "cha"
       ],
-      [
-        "dndturn:iron_plate_helmet",
-        "dndturn:iron_plate_chestplate",
-        "dndturn:iron_plate_leggings",
-        "dndturn:iron_plate_boots",
-        "dndturn:iron_greatsword"
-      ]
-    ],
-    "ranger": [
-      [
-        "dndturn:iron_leather_helmet",
-        "dndturn:iron_leather_chestplate",
-        "dndturn:iron_leather_leggings",
-        "dndturn:iron_leather_boots",
-        "dndturn:iron_shortsword",
-        "dndturn:iron_longbow",
-        "dndturn:iron_arrow"
+      "armor": [
+        "light"
       ],
-      [
-        "dndturn:iron_leather_helmet",
-        "dndturn:iron_leather_chestplate",
-        "dndturn:iron_leather_leggings",
-        "dndturn:iron_leather_boots",
-        "dndturn:iron_shortsword",
-        "dndturn:iron_shortsword"
-      ]
-    ],
-    "rogue": [
-      [
-        "dndturn:iron_leather_helmet",
-        "dndturn:iron_leather_chestplate",
-        "dndturn:iron_leather_leggings",
-        "dndturn:iron_leather_boots",
-        "dndturn:iron_rapier",
-        "dndturn:iron_shortbow",
-        "dndturn:iron_arrow"
+      "weapons": [
+        "hand_crossbow",
+        "longsword",
+        "rapier",
+        "shortsword",
+        "simple"
       ],
-      [
-        "dndturn:iron_leather_helmet",
-        "dndturn:iron_leather_chestplate",
-        "dndturn:iron_leather_leggings",
-        "dndturn:iron_leather_boots",
-        "dndturn:iron_shortsword",
-        "dndturn:iron_shortsword"
-      ]
-    ],
-    "sorcerer": [
-      [
-        "dndturn:iron_light_crossbow",
-        "dndturn:iron_dagger",
-        "dndturn:iron_bolt"
+      "asi": [
+        4,
+        8,
+        12,
+        16,
+        19
       ],
-      [
-        "dndturn:iron_quarterstaff",
-        "dndturn:iron_dagger"
+      "kits": [
+        [
+          "dndturn:iron_leather_helmet",
+          "dndturn:iron_leather_chestplate",
+          "dndturn:iron_leather_leggings",
+          "dndturn:iron_leather_boots",
+          "dndturn:iron_rapier",
+          "dndturn:iron_dagger"
+        ],
+        [
+          "dndturn:iron_leather_helmet",
+          "dndturn:iron_leather_chestplate",
+          "dndturn:iron_leather_leggings",
+          "dndturn:iron_leather_boots",
+          "dndturn:iron_longsword",
+          "dndturn:iron_dagger"
+        ]
       ]
-    ],
-    "warlock": [
-      [
-        "dndturn:iron_light_crossbow",
-        "dndturn:iron_dagger",
-        "dndturn:iron_bolt"
+    },
+    "cleric": {
+      "level": 1,
+      "ids": [
+        "knowledge",
+        "life",
+        "light",
+        "nature",
+        "tempest",
+        "trickery",
+        "war"
       ],
-      [
-        "dndturn:iron_quarterstaff",
-        "dndturn:iron_dagger"
-      ]
-    ],
-    "wizard": [
-      [
-        "dndturn:iron_quarterstaff",
-        "dndturn:iron_dagger"
+      "primary": [
+        "wis"
       ],
-      [
-        "dndturn:iron_light_crossbow",
-        "dndturn:iron_dagger",
-        "dndturn:iron_bolt"
+      "armor": [
+        "light",
+        "medium",
+        "shield"
+      ],
+      "weapons": [
+        "simple"
+      ],
+      "asi": [
+        4,
+        8,
+        12,
+        16,
+        19
+      ],
+      "kits": [
+        [
+          "dndturn:iron_scale_mail_helmet",
+          "dndturn:iron_scale_mail_chestplate",
+          "dndturn:iron_scale_mail_leggings",
+          "dndturn:iron_scale_mail_boots",
+          "dndturn:iron_mace",
+          "minecraft:shield"
+        ],
+        [
+          "dndturn:iron_scale_mail_helmet",
+          "dndturn:iron_scale_mail_chestplate",
+          "dndturn:iron_scale_mail_leggings",
+          "dndturn:iron_scale_mail_boots",
+          "dndturn:iron_warhammer",
+          "minecraft:shield"
+        ]
       ]
-    ]
+    },
+    "druid": {
+      "level": 2,
+      "ids": [
+        "land",
+        "moon"
+      ],
+      "primary": [
+        "wis"
+      ],
+      "armor": [
+        "light",
+        "medium",
+        "shield_nonmetal"
+      ],
+      "weapons": [
+        "simple",
+        "scimitar",
+        "quarterstaff",
+        "sling"
+      ],
+      "asi": [
+        4,
+        8,
+        12,
+        16,
+        19
+      ],
+      "kits": [
+        [
+          "dndturn:iron_leather_helmet",
+          "dndturn:iron_leather_chestplate",
+          "dndturn:iron_leather_leggings",
+          "dndturn:iron_leather_boots",
+          "dndturn:iron_quarterstaff"
+        ],
+        [
+          "dndturn:iron_leather_helmet",
+          "dndturn:iron_leather_chestplate",
+          "dndturn:iron_leather_leggings",
+          "dndturn:iron_leather_boots",
+          "dndturn:iron_scimitar",
+          "minecraft:shield"
+        ]
+      ]
+    },
+    "fighter": {
+      "level": 3,
+      "ids": [
+        "champion",
+        "battle_master",
+        "eldritch_knight"
+      ],
+      "primary": [
+        "str",
+        "dex"
+      ],
+      "armor": [
+        "all",
+        "shield"
+      ],
+      "weapons": [
+        "martial",
+        "simple"
+      ],
+      "asi": [
+        4,
+        6,
+        8,
+        12,
+        14,
+        16,
+        19
+      ],
+      "kits": [
+        [
+          "dndturn:iron_chain_mail_helmet",
+          "dndturn:iron_chain_mail_chestplate",
+          "dndturn:iron_chain_mail_leggings",
+          "dndturn:iron_chain_mail_boots",
+          "minecraft:shield",
+          "dndturn:iron_longsword"
+        ],
+        [
+          "dndturn:iron_chain_mail_helmet",
+          "dndturn:iron_chain_mail_chestplate",
+          "dndturn:iron_chain_mail_leggings",
+          "dndturn:iron_chain_mail_boots",
+          "dndturn:iron_greatsword"
+        ]
+      ]
+    },
+    "monk": {
+      "level": 3,
+      "ids": [
+        "open_hand",
+        "shadow",
+        "four_elements"
+      ],
+      "primary": [
+        "dex",
+        "wis"
+      ],
+      "armor": [
+        "none"
+      ],
+      "weapons": [
+        "simple",
+        "shortsword"
+      ],
+      "asi": [
+        4,
+        8,
+        12,
+        16,
+        19
+      ],
+      "kits": [
+        [
+          "dndturn:iron_shortsword",
+          "dndturn:iron_dagger"
+        ],
+        [
+          "dndturn:iron_quarterstaff"
+        ]
+      ]
+    },
+    "paladin": {
+      "level": 3,
+      "ids": [
+        "devotion",
+        "ancients",
+        "vengeance"
+      ],
+      "primary": [
+        "str",
+        "cha"
+      ],
+      "armor": [
+        "all",
+        "shield"
+      ],
+      "weapons": [
+        "martial",
+        "simple"
+      ],
+      "asi": [
+        4,
+        8,
+        12,
+        16,
+        19
+      ],
+      "kits": [
+        [
+          "dndturn:iron_chain_mail_helmet",
+          "dndturn:iron_chain_mail_chestplate",
+          "dndturn:iron_chain_mail_leggings",
+          "dndturn:iron_chain_mail_boots",
+          "minecraft:shield",
+          "dndturn:iron_longsword"
+        ],
+        [
+          "dndturn:iron_plate_helmet",
+          "dndturn:iron_plate_chestplate",
+          "dndturn:iron_plate_leggings",
+          "dndturn:iron_plate_boots",
+          "dndturn:iron_greatsword"
+        ]
+      ]
+    },
+    "ranger": {
+      "level": 3,
+      "ids": [
+        "hunter",
+        "beast_master"
+      ],
+      "primary": [
+        "dex",
+        "wis"
+      ],
+      "armor": [
+        "light",
+        "medium",
+        "shield"
+      ],
+      "weapons": [
+        "martial",
+        "simple"
+      ],
+      "asi": [
+        4,
+        8,
+        12,
+        16,
+        19
+      ],
+      "kits": [
+        [
+          "dndturn:iron_leather_helmet",
+          "dndturn:iron_leather_chestplate",
+          "dndturn:iron_leather_leggings",
+          "dndturn:iron_leather_boots",
+          "dndturn:iron_shortsword",
+          "dndturn:iron_longbow",
+          "dndturn:iron_arrow"
+        ],
+        [
+          "dndturn:iron_leather_helmet",
+          "dndturn:iron_leather_chestplate",
+          "dndturn:iron_leather_leggings",
+          "dndturn:iron_leather_boots",
+          "dndturn:iron_shortsword",
+          "dndturn:iron_shortsword"
+        ]
+      ]
+    },
+    "rogue": {
+      "level": 3,
+      "ids": [
+        "thief",
+        "assassin",
+        "arcane_trickster"
+      ],
+      "primary": [
+        "dex"
+      ],
+      "armor": [
+        "light"
+      ],
+      "weapons": [
+        "hand_crossbow",
+        "longsword",
+        "rapier",
+        "shortsword",
+        "simple"
+      ],
+      "asi": [
+        4,
+        8,
+        10,
+        12,
+        16,
+        19
+      ],
+      "kits": [
+        [
+          "dndturn:iron_leather_helmet",
+          "dndturn:iron_leather_chestplate",
+          "dndturn:iron_leather_leggings",
+          "dndturn:iron_leather_boots",
+          "dndturn:iron_rapier",
+          "dndturn:iron_shortbow",
+          "dndturn:iron_arrow"
+        ],
+        [
+          "dndturn:iron_leather_helmet",
+          "dndturn:iron_leather_chestplate",
+          "dndturn:iron_leather_leggings",
+          "dndturn:iron_leather_boots",
+          "dndturn:iron_shortsword",
+          "dndturn:iron_shortsword"
+        ]
+      ]
+    },
+    "sorcerer": {
+      "level": 1,
+      "ids": [
+        "draconic_bloodline",
+        "wild_magic"
+      ],
+      "primary": [
+        "cha"
+      ],
+      "armor": [
+        "none"
+      ],
+      "weapons": [
+        "dagger",
+        "sling",
+        "quarterstaff",
+        "light_crossbow"
+      ],
+      "asi": [
+        4,
+        8,
+        12,
+        16,
+        19
+      ],
+      "kits": [
+        [
+          "dndturn:iron_light_crossbow",
+          "dndturn:iron_dagger",
+          "dndturn:iron_bolt"
+        ],
+        [
+          "dndturn:iron_quarterstaff",
+          "dndturn:iron_dagger"
+        ]
+      ]
+    },
+    "warlock": {
+      "level": 1,
+      "ids": [
+        "archfey",
+        "fiend",
+        "great_old_one"
+      ],
+      "primary": [
+        "cha"
+      ],
+      "armor": [
+        "light"
+      ],
+      "weapons": [
+        "simple"
+      ],
+      "asi": [
+        4,
+        8,
+        12,
+        16,
+        19
+      ],
+      "kits": [
+        [
+          "dndturn:iron_light_crossbow",
+          "dndturn:iron_dagger",
+          "dndturn:iron_bolt"
+        ],
+        [
+          "dndturn:iron_quarterstaff",
+          "dndturn:iron_dagger"
+        ]
+      ]
+    },
+    "wizard": {
+      "level": 2,
+      "ids": [
+        "abjuration",
+        "conjuration",
+        "divination",
+        "enchantment",
+        "evocation",
+        "illusion",
+        "necromancy",
+        "transmutation"
+      ],
+      "primary": [
+        "int"
+      ],
+      "armor": [
+        "none"
+      ],
+      "weapons": [
+        "dagger",
+        "sling",
+        "quarterstaff",
+        "light_crossbow"
+      ],
+      "asi": [
+        4,
+        8,
+        12,
+        16,
+        19
+      ],
+      "kits": [
+        [
+          "dndturn:iron_quarterstaff",
+          "dndturn:iron_dagger"
+        ],
+        [
+          "dndturn:iron_light_crossbow",
+          "dndturn:iron_dagger",
+          "dndturn:iron_bolt"
+        ]
+      ]
+    }
   },
   "races": {
     "dwarf": {
-      "hill_dwarf": [
-        2,
-        1
-      ],
-      "mountain_dwarf": [
-        2,
-        2
-      ]
+      "hill_dwarf": {
+        "bonuses": [
+          2,
+          1
+        ],
+        "traits": [
+          "darkvision_60",
+          "dwarf_resilience",
+          "stonecunning",
+          "dwarf_combat_training",
+          "tool_proficiency"
+        ]
+      },
+      "mountain_dwarf": {
+        "bonuses": [
+          2,
+          2
+        ],
+        "traits": [
+          "darkvision_60",
+          "dwarf_resilience",
+          "stonecunning",
+          "dwarf_combat_training",
+          "dwarf_armor_training"
+        ]
+      }
     },
     "elf": {
-      "high_elf": [
-        2,
-        1
-      ],
-      "wood_elf": [
-        2,
-        1
-      ],
-      "dark_elf": [
-        2,
-        1
-      ]
+      "high_elf": {
+        "bonuses": [
+          2,
+          1
+        ],
+        "traits": [
+          "darkvision_60",
+          "keen_senses",
+          "fey_ancestry",
+          "trance",
+          "elf_weapon_training",
+          "high_elf_cantrip"
+        ]
+      },
+      "wood_elf": {
+        "bonuses": [
+          2,
+          1
+        ],
+        "traits": [
+          "darkvision_60",
+          "keen_senses",
+          "fey_ancestry",
+          "trance",
+          "elf_weapon_training",
+          "fleet_of_foot",
+          "mask_of_the_wild"
+        ]
+      },
+      "dark_elf": {
+        "bonuses": [
+          2,
+          1
+        ],
+        "traits": [
+          "superior_darkvision_120",
+          "sunlight_sensitivity",
+          "drow_magic",
+          "keen_senses",
+          "fey_ancestry",
+          "trance"
+        ]
+      }
     },
     "halfling": {
-      "lightfoot": [
-        2,
-        1
-      ],
-      "stout": [
-        2,
-        1
-      ]
+      "lightfoot": {
+        "bonuses": [
+          2,
+          1
+        ],
+        "traits": [
+          "lucky",
+          "brave",
+          "halfling_nimbleness"
+        ]
+      },
+      "stout": {
+        "bonuses": [
+          2,
+          1
+        ],
+        "traits": [
+          "lucky",
+          "brave",
+          "halfling_nimbleness",
+          "stout_resilience"
+        ]
+      }
     },
     "human": {
-      "standard_human": [
-        1,
-        1,
-        1,
-        1,
-        1,
-        1
-      ],
-      "variant_human": [
-        1,
-        1
-      ]
+      "standard_human": {
+        "bonuses": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "traits": []
+      },
+      "variant_human": {
+        "bonuses": [
+          1,
+          1
+        ],
+        "traits": [
+          "skill_versatility",
+          "feat"
+        ]
+      }
     },
     "dragonborn": {
-      "dragonborn": [
-        2,
-        1
-      ],
-      "black": [
-        2,
-        1
-      ],
-      "blue": [
-        2,
-        1
-      ],
-      "brass": [
-        2,
-        1
-      ],
-      "bronze": [
-        2,
-        1
-      ],
-      "copper": [
-        2,
-        1
-      ],
-      "gold": [
-        2,
-        1
-      ],
-      "green": [
-        2,
-        1
-      ],
-      "red": [
-        2,
-        1
-      ],
-      "silver": [
-        2,
-        1
-      ],
-      "white": [
-        2,
-        1
-      ]
+      "dragonborn": {
+        "bonuses": [
+          2,
+          1
+        ],
+        "traits": [
+          "draconic_ancestry",
+          "breath_weapon",
+          "damage_resistance"
+        ]
+      },
+      "black": {
+        "bonuses": [
+          2,
+          1
+        ],
+        "traits": [
+          "draconic_ancestry",
+          "breath_weapon",
+          "damage_resistance",
+          "draconic_black"
+        ]
+      },
+      "blue": {
+        "bonuses": [
+          2,
+          1
+        ],
+        "traits": [
+          "draconic_ancestry",
+          "breath_weapon",
+          "damage_resistance",
+          "draconic_blue"
+        ]
+      },
+      "brass": {
+        "bonuses": [
+          2,
+          1
+        ],
+        "traits": [
+          "draconic_ancestry",
+          "breath_weapon",
+          "damage_resistance",
+          "draconic_brass"
+        ]
+      },
+      "bronze": {
+        "bonuses": [
+          2,
+          1
+        ],
+        "traits": [
+          "draconic_ancestry",
+          "breath_weapon",
+          "damage_resistance",
+          "draconic_bronze"
+        ]
+      },
+      "copper": {
+        "bonuses": [
+          2,
+          1
+        ],
+        "traits": [
+          "draconic_ancestry",
+          "breath_weapon",
+          "damage_resistance",
+          "draconic_copper"
+        ]
+      },
+      "gold": {
+        "bonuses": [
+          2,
+          1
+        ],
+        "traits": [
+          "draconic_ancestry",
+          "breath_weapon",
+          "damage_resistance",
+          "draconic_gold"
+        ]
+      },
+      "green": {
+        "bonuses": [
+          2,
+          1
+        ],
+        "traits": [
+          "draconic_ancestry",
+          "breath_weapon",
+          "damage_resistance",
+          "draconic_green"
+        ]
+      },
+      "red": {
+        "bonuses": [
+          2,
+          1
+        ],
+        "traits": [
+          "draconic_ancestry",
+          "breath_weapon",
+          "damage_resistance",
+          "draconic_red"
+        ]
+      },
+      "silver": {
+        "bonuses": [
+          2,
+          1
+        ],
+        "traits": [
+          "draconic_ancestry",
+          "breath_weapon",
+          "damage_resistance",
+          "draconic_silver"
+        ]
+      },
+      "white": {
+        "bonuses": [
+          2,
+          1
+        ],
+        "traits": [
+          "draconic_ancestry",
+          "breath_weapon",
+          "damage_resistance",
+          "draconic_white"
+        ]
+      }
     },
     "gnome": {
-      "forest_gnome": [
-        2,
-        1
-      ],
-      "rock_gnome": [
-        2,
-        1
-      ]
+      "forest_gnome": {
+        "bonuses": [
+          2,
+          1
+        ],
+        "traits": [
+          "darkvision_60",
+          "gnome_cunning",
+          "natural_illusionist"
+        ]
+      },
+      "rock_gnome": {
+        "bonuses": [
+          2,
+          1
+        ],
+        "traits": [
+          "darkvision_60",
+          "gnome_cunning",
+          "artificers_lore",
+          "tinker"
+        ]
+      }
     },
     "half_elf": {
-      "half_elf": [
-        2,
-        1,
-        1
-      ]
+      "half_elf": {
+        "bonuses": [
+          2,
+          1,
+          1
+        ],
+        "traits": [
+          "darkvision_60",
+          "fey_ancestry",
+          "skill_versatility"
+        ]
+      }
     },
     "half_orc": {
-      "half_orc": [
-        2,
-        1
-      ]
+      "half_orc": {
+        "bonuses": [
+          2,
+          1
+        ],
+        "traits": [
+          "darkvision_60",
+          "menacing",
+          "relentless_endurance",
+          "savage_attacks"
+        ]
+      }
     },
     "tiefling": {
-      "tiefling": [
-        2,
-        1
-      ]
+      "tiefling": {
+        "bonuses": [
+          2,
+          1
+        ],
+        "traits": [
+          "darkvision_60",
+          "hellish_resistance",
+          "infernal_legacy"
+        ]
+      }
     }
   }
 }

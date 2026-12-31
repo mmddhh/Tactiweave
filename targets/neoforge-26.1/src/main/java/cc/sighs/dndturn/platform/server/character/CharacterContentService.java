@@ -10,13 +10,11 @@ import org.slf4j.Logger;
 /** Current creator content. Reload creates a new immutable snapshot; encounters must pin it when they start. */
 public final class CharacterContentService {
     private static final Logger LOGGER = LogUtils.getLogger();
-    private static ContentSnapshot current = ContentSnapshot.empty();
-    private static String lastFailure = "";
-    private static Path root;
+    private ContentSnapshot current = ContentSnapshot.empty();
+    private String lastFailure = "";
+    private final Path root;
 
-    private CharacterContentService() {}
-
-    public static synchronized void load(MinecraftServer server) {
+    public CharacterContentService(MinecraftServer server) {
         root = server.getWorldPath(LevelResource.ROOT).resolve("dndturn-content");
         try {
             current = CharacterContentLoader.load(root);
@@ -31,7 +29,7 @@ public final class CharacterContentService {
     }
 
     /** Admin reload. A failed revision leaves the previous content active and reports the reason. */
-    public static synchronized ContentSnapshot reload() {
+    public ContentSnapshot reload() {
         if (root == null) throw new IllegalStateException("character content is not loaded");
         ContentSnapshot next = CharacterContentLoader.load(root);
         current = next;
@@ -39,13 +37,6 @@ public final class CharacterContentService {
         return next;
     }
 
-    public static synchronized ContentSnapshot current() { return current; }
-    public static synchronized String lastFailure() { return lastFailure; }
-    public static synchronized Path root() { return root; }
-
-    public static synchronized void clear() {
-        current = ContentSnapshot.empty();
-        lastFailure = "";
-        root = null;
-    }
+    public ContentSnapshot current() { return current; }
+    public String lastFailure() { return lastFailure; }
 }

@@ -1,4 +1,5 @@
 package cc.sighs.dndturn.platform.server.action;
+
 import cc.sighs.dndturn.domain.encounter.StateView;
 import cc.sighs.dndturn.platform.server.entity.LiveActorContext;
 
@@ -82,7 +83,7 @@ public final class EquippedRanged extends AbilityAdapter {
     private double range(LiveActorContext actor) {
         var runtime = cc.sighs.dndturn.platform.server.runtime.ServerRuntime.existingEncounter(actor.level().getServer());
         if (runtime == null) return CombatRules.RANGED_RANGE;
-        var content = cc.sighs.dndturn.platform.server.character.EncounterContentCache.server()
+        var content = runtime.actorStates().content()
                 .participant(runtime.encounterOf(actor.id()), actor.id());
         var action = content == null ? null : content.rangedAction();
         return action == null ? CombatRules.RANGED_RANGE : action.maximumRange();

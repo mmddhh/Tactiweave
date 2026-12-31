@@ -85,7 +85,7 @@ public final class MobRangedApproachChecks {
                     .filter(r->operation[0].equals(r.snapshot().parentId())).map(r->r.snapshot().operationId()).toList();
             h.assertTrue(leasedOperation==null || !operation[0].equals(leasedOperation) && !completedChildren.contains(leasedOperation),
                     "terminal approach retained its navigation lease");
-            System.out.println("MOB_RANGED_APPROACH revoke="+revoke+" outcome="+result.get().outcome());
+
         }).thenExecute(cleanup).thenSucceed();
     }
 }

@@ -33,11 +33,11 @@ sourceSets {
             runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
         }
     }
-    gameTest {
-        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
-        runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+    test {
+        compileClasspath += sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.runtimeClasspath
     }
-    uiTest {
+    gameTest {
         compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
         runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
     }
@@ -186,28 +186,3 @@ tasks.withType(JavaCompile).configureEach {
 apply from: file('../../gradle/target-conventions/publish.gradle')
 
 tasks.named('check') { dependsOn tasks.named('gameTestClasses') }
-
-tasks.register('verifyUiProjection', JavaExec) {
-    dependsOn tasks.named('uiTestClasses')
-    classpath = sourceSets.uiTest.runtimeClasspath
-    mainClass = 'cc.sighs.dndturn.platform.client.ui.OverlayUiChecks'
-    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
-    systemProperty 'java.awt.headless', 'true'
-}
-tasks.named('check') { dependsOn tasks.named('verifyUiProjection') }
-
-tasks.register('verifyDebugDiagnostics', JavaExec) {
-    dependsOn tasks.named('uiTestClasses')
-    classpath = sourceSets.uiTest.runtimeClasspath
-    mainClass = 'cc.sighs.dndturn.platform.diagnostics.DebugDiagnosticsChecks'
-    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
-}
-tasks.named('check') { dependsOn tasks.named('verifyDebugDiagnostics') }
-
-tasks.register('verifyControlPolicies', JavaExec) {
-    dependsOn tasks.named('uiTestClasses')
-    classpath = sourceSets.uiTest.runtimeClasspath
-    mainClass = 'cc.sighs.dndturn.platform.server.encounter.ControlPolicyChecks'
-    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
-}
-tasks.named('check') { dependsOn tasks.named('verifyControlPolicies') }

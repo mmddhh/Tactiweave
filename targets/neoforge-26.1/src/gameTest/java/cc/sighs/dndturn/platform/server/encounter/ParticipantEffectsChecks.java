@@ -1,4 +1,5 @@
 package cc.sighs.dndturn.platform.server.encounter;
+
 import cc.sighs.dndturn.platform.server.runtime.EncounterRuntime;
 
 import cc.sighs.dndturn.domain.encounter.EncounterPhase;
@@ -159,10 +160,12 @@ public final class ParticipantEffectsChecks {
             player.getInventory().setItem(0,potion);
             var id=service.encounterOf(player.getUUID());
             var self=new ActionIntent.Target(ActionIntent.TargetKind.SELF,player.level().dimension().identifier().toString(),null,null,-1,0,0,0);
-            var options=service.actions().selectAndDiscover(player,new ActionProtocol.Query(service.generation(),id,UUID.randomUUID(),self,ActionIntent.Hand.MAIN_HAND));
+            var optionsProof = GateMeleeChecks.select(service, player, id, player.getInventory().getSelectedSlot());
+            var options = service.actions().discover(player, new ActionProtocol.Query(service.generation(), id, UUID.randomUUID(), self,
+                    service.state(id).version(), 1, optionsProof, GateMeleeChecks.targetId(player, self)));
             var offer=options.offers().stream().filter(o->o.intent().behaviorId().equals("dndturn:consume")).findFirst().orElseThrow();
             h.assertTrue(offer.reason().isEmpty(),"healing potion unavailable: "+offer.reason());
-            drink[0]=new ActionProtocol.Request(service.generation(),id,UUID.randomUUID(),options.version(),offer.intent(),false);
+            drink[0]=new ActionProtocol.Request(service.generation(),id,UUID.randomUUID(),options.version(), offer.intent(), optionsProof, player.getId(), GateMeleeChecks.targetId(player, offer.intent().target()));
             service.actions().request(player,drink[0]);
         }).thenWaitUntil(()->{
             var id=drink[0].encounter();
@@ -188,9 +191,11 @@ public final class ParticipantEffectsChecks {
             player.getInventory().setItem(0,potion);
             var id=service.encounterOf(player.getUUID());
             var self=new ActionIntent.Target(ActionIntent.TargetKind.SELF,player.level().dimension().identifier().toString(),null,null,-1,0,0,0);
-            var options=service.actions().selectAndDiscover(player,new ActionProtocol.Query(service.generation(),id,UUID.randomUUID(),self,ActionIntent.Hand.MAIN_HAND));
+            var optionsProof = GateMeleeChecks.select(service, player, id, player.getInventory().getSelectedSlot());
+            var options = service.actions().discover(player, new ActionProtocol.Query(service.generation(), id, UUID.randomUUID(), self,
+                    service.state(id).version(), 1, optionsProof, GateMeleeChecks.targetId(player, self)));
             var offer=options.offers().stream().filter(o->o.intent().behaviorId().equals("dndturn:consume")).findFirst().orElseThrow();
-            drink[0]=new ActionProtocol.Request(service.generation(),id,UUID.randomUUID(),options.version(),offer.intent(),false);
+            drink[0]=new ActionProtocol.Request(service.generation(),id,UUID.randomUUID(),options.version(), offer.intent(), optionsProof, player.getId(), GateMeleeChecks.targetId(player, offer.intent().target()));
             service.actions().request(player,drink[0]);
         }).thenWaitUntil(()->{
             var result=service.lifecycle().results(drink[0].encounter(),0,256).results().stream().filter(v->v.snapshot().operationId().equals(drink[0].operation())).findFirst().orElse(null);

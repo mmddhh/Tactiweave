@@ -22,15 +22,25 @@ public final class OperationRecord {
         }
     }
 
+    /** Input identity for player plans. A receipt can identify a retry, never authorize execution. */
+    public record PlanEvidence(int actorId, int targetId, UUID selection, UUID instance,
+                               ActionIntent.Hand hand, ActionIntent.ItemReference item) {
+        public PlanEvidence {
+            if ((selection == null) != (instance == null) || (selection == null) != (hand == null)
+                    || (selection == null) != (item == null))
+                throw new IllegalArgumentException("incomplete plan selection");
+        }
+    }
+
     public record Snapshot(UUID operationId, UUID parentId, UUID encounterId, UUID owner,
                            UUID source, UUID target, long serverTick, long encounterVersion,
                            GridCell sourceCell, GridCell targetCell, Kind kind, UUID observationEpoch,
-                           ActionIntent intent) {
+                           ActionIntent intent, PlanEvidence evidence) {
         public Snapshot(UUID operationId, UUID parentId, UUID encounterId, UUID owner,
                         UUID source, UUID target, long serverTick, long encounterVersion,
                         GridCell sourceCell, GridCell targetCell, Kind kind, UUID observationEpoch) {
             this(operationId, parentId, encounterId, owner, source, target, serverTick, encounterVersion,
-                sourceCell, targetCell, kind, observationEpoch, null);
+                sourceCell, targetCell, kind, observationEpoch, null, null);
         }
         /** Input without an observation epoch has an explicitly unknown clock; do not compare it with server observations. */
         public Snapshot(UUID operationId, UUID parentId, UUID encounterId, UUID owner,
@@ -44,6 +54,7 @@ public final class OperationRecord {
             Objects.requireNonNull(encounterId);
             Objects.requireNonNull(owner);
             Objects.requireNonNull(kind);
+            if (evidence != null && kind != Kind.PLAN) throw new IllegalArgumentException("unexpected selection evidence");
             if ((kind == Kind.PLAN || kind == Kind.TRIGGERED) != (intent != null) || kind == Kind.PLAN && parentId != null
                     || kind == Kind.TRIGGERED && parentId == null)
                 throw new IllegalArgumentException("plan intent boundary");

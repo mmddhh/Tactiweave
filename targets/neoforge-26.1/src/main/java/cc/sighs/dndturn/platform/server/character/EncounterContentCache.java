@@ -16,14 +16,31 @@ import net.minecraft.world.entity.Entity;
 
 /** Server-thread owner of per-encounter participant content. Never re-reads current JSON during a fight. */
 public final class EncounterContentCache {
-    private static final EncounterContentCache SERVER = new EncounterContentCache();
+    private final CharacterContentService catalog;
+
+    public EncounterContentCache(CharacterContentService catalog) {
+        this.catalog = Objects.requireNonNull(catalog);
+    }
+
     private final Map<UUID, EncounterContent> byEncounter = new HashMap<>();
 
-    private EncounterContentCache() {}
+    public void release(UUID encounter) { byEncounter.remove(encounter); }
 
-    public static EncounterContentCache server() { return SERVER; }
+    public boolean admit(UUID encounterId, Entity entity, ActorStateAuthority actors, java.util.function.IntPredicate join) {
+        var prepared = prepare(encounterId, entity, actors);
+        var member = prepared.require(entity.getUUID());
+        int budget = member.mob() == null ? 30
+                : member.mob().speedTicks().values().stream().mapToInt(Integer::intValue).max().orElse(0);
+        if (!join.test(budget)) return false;
+        byEncounter.put(encounterId, prepared);
+        return true;
+    }
 
     public void capture(UUID encounterId, Entity entity, ActorStateAuthority actors) {
+        byEncounter.put(encounterId, prepare(encounterId, entity, actors));
+    }
+
+    private EncounterContent prepare(UUID encounterId, Entity entity, ActorStateAuthority actors) {
         Objects.requireNonNull(encounterId);
         Objects.requireNonNull(entity);
         Objects.requireNonNull(actors);
@@ -31,11 +48,10 @@ public final class EncounterContentCache {
             throw new IllegalArgumentException("encounter content requires a living participant");
         EncounterContent current = byEncounter.get(encounterId);
         if (current == null) {
-            current = new EncounterContent(encounterId.toString(), CharacterContentService.current(), Map.of());
-            byEncounter.put(encounterId, current);
+            current = new EncounterContent(encounterId.toString(), catalog.current(), Map.of());
         }
         UUID actor = entity.getUUID();
-        if (current.participants().containsKey(actor)) return;
+        if (current.participants().containsKey(actor)) return current;
         var state = actors.state(actor);
         var character = state.persistent().character();
         var definition = ActorDefinitions.capture(new LiveActorContext(living));
@@ -45,12 +61,23 @@ public final class EncounterContentCache {
         if (character.created() && (characterClass == null || characterRace == null))
             throw new IllegalStateException("character content is not present in the encounter snapshot");
         var participant = new ParticipantContent(actor, definition.id(), definition.version(), character,
-                characterClass, characterRace, entity instanceof Mob && content.mobs().containsKey(
+                characterClass, characterRace, character.created()
+                    ? content.creation().profession(character.progression().classId().replaceFirst("^dndturn:", "")) : null,
+                entity instanceof Mob && content.mobs().containsKey(
                     BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString()), entity instanceof Mob
                     ? content.mobOrFallback(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString()) : null);
         var participants = new LinkedHashMap<>(current.participants());
         participants.put(actor, participant);
-        byEncounter.put(encounterId, new EncounterContent(encounterId.toString(), content, participants));
+        return new EncounterContent(encounterId.toString(), content, participants);
+    }
+
+    public boolean matchesMember(UUID encounter, net.minecraft.world.entity.LivingEntity body, ActorStateAuthority actors) {
+        var captured = participant(encounter, body.getUUID());
+        if (captured == null) return false;
+        var definition = ActorDefinitions.capture(actors.context(body));
+        return definition.id().equals(captured.definitionId()) && definition.version() == captured.definitionVersion()
+                && captured.character().equals(actors.state(body.getUUID()).persistent().character())
+                && (body instanceof Mob) == (captured.mob() != null);
     }
 
     public ParticipantContent participant(UUID encounter, UUID actor) {
@@ -62,7 +89,7 @@ public final class EncounterContentCache {
         var binding = participant(encounter, entity.getUUID());
         if (binding != null) return binding.configuredMob() ? binding.mob() : null;
         var session = byEncounter.get(encounter);
-        var content = session == null ? CharacterContentService.current() : session.content();
+        var content = session == null ? catalog.current() : session.content();
         return content.mobs().get(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString());
     }
 
@@ -70,7 +97,7 @@ public final class EncounterContentCache {
         var participant = participant(encounter, entity.getUUID());
         if (participant != null) return participant.mob();
         var session = byEncounter.get(encounter);
-        var content = session == null ? CharacterContentService.current() : session.content();
+        var content = session == null ? catalog.current() : session.content();
         return entity instanceof Mob ? content.mobOrFallback(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString()) : null;
     }
 

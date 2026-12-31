@@ -107,7 +107,7 @@ public final class TriggeredAbilities {
             var request = cc.sighs.dndturn.application.action.ExecutionRequests.from(emission.operation(), resolutionContext, resolution);
             operation = new OperationRecord.Snapshot(emission.operation(), parent.operationId(), parent.encounterId(), actor.id(), actor.id(),
                     intent.target().entity(), service.clock(), state.version(), MinecraftCoordinates.cell(actor.body().blockPosition()),
-                    intent.target().cell(), OperationRecord.Kind.TRIGGERED, service.generation(), intent);
+                    intent.target().cell(), OperationRecord.Kind.TRIGGERED, service.generation(), intent, null);
             var processDefinition = executor.processDefinition();
             var processOwner = new ProcessState.Owner(ProcessState.Ownership.ACTOR, actor.id());
             var root = engine.operationRoot(parent.encounterId(), parent.operationId());

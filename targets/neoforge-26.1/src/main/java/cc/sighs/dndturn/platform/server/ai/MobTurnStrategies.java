@@ -1,4 +1,5 @@
 package cc.sighs.dndturn.platform.server.ai;
+
 import cc.sighs.dndturn.platform.server.entity.BodyDistance;
 import cc.sighs.dndturn.domain.encounter.StateView;
 import cc.sighs.dndturn.domain.encounter.EncounterPhase;
@@ -37,6 +38,7 @@ import net.minecraft.world.entity.Mob;
 /** Strategies propose values only. Execution, resources and navigation belong to the shared PLAN. */
 public final class MobTurnStrategies {
     public interface Facts {
+        MobDefinition definition(UUID encounter, Mob actor);
         MinecraftSnapshotCapture snapshots();
         long actorRevision(UUID actor);
         long planClock();
@@ -94,7 +96,7 @@ public final class MobTurnStrategies {
                                         OperationRecord.Result previous, EncounterAuthority engine, Capture capture, AiRuntimeState runtime, Facts facts) {
         var mob = (Mob) actor.body();
         var service = facts;
-        var definition = EncounterContentCache.server().mob(state.id(), mob);
+        var definition = facts.definition(state.id(), mob);
         var senses = definition.senses();
         boolean complete = capture.scan.advance(() -> service.takeAbilityWork(actor.id(),
             state.id(), AbilityWorkBudget.Work.CANDIDATE), id -> {
@@ -266,7 +268,7 @@ public final class MobTurnStrategies {
             try {
                 for (UUID ignored : state.members().keySet())
                     if (!facts.takeAbilityWork(mob.getUUID(), encounterId, AbilityWorkBudget.Work.CANDIDATE)) throw new ActionFailure(ActionFailure.Code.EVALUATION_DEFERRED, ActionFailure.Retry.REFRESH_AND_REPROPOSE, "AI work budget exhausted");
-                var traits = EncounterContentCache.server().mob(encounterId, mob).passives();
+                var traits = facts.definition(encounterId, mob).passives();
                 decision = traits.contains(MobDefinition.Trait.GAZE_REQUIRED) && !observed(mob, state, commands)
                         ? null : next(facts.snapshots().context(mob), state, engine);
             }

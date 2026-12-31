@@ -72,9 +72,11 @@ public final class RestartHistoryChecks {
                 player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.GOLD_BLOCK,2));
                 var target=new ActionIntent.Target(ActionIntent.TargetKind.BLOCK,level.dimension().identifier().toString(),null,
                     new GridCell(pos.getX(),pos.getY()-1,pos.getZ()),1,.5,1,.5);
-                var options=service.actions().selectAndDiscover(player,new ActionProtocol.Query(service.generation(),encounter,UUID.randomUUID(),target,ActionIntent.Hand.MAIN_HAND));
+                var optionsProof = GateMeleeChecks.select(service, player, encounter, player.getInventory().getSelectedSlot());
+                var options = service.actions().discover(player, new ActionProtocol.Query(service.generation(), encounter, UUID.randomUUID(), target,
+                        service.state(encounter).version(), 2, optionsProof, GateMeleeChecks.targetId(player, target)));
                 var offer=options.offers().stream().filter(o->o.intent().behaviorId().equals("dndturn:place")&&o.reason().isEmpty()).findFirst().orElseThrow();
-                service.actions().request(player,new ActionProtocol.Request(service.generation(),encounter,operation,options.version(),offer.intent(),false));
+                service.actions().request(player,new ActionProtocol.Request(service.generation(),encounter,operation,options.version(), offer.intent(), optionsProof, player.getId(), GateMeleeChecks.targetId(player, offer.intent().target())));
                 helper.assertTrue(level.getBlockState(pos).is(Blocks.GOLD_BLOCK)&&player.getMainHandItem().getCount()==1,"restart setup did not execute real placement: "
                     + level.getBlockState(pos) + " stack=" + player.getMainHandItem() + " results=" + service.lifecycle().results(encounter,0,128).results());
                 var completed = service.lifecycle().results(encounter, 0, 128).results().stream()
@@ -88,12 +90,13 @@ public final class RestartHistoryChecks {
                 UUID activeOperation = UUID.randomUUID();
                 var ground = new ActionIntent.Target(ActionIntent.TargetKind.GROUND, level.dimension().identifier().toString(),
                     null, new GridCell(pos.getX()-2, pos.getY(), pos.getZ()+2), -1, 0, 0, 0);
-                var movementOptions = service.actions().selectAndDiscover(player, new ActionProtocol.Query(
-                    service.generation(), activeEncounter, UUID.randomUUID(), ground, ActionIntent.Hand.MAIN_HAND));
+                var movementOptionsProof = GateMeleeChecks.select(service, player, activeEncounter, player.getInventory().getSelectedSlot());
+                var movementOptions = service.actions().discover(player, new ActionProtocol.Query(service.generation(), activeEncounter, UUID.randomUUID(), ground,
+                        service.state(activeEncounter).version(), 1, movementOptionsProof, GateMeleeChecks.targetId(player, ground)));
                 var move = movementOptions.offers().stream().filter(o -> o.intent().behaviorId().equals("dndturn:move"))
                     .findFirst().orElseThrow(() -> new IllegalStateException("restart movement discovery: " + movementOptions));
                 service.actions().request(player, new ActionProtocol.Request(service.generation(), activeEncounter,
-                    activeOperation, movementOptions.version(), move.intent(), false));
+                    activeOperation, movementOptions.version(), move.intent(), movementOptionsProof, player.getId(), GateMeleeChecks.targetId(player, move.intent().target())));
                 helper.assertTrue(service.actions().running(player.getUUID()) && service.movement().hasPlayerMoveLease(player.getUUID()),
                     "restart fixture did not leave a live movement stage");
                 var values=new Properties();
