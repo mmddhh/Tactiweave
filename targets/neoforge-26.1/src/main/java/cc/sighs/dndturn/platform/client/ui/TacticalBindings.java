@@ -26,7 +26,26 @@ final class TacticalBindings {
         boolean myTurn = state.interactive() && viewer.equals(state.current()) && state.phase() != EncounterPhase.ENVIRONMENT;
         TacticalOverlay.movementRing.update(state.movementTicks(), state.movementTicksPerTurn());
         TacticalOverlay.playerEffects.update(state.effects());
-        text("environment", "环境 " + state.environmentRemaining());
+        text("round", state.round() == 0 ? "准备阶段" : "第 " + state.round() + " 轮");
+        var player = net.minecraft.client.Minecraft.getInstance().player;
+        if (player != null && player.getUUID().equals(viewer)) {
+            float health = player.getHealth(), maximum = player.getMaxHealth();
+            int extra = (int) Math.ceil(player.getAbsorptionAmount());
+            text("life", "生命 " + (int) Math.ceil(health) + " / " + (int) Math.ceil(maximum) + (extra == 0 ? "" : " +" + extra));
+            attribute("life-fill", "style", "width: " + Math.clamp(100 * health / Math.max(1, maximum), 0, 100) + "%");
+            text("defence", "护甲 " + player.getArmorValue() + "   饱食 " + player.getFoodData().getFoodLevel());
+        }
+        String owner = state.members().stream().filter(member -> member.id().equals(state.current()))
+            .map(EncounterProtocol.MemberNotice::name).findFirst().orElse("等待行动");
+        text("turn-owner", myTurn ? "你的回合" : state.phase() == EncounterPhase.ENVIRONMENT ? "环境回合" : owner);
+        attribute("turn-owner", "class", myTurn ? "own-turn" : "");
+        text("environment", "环境余量 " + state.environmentRemaining());
+        pip("action-pip", "动作", state.action());
+        pip("bonus-pip", "附赠", state.bonus());
+        pip("reaction-pip", "反应", state.reaction());
+        text("movement", "移动 " + state.movementTicks() + " / " + state.movementTicksPerTurn());
+        text("end-label", myTurn ? "结束回合" : "等待回合");
+        TacticalOverlay.journal.render(viewer);
         TacticalMembers.updateMembers(state);
         text("investigate", ClientInspection.label("open"));
         text("inspection-title", ClientInspection.label("title"));
@@ -68,6 +87,11 @@ final class TacticalBindings {
         text("status", ClientTacticalPlan.description());
         attribute("status", "class", status != null && !status.accepted() ? "rejected" : "muted");
         TacticalLayout.updateLayout();
+    }
+
+    private static void pip(String id, String name, boolean available) {
+        text(id, (available ? "◆ " : "◇ ") + name);
+        attribute(id, "class", available ? "" : "spent");
     }
 
     private static void enabled(String id, boolean enabled) {

@@ -11,6 +11,7 @@ import cc.sighs.dndturn.platform.client.ui.TacticalOverlay;
 import cc.sighs.dndturn.platform.network.ActionProtocol;
 import cc.sighs.dndturn.platform.network.EncounterProtocol;
 import cc.sighs.dndturn.platform.network.InspectionProtocol;
+import cc.sighs.dndturn.platform.network.JournalProtocol;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
@@ -55,6 +56,7 @@ public final class DNDTurnNeoForgeClient {
         event.register(EncounterProtocol.EntitySimulation.TYPE, ClientEntitySimulation::receive);
         event.register(EncounterProtocol.TacticalSwing.TYPE, ClientPresentation::receiveSwing);
         event.register(EncounterProtocol.EncounterState.TYPE, cc.sighs.dndturn.platform.client.ClientSession::receiveEncounter);
+        event.register(JournalProtocol.Batch.TYPE, cc.sighs.dndturn.platform.client.ClientSession::receiveJournal);
         event.register(EncounterProtocol.IntentStatus.TYPE, cc.sighs.dndturn.platform.client.ClientSession::receiveIntentStatus);
         event.register(EncounterProtocol.ConsentState.TYPE, cc.sighs.dndturn.platform.client.ClientSession::receiveConsent);
     }

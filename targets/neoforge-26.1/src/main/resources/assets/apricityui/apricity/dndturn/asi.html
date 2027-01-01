@@ -3,31 +3,35 @@
 <head>
   <meta charset="UTF-8">
   <meta name="aui-font-mode" content="web">
-  <meta name="aui-viewport" content="mode=browser">
+  <meta name="aui-viewport" content="mode=gui,zoom=0.42,min-zoom=0.32">
   <meta name="aui-mouse-events" content="intercept">
   <title>Ability Score Improvement</title>
-  <link rel="stylesheet" href="/apricityui/theme/ore/ore.css">
   <link rel="stylesheet" href="choice.css">
 </head>
 <body class="choice-page">
-  <div class="nebula"></div>
-  <div class="stars"></div>
-  <div class="scan"></div>
-  <div class="choice-shell">
-    <h1 class="choice-title"><translation>screen.dndclasses.asi.title</translation></h1>
-    <p class="choice-sub"><translation>screen.dndclasses.asi.hint</translation></p>
+  <main class="choice-shell">
+    <header class="choice-heading">
+      <div class="filigree"></div>
+      <div class="emblem"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.4">
+        <circle cx="24" cy="24" r="18"/>
+        <polygon points="24,2 29,19 46,24 29,29 24,46 19,29 2,24 19,19" fill="#101a23"/>
+        <polygon points="24,13 27,21 35,24 27,27 24,35 21,27 13,24 21,21" fill="currentColor"/>
+        <path d="M10 10 L15 15 M38 10 L33 15 M38 38 L33 33 M10 38 L15 33"/>
+      </svg></div>
+      <div class="filigree"></div>
+    </header>
+    <h1><translation>screen.dndclasses.asi.title</translation></h1>
+    <p class="choice-hint"><translation>screen.dndclasses.asi.hint</translation></p>
     <div class="mode-row">
       <button id="mode-plus2" class="mode-btn active" type="button"><translation>screen.dndclasses.asi.mode_plus2</translation></button>
       <button id="mode-plus1" class="mode-btn" type="button"><translation>screen.dndclasses.asi.mode_plus1</translation></button>
     </div>
     <div id="ability-list" class="choice-grid"></div>
-    <div style="margin-top:18px">
+    <div id="choice-result" class="choice-idle" role="status"></div>
+    <footer class="choice-footer">
+      <div id="asi-msg" class="choice-msg" role="status"></div>
       <button id="asi-confirm" class="confirm-btn" type="button" disabled><translation>screen.dndclasses.asi.confirm</translation></button>
-    </div>
-    <div id="asi-msg" class="choice-msg"></div>
-  </div>
-  <input id="choice-data" type="hidden" value="">
-  <input id="choice-payload" type="hidden" value="">
-  <script src="asi.js"></script>
+    </footer>
+  </main>
 </body>
 </html>

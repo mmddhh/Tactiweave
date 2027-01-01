@@ -60,6 +60,9 @@ public final class ClientCombatState {
             if (decision == EncounterProjectionOrder.Decision.ACCEPT_RESET_RESULTS) {
                 latestStatus = null;
             }
+            if (decision == EncounterProjectionOrder.Decision.ACCEPT_RESET_RESULTS || !state.active())
+                ClientJournal.reset();
+            if (state.active()) ClientJournal.observe(state);
             lastEncounter = state;
             encounter = state.active() ? state : null;
 
@@ -109,6 +112,7 @@ public final class ClientCombatState {
 
 
     public static void reset() {
+        ClientJournal.reset();
         consentSequence = -1; bodyPaused = false; activeInputControlled = false; movementAllowed = false;
         bodyGeneration = null; bodySequence = -1; encounter = null; lastEncounter = null; latestStatus = null;
     }

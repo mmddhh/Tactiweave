@@ -1,0 +1,58 @@
+/* The header always identifies the active turn. Selection belongs to the nameplate
+   so inspecting another creature never obscures the turn marker. */
+#initiative {
+  position: fixed;
+  display: flex;
+  gap: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #ad925f #172530;
+  pointer-events: auto;
+}
+.member {
+  position: relative;
+  flex-shrink: 0;
+  margin: 0;
+  border: 1px solid #806e51;
+  border-radius: 3px;
+  background: linear-gradient(#263c49, #101a23);
+  text-align: center;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.member-rank, .member-name, .member-portrait, .member-globe {
+  position: absolute;
+  display: block;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.member-rank {
+  color: #f2d599;
+  background: #101a23;
+}
+.member-portrait {
+  background: radial-gradient(circle at 50% 38%, #597780, #192935);
+  border-radius: 32% 32% 0 0;
+  box-shadow: inset 0 0 0 1px #967c53;
+}
+.member-name {
+  background: #192935;
+  color: #f3ead6;
+  text-overflow: ellipsis;
+}
+.member.environment { cursor: default; background: #132b31; }
+.member.environment .member-rank { color: #93ded2; }
+.member.waiting .member-rank, .member.waiting .member-name { color: #a8b3b7; }
+.member.current {
+  background: linear-gradient(#bc914d, #49311b);
+  border-color: #fbe2aa;
+}
+.member.current .member-rank { color: #231b11; background: #f2d599; }
+.member.current .member-portrait { background: radial-gradient(circle at 50% 38%, #c99e61, #43301d); }
+.member:hover, .member:focus { border-color: #f3ead6; }
+.member:hover .member-name, .member:focus .member-name { color: #fff3cf; background: #435867; }
+.member.selected { border-color: #78d7be; }
+.member.selected .member-name { color: #102c2e; background: #78d7be; }

@@ -215,7 +215,10 @@ public final class ClientTacticalPlan {
                 if (level != null) for (var entity : level.entitiesForRendering()) if (entity.getUUID().equals(TacticalSelection.selectedTarget.entity())) { target=entity.getName().getString(); break; }
             }
         }
-        return stage + " · " + TacticalSelection.itemName + " · " + (TacticalSelection.hand == ActionIntent.Hand.MAIN_HAND ? "主手" : "副手") + " · " + (TacticalExecution.terminalFailure.isEmpty() ? reason : TacticalExecution.terminalFailure) + (target.isEmpty() ? "" : " · " + target);
+        String item = TacticalSelection.itemName.isBlank() ? "" : " · " + TacticalSelection.itemName;
+        String hand = TacticalSelection.hand == ActionIntent.Hand.MAIN_HAND ? "主手" : "副手";
+        String message = TacticalExecution.terminalFailure.isEmpty() ? reason : TacticalExecution.terminalFailure;
+        return stage + " · " + hand + item + " · " + message + (target.isEmpty() ? "" : " · " + target);
     }
 
     public static void receive(ActionProtocol.Projection state, IPayloadContext context) {

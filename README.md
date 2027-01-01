@@ -2,7 +2,7 @@
 
 Minecraft 原版世界中的战术回合制战斗。玩家通过俯视镜头、行动栏和点击计划行动；玩家与 Mob 共用能力裁决，明确托管的延迟、周期及危险过程由环境参与者推进。普通世界更新与物理默认继续运行。
 
-主开发目标为 **Minecraft 26.1 / NeoForge 26.1.2.122 / JDK 25**，UI 使用 ApricityUI 1.2.8。具体版本以目标构建配置为准。开发约束见 [AGENTS.md](AGENTS.md)。
+主开发目标为 **Minecraft 26.1 / NeoForge 26.1.2.122 / JDK 25**。26.1 模组包通过 NeoForge Jar-in-Jar 内置 [ApricityUI Lite 1.3.3-fix.1](https://maven.sighs.cc/repository/maven-public/com/sighs/ApricityUI-neoforge-26.1/1.3.3-fix.1/ApricityUI-neoforge-26.1-1.3.3-fix.1-sources.jar)（LGPL-2.1）。角色页和战术界面使用 Java 处理交互，玩家无需另装 UI 库或 Rhino。开发约束见 [AGENTS.md](AGENTS.md)。
 
 ## 当前支持范围
 
@@ -11,6 +11,8 @@ Minecraft 原版世界中的战术回合制战斗。玩家通过俯视镜头、�
 field 使用参战玩家锚点、默认半径 35，在移动结束及回合边界跟随。成员可在场外合法行动。主动 EXIT 限自己的空闲回合，要求距本场最近存活敌人的水平距离至少达到建场捕获阈值（默认 16 格）；未知位置拒绝重试，最后玩家退出后结束场次。
 
 角色创建使用服务端下发的选项。快捷栏选槽由服务端确认，能力和目标查询只读。近战、远程与怪物动作共享结算逻辑。主动作、附赠动作、反应和移动余额分别裁决。只有明确授予的附赠动作可以消耗每回合一次的附赠资格。
+
+战斗界面左上显示当前回合和自身状态，顶部按先攻排序。底部可切换物品与行动，移动环围绕结束回合按钮。右侧战斗日志按最新在前排列，可收起、翻页或筛选攻防及与自己有关的记录。点击记录查看服务端提供的掷骰、护甲、豁免、伤害类型、吸收与实际生命损失，按 Esc 关闭明细。客户端最多保留当前场次的 120 条记录，重新连接时从最近 128 条原始结算记录中恢复可见部分。
 
 `targets/neoforge-26.1/src/main/resources/dndturn-content/default-mobs.json` 定义 44 种生物。动作的 `activation` 区分主动作、附赠动作、独立跳跃和后续效果。连击子攻击及爆炸随主动作或碰撞结算，不单独选取。缺少独立攻击的坐骑不获得通用徒手攻击。监守者依靠声源及嗅探感知敌人。普通视野丢失后，生物最多追踪两个自身回合前的已知位置。
 
@@ -55,6 +57,6 @@ python -B scripts/autojs/runner/launch.py --suite multiplayer
 python -B scripts/autojs/runner/launch.py --suite recovery
 ```
 
-AutoJS 仅作为本地运行依赖。场景脚本会启动本机专服和真实客户端，结果写入 `build/autojs/`。联机场景通过客户端提交移动使两个独立场地重叠，并在合并后分批重连。续战场景使用原世界重启专服，检查活动场次、引信、引导、召唤归属、飞行中的凋灵头颅和实际推进。报告含未运行分支时启动器也会以非零状态退出，请分别查看 `FAIL`、`BLOCKED` 和 `NOT_RUN`。
+AutoJS 1.0.2 和它需要的 Rhino 仅在 `-Pautojs=true` 时作为本地运行依赖。场景脚本会启动本机专服和真实客户端，结果写入 `build/autojs/`。联机场景通过客户端提交移动使两个独立场地重叠，并在合并后分批重连。续战场景使用原世界重启专服，检查活动场次、引信、引导、召唤归属、飞行中的凋灵头颅和实际推进。报告含未运行分支时启动器也会以非零状态退出，请分别查看 `FAIL`、`BLOCKED` 和 `NOT_RUN`。
 
 各工程可能共用 `common/build`，本地构建串行执行。根工程默认只构建 common；`allTargets` 不代表包含 26.1 的全版本发布。每个 target 可单独用 IDEA 打开；共享资源在 common，加载器 metadata 留在各 target，`libs/*.jar` 为本地依赖。发布使用对应 target 的 `publishMods`，项目 ID 从配置提供、令牌只来自环境变量；不自动发布，每包对应一个 loader 和 Minecraft 版本。

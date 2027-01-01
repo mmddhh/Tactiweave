@@ -5,50 +5,72 @@
   <meta name="aui-viewport" content="mode=gui,zoom=0.65,user-scalable=false">
   <meta name="aui-mouse-events" content="intercept">
   <link rel="stylesheet" href="tactical.css">
+  <link rel="stylesheet" href="initiative.css">
 </head>
 <body>
+  <aside id="turn-banner" aria-label="当前回合">
+    <div id="round"></div><div id="turn-owner"></div><div id="environment"></div>
+    <div id="vitals"><div id="life"></div><div id="life-track"><div id="life-fill"></div></div><div id="defence"></div></div>
+  </aside>
   <section id="initiative" aria-label="先攻与队伍"></section>
-  <aside id="journal" class="combat-panel journal">
-    <h2>战斗日志</h2><div id="log"></div>
-    <div id="hit" class="evidence"></div>
+  <aside id="journal" class="combat-panel">
+    <div class="journal-heading">
+      <h2>战斗日志</h2><span id="log-count"></span>
+      <button id="log-toggle" aria-label="展开或收起日志">收起</button>
+    </div>
+    <div id="journal-body">
+      <nav id="log-tabs"><button id="log-all">全部</button><button id="log-combat">攻防</button><button id="log-mine">与我有关</button></nav>
+      <div id="log"><div id="log-empty"></div></div>
+      <div id="log-pages"><button id="log-newer">‹ 新</button><button id="log-latest">最新</button><button id="log-older">旧 ›</button></div>
+    </div>
+  </aside>
+  <aside id="log-detail" class="combat-panel" style="display: none">
+    <div class="journal-heading"><h2>结算明细</h2><button id="log-close">关闭</button></div>
+    <div id="hit"></div>
   </aside>
   <section id="inventory-panel" class="combat-panel inventory-panel" style="display: none">
-    <h2>随身物品</h2><div id="inventory"></div>
-    <p class="muted">点击热栏准备能力，左键确认目标；右键对象打开菜单。按 I 打开个人背包整理。</p>
+    <div class="journal-heading"><h2>随身物品</h2><button id="inventory-close">关闭</button></div>
+    <div id="inventory"></div>
+    <p class="muted">第一行选择热栏物品，其他格子打开背包整理。</p>
   </section>
   <section id="self-effects" class="combat-panel" aria-label="自身效果"></section>
   <aside id="effect-tooltip" class="combat-panel" style="display: none"></aside>
   <footer id="actions" class="combat-panel actions">
-    <div id="resources" class="resource-row"><span id="environment" class="muted"></span><span id="target"></span></div>
-    <div id="dock-tabs" role="tablist"><button id="items-tab" role="tab" aria-controls="items-page">物品</button><button id="abilities-tab" role="tab" aria-controls="abilities-page">能力</button></div>
-    <button id="investigate" aria-label="调查"></button>
+    <div id="resources">
+      <span id="action-pip"></span><span id="bonus-pip"></span><span id="reaction-pip"></span><span id="movement"></span>
+    </div>
+    <div id="dock-tabs" role="tablist">
+      <button id="items-tab" role="tab" aria-controls="items-page">物品</button><button id="abilities-tab" role="tab" aria-controls="abilities-page">行动</button>
+    </div>
+    <div id="target"></div><button id="investigate" aria-label="调查"></button>
     <section id="items-page" role="tabpanel">
       <div id="hotbar"></div>
       <div id="behavior-options" aria-label="当前物品行为"><span id="behavior-empty">选择物品查看行为</span></div>
     </section>
     <section id="abilities-page" role="tabpanel" style="display: none">
       <div id="action-grid">
-      <button class="action-slot" id="move" aria-label="移动"></button>
-      <button class="action-slot" id="attack" aria-label="攻击"></button>
-      <button class="action-slot" id="dash" aria-label="疾走"></button>
-      <button class="action-slot" id="dodge" aria-label="回避"></button>
-      <button class="action-slot" id="disengage" aria-label="撤离"></button>
-      <button class="action-slot" id="use-block" aria-label="使用方块"></button>
-      <button class="action-slot" id="break-block" aria-label="破坏"></button>
+        <button class="action-slot" id="move" aria-label="移动"></button>
+        <button class="action-slot" id="attack" aria-label="攻击"></button>
+        <button class="action-slot" id="dash" aria-label="疾走"></button>
+        <button class="action-slot" id="dodge" aria-label="回避"></button>
+        <button class="action-slot" id="disengage" aria-label="撤离"></button>
+        <button class="action-slot" id="use-block" aria-label="交互"></button>
+        <button class="action-slot" id="break-block" aria-label="破坏"></button>
       </div>
-      <div id="spell-slots" aria-label="预留法术位"></div>
     </section>
     <button id="end" aria-label="结束回合"></button>
-    <div id="utilities"><button id="behavior-hand" aria-label="切换主副手"></button><button id="cancel-plan" aria-label="取消"></button><button id="inventory-toggle" aria-label="背包"></button><button id="exit" aria-label="退出回合制"></button></div>
-    <div id="description" class="muted">悬停动作查看规则说明。</div>
-    <div id="status" class="muted"></div>
+    <div id="end-label">结束回合</div>
+    <div id="utilities"><button id="behavior-hand" aria-label="切换主副手"></button><button id="cancel-plan" aria-label="取消"></button><button id="inventory-toggle" aria-label="背包"></button><button id="exit" aria-label="逃跑"></button></div>
+    <div id="description">悬停查看行动说明</div>
+    <div id="status"></div>
   </footer>
   <section id="inspection-panel" class="combat-panel" style="display: none">
-    <h2 id="inspection-title"></h2>
-    <div><button id="inspection-section"></button><button id="inspection-prev">‹</button><span id="inspection-page"></span><button id="inspection-next">›</button></div>
+    <div class="journal-heading"><h2 id="inspection-title"></h2><button id="inspection-refresh"></button><button id="inspection-close"></button></div>
+    <div id="inspection-nav"><button id="inspection-section"></button><button id="inspection-prev">‹</button><span id="inspection-page"></span><button id="inspection-next">›</button></div>
     <div id="inspection-content"></div>
-    <button id="inspection-refresh"></button><button id="inspection-close"></button>
   </section>
-  <section id="context-menu" class="combat-panel" style="display: none"><div id="context-options"><span id="context-status"></span></div></section>
+  <section id="context-menu" class="combat-panel" style="display: none">
+    <h2>可选行动</h2><div id="context-options"><span id="context-status"></span></div>
+  </section>
 </body>
 </html>

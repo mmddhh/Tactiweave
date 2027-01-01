@@ -20,6 +20,7 @@ public final class PayloadRegistration {
         registrar.playToClient(EntitySimulation.TYPE, EntitySimulation.STREAM_CODEC);
         registrar.playToClient(TacticalSwing.TYPE, TacticalSwing.STREAM_CODEC);
         registrar.playToClient(EncounterState.TYPE, EncounterState.STREAM_CODEC);
+        registrar.playToClient(JournalProtocol.Batch.TYPE, JournalProtocol.Batch.CODEC);
         registrar.playToClient(IntentStatus.TYPE, IntentStatus.STREAM_CODEC);
         registrar.playToClient(ConsentState.TYPE, ConsentState.STREAM_CODEC);
     }

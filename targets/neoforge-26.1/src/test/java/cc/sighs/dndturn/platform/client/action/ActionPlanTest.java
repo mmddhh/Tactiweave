@@ -3,7 +3,19 @@ package cc.sighs.dndturn.platform.client.action;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import cc.sighs.dndturn.domain.action.ActionIntent;
+import cc.sighs.dndturn.domain.encounter.operation.ActionFailure;
+import cc.sighs.dndturn.domain.encounter.operation.DamageTrace;
+import cc.sighs.dndturn.domain.encounter.operation.OperationRecord;
+import cc.sighs.dndturn.domain.mob.DamagePacket;
+import cc.sighs.dndturn.domain.mob.DamageType;
+import cc.sighs.dndturn.domain.resolution.CombatRules;
+import cc.sighs.dndturn.platform.client.state.ClientCombatState;
+import cc.sighs.dndturn.platform.client.state.ClientJournal;
 import cc.sighs.dndturn.platform.network.ActionProtocol;
+import cc.sighs.dndturn.platform.network.EncounterProtocol;
+import cc.sighs.dndturn.platform.network.JournalProtocol;
+import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -11,6 +23,46 @@ final class ActionPlanTest {
     @AfterEach
     void reset() {
         ClientTacticalPlan.reset();
+        ClientCombatState.reset();
+    }
+
+    @Test
+    void journalRetainsObservedLossAndRejectsDuplicateOrStaleReceipts() {
+        var generation = UUID.randomUUID();
+        var encounter = UUID.randomUUID();
+        var actor = UUID.randomUUID();
+        var viewer = UUID.randomUUID();
+        var hit = new JournalProtocol.Hit(CombatRules.RollMode.ADVANTAGE, 3, 16, 16, 19, 12, true, false,
+            5, 2, DamageTrace.Stage.VANILLA_ACCEPTED, new DamagePacket.Save(13, 2, 12, true),
+            List.of(new JournalProtocol.Segment(DamageType.COLD, 10, 5, false, true, false)), 0, 0);
+        var entry = new JournalProtocol.Entry(UUID.randomUUID(), actor, viewer, OperationRecord.Kind.DAMAGE,
+            "dndturn:content_action", OperationRecord.Outcome.COMPLETED, "", ActionFailure.Code.NONE,
+            ActionFailure.Retry.NONE, 0, 3, hit, "bite");
+        var batch = new JournalProtocol.Batch(generation, encounter, 2, 7, List.of(entry));
+        var buffer = io.netty.buffer.Unpooled.buffer();
+        try {
+            JournalProtocol.Batch.CODEC.encode(buffer, batch);
+            org.junit.jupiter.api.Assertions.assertEquals(batch, JournalProtocol.Batch.CODEC.decode(buffer));
+        } finally {
+            buffer.release();
+        }
+        var roster = List.of(new EncounterProtocol.MemberNotice(actor, "Wolf", 10, 0, false, false, 20, true, true, true));
+        ClientCombatState.applyEncounterState(new EncounterProtocol.EncounterState(generation, encounter, 2,
+            true, 5, 1, 1, actor, 0, 20, true, true, true, 0, false, null, roster, 9, true));
+        ClientJournal.accept(new JournalProtocol.Batch(generation, encounter, 1, 7, List.of(entry)), viewer);
+        ClientJournal.accept(new JournalProtocol.Batch(generation, encounter, 2, 10, List.of(entry)), viewer);
+        assertTrue(ClientJournal.lines().isEmpty(), "accepted a prior session or unpublished history");
+        ClientJournal.accept(batch, viewer);
+        ClientJournal.accept(batch, viewer);
+        ClientJournal.accept(new JournalProtocol.Batch(generation, encounter, 2, 9, List.of(entry)), viewer);
+        assertTrue(ClientJournal.lines().size() == 1, "duplicate page or operation produced a second hit");
+        var line = ClientJournal.lines().getFirst();
+        assertTrue(line.summary().contains("Wolf") && line.summary().contains("−3")
+            && line.detail().contains("吸收损失 2"), "tactical damage replaced the observed losses");
+        ClientCombatState.applyEncounterState(new EncounterProtocol.EncounterState(generation, encounter, 2,
+            false, 6, 3, 0, null, 0, 0, false, false, false, 0, false, null));
+        ClientJournal.accept(batch, viewer);
+        assertTrue(ClientJournal.lines().isEmpty(), "late receipt revived a closed journal");
     }
 
     @Test

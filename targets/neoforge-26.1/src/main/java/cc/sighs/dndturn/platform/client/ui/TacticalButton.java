@@ -34,7 +34,10 @@ final class TacticalButton {
             + "px; height: " + content + "px");
         // The first visual child is the canvas/item; optional slot labels keep their own size.
         style(visual.getFirstElementChild(), "width: " + content + "px; height: " + content + "px");
-        if (visual.getChildElementCount() > 1)
+        if (visual.getChildElementCount() > 1 && "action-label".equals(visual.getLastElementChild().getAttribute("class"))) {
+            style(visual.getLastElementChild(), "left: " + -inset + "px; top: " + (size - inset + scale)
+                + "px; width: " + size + "px; height: " + 8 * scale + "px; font-size: " + 5.5 * scale + "px; line-height: " + 8 * scale + "px");
+        } else if (visual.getChildElementCount() > 1)
             style(visual.getLastElementChild(), "left: " + scale + "px; top: 0; font-size: "
                 + 4.5 * scale + "px; line-height: " + 7 * scale + "px");
     }

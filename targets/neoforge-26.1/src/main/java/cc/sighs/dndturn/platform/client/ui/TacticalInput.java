@@ -27,6 +27,8 @@ final class TacticalInput {
 
     static void bind() {
         TacticalOverlay.refreshGeneration = TacticalOverlay.document.getRefreshGeneration();
+        TacticalOverlay.journal = new TacticalJournal(TacticalOverlay.document);
+        TacticalIcons.dock(TacticalOverlay.document);
         TacticalOverlay.document.getElementById("investigate").addEventListener("click", event -> {
             if ("true".equals(TacticalBindings.values.get("investigate:enabled"))) ClientInspection.request(TacticalOverlay.selectedTarget(), ClientControl.modal());
         });
@@ -53,11 +55,9 @@ final class TacticalInput {
         TacticalAbilities.ability("break-block", ActionIntent.Capability.BREAK, "选择要破坏的方块。");
         TacticalOverlay.document.getElementById("items-tab").addEventListener("click", event -> { TacticalOverlay.abilitiesTab = false; TacticalLayout.updateLayout(); });
         TacticalOverlay.document.getElementById("abilities-tab").addEventListener("click", event -> { TacticalOverlay.abilitiesTab = true; TacticalLayout.updateLayout(); });
-        Element spells = TacticalOverlay.document.getElementById("spell-slots");
-        for (int i = 0; i < 9; i++) {
-            Element slot = spells.appendChild(TacticalOverlay.document.createElement("div"));
-            slot.setAttribute("class", "empty-slot");
-        }
+        TacticalOverlay.document.getElementById("inventory-close").addEventListener("click", event -> {
+            if (TacticalInventory.inventoryOpen) TacticalInventory.toggleInventory();
+        });
         TacticalOverlay.document.getElementById("behavior-hand").addEventListener("click", event -> { ClientTacticalPlan.toggleHand(); });
         TacticalOverlay.document.getElementById("cancel-plan").addEventListener("click", event -> ClientTacticalPlan.cancel());
         TacticalOverlay.document.getElementById("inventory-toggle").addEventListener("click", event -> TacticalInventory.toggleInventory());
@@ -65,7 +65,7 @@ final class TacticalInput {
         Element slots = TacticalOverlay.document.getElementById("inventory");
         for (int i = 0; i < TacticalInventory.inventory.length; i++) {
             Element slot = TacticalOverlay.document.createElement("slot");
-            slot.setAttribute("class", "inventory-slot");
+            slot.setAttribute("class", i < 9 ? "inventory-slot hotkey" : "inventory-slot");
             final int selectedSlot = i;
             slot.addEventListener("click", event -> {
                 var player = Minecraft.getInstance().player;
@@ -78,7 +78,13 @@ final class TacticalInput {
             slot.appendChild(item);
             slots.appendChild(slot);
         }
-        for (String id : TacticalOverlay.ACTION_SLOTS) TacticalIcons.append(TacticalOverlay.document, TacticalOverlay.document.getElementById(id), id);
+        for (String id : TacticalOverlay.ACTION_SLOTS) {
+            var button = TacticalOverlay.document.getElementById(id);
+            TacticalIcons.append(TacticalOverlay.document, button, id);
+            var label = TacticalButton.host(button).getLastElementChild().appendChild(TacticalOverlay.document.createElement("span"));
+            label.setAttribute("class", "action-label");
+            OverlayUi.text(label, button.getAttribute("aria-label"));
+        }
         for (String id : List.of("end", "exit", "inventory-toggle", "behavior-hand", "cancel-plan")) {
             Element button = TacticalOverlay.document.getElementById(id);
             TacticalIcons.append(TacticalOverlay.document, button, id);

@@ -32,7 +32,14 @@ final class MovementRing {
         if (this.remaining == remaining && this.capacity == capacity) return;
         this.remaining = remaining;
         this.capacity = capacity;
-        canvas.renderOperation(g -> paint(g, remaining, capacity));
+        paint(canvas, remaining, capacity);
+    }
+
+    static void paint(Canvas canvas, int remaining, int capacity) {
+        canvas.renderOperation(g -> {
+            TacticalIcons.scaleCanvas(canvas, g, 128, 128);
+            paint(g, remaining, capacity);
+        });
     }
 
     static void paint(Graphics2D g, int remaining, int capacity) {

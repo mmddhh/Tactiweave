@@ -6,8 +6,10 @@ import com.sighs.apricityui.init.Element;
 import com.sighs.apricityui.layout.Position;
 import java.awt.BasicStroke;
 import java.awt.Color;
+import java.awt.RadialGradientPaint;
 import java.awt.RenderingHints;
 import java.awt.geom.Ellipse2D;
+import java.awt.geom.Path2D;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -32,25 +34,40 @@ public final class ParticipantPortraits {
         }
         Element portrait = row.appendChild(node);
         if (portrait instanceof Canvas canvas) canvas.renderOperation(g -> {
+            TacticalIcons.scaleCanvas(canvas, g, 96, 96);
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g.setColor(new Color(0x183b48));
-            g.fill(new Ellipse2D.Double(6, 6, 84, 84));
-            g.setStroke(new BasicStroke(2.5f));
-            g.setColor(new Color(0x9dd9ef));
-            g.draw(new Ellipse2D.Double(6, 6, 84, 84));
-            g.draw(new Ellipse2D.Double(25, 6, 46, 84));
-            g.drawLine(48, 6, 48, 90);
-            g.drawLine(6, 48, 90, 48);
-            g.draw(new Ellipse2D.Double(12, 23, 72, 18));
-            g.draw(new Ellipse2D.Double(12, 55, 72, 18));
+            // An astrolabe marks the environment's place in the order. Draw once per retained card.
+            g.setPaint(new RadialGradientPaint(42, 38, 50, new float[] {0, 1},
+                new Color[] {new Color(0x28605d), new Color(0x101a23)}));
+            var dial = new Ellipse2D.Double(10, 10, 76, 76);
+            g.fill(dial);
+            g.setStroke(new BasicStroke(2.7f));
+            g.setColor(new Color(0xcaa66a));
+            g.draw(dial);
+            g.setColor(new Color(0x78d7be));
+            g.draw(new Ellipse2D.Double(20, 20, 56, 56));
+            g.draw(new Ellipse2D.Double(32, 20, 32, 56));
+            g.draw(new Ellipse2D.Double(20, 35, 56, 26));
+            g.setColor(new Color(0xf2d599));
+            var point = new Path2D.Double();
+            point.moveTo(48, 0); point.lineTo(55, 16); point.lineTo(41, 16); point.closePath();
+            var transform = g.getTransform();
+            for (int i = 0; i < 4; i++) {
+                g.fill(point);
+                g.rotate(Math.PI / 2, 48, 48);
+            }
+            g.setTransform(transform);
+            g.fill(new Ellipse2D.Double(43, 43, 10, 10));
         });
         return portrait;
     }
 
     static void layout(Element portrait, double scale) {
-        boolean globe = portrait instanceof Canvas;
-        TacticalButton.style(portrait, "left: " + 2 * scale + "px; top: " + (globe ? 6.5 : 2) * scale
-            + "px; width: " + 25 * scale + "px; height: " + (globe ? 25 : 34) * scale + "px");
+        Element rank = ((Element) portrait.getParentNode()).getFirstElementChild();
+        String inset = "left: " + 2 * scale + "px; width: " + 25 * scale + "px; ";
+        TacticalButton.style(rank, inset + "top: " + 1.5 * scale + "px; height: " + 8 * scale
+            + "px; line-height: " + 8 * scale + "px; font-size: " + 5 * scale + "px");
+        TacticalButton.style(portrait, inset + "top: " + 10.5 * scale + "px; height: " + 25 * scale + "px");
     }
 
     /** Called after AUI's full-screen PIP submission and before its cursor submission. */
@@ -60,8 +77,10 @@ public final class ParticipantPortraits {
         if (document == null || game.screen != null || ConsentOverlay.isOpen()
             || !TacticalOverlay.hudVisible() || !OverlayUi.prepareForDraw(document)) return;
         try (var ignored = Document.withContext(document)) {
-            ScreenRectangle clip = bounds(document, document.getElementById("initiative"));
+            Element initiative = document.getElementById("initiative");
+            ScreenRectangle clip = bounds(document, initiative);
             if (clip.width() <= 0 || clip.height() <= 0) return;
+            TacticalMembers.revealCurrent(initiative);
             Map<UUID, ScreenRectangle> visible = new LinkedHashMap<>();
             TacticalOverlay.portraits().forEach((id, element) -> {
                 if (element instanceof Canvas) return;
@@ -94,7 +113,7 @@ public final class ParticipantPortraits {
                 }
                 for (ScreenRectangle box : visible.values())
                     graphics.text(game.font, "?", (box.left() + box.right() - game.font.width("?")) / 2,
-                        (box.top() + box.bottom() - game.font.lineHeight) / 2, 0xffa49682, false);
+                        (box.top() + box.bottom() - game.font.lineHeight) / 2, 0xffcaa66a, false);
             } finally {
                 graphics.disableScissor();
             }

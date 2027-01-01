@@ -1,0 +1,523 @@
+{
+  "barbarian": {
+    "levels": {
+      "1": ["rage", "unarmored_defense"],
+      "2": ["reckless_attack", "danger_sense"],
+      "3": ["primal_path"],
+      "4": ["ability_score_improvement"],
+      "5": ["extra_attack", "fast_movement"],
+      "6": ["primal_path_feature"],
+      "7": ["feral_instinct"],
+      "8": ["ability_score_improvement"],
+      "9": ["brutal_critical_1_die"],
+      "10": ["primal_path_feature"],
+      "11": ["relentless_rage"],
+      "12": ["ability_score_improvement"],
+      "13": ["brutal_critical_2_dice"],
+      "14": ["primal_path_feature"],
+      "15": ["persistent_rage"],
+      "16": ["ability_score_improvement"],
+      "17": ["brutal_critical_3_dice"],
+      "18": ["indomitable_might"],
+      "19": ["ability_score_improvement"],
+      "20": ["primal_champion"]
+    },
+    "subclasses": {
+      "berserker": {
+        "3": ["frenzy"],
+        "6": ["mindless_rage"],
+        "10": ["intimidating_presence"],
+        "14": ["retaliation"]
+      },
+      "totem_warrior": {
+        "3": ["spirit_seeker", "totem_spirit"],
+        "6": ["aspect_of_the_beast"],
+        "14": ["totemic_attunement"]
+      }
+    }
+  },
+  "bard": {
+    "levels": {
+      "1": ["spellcasting", "bardic_inspiration_d6"],
+      "2": ["jack_of_all_trades", "song_of_rest_d6"],
+      "3": ["bard_college", "expertise"],
+      "4": ["ability_score_improvement"],
+      "5": ["bardic_inspiration_d8", "font_of_inspiration"],
+      "6": ["countercharm", "bard_college_feature"],
+      "8": ["ability_score_improvement"],
+      "9": ["song_of_rest_d8"],
+      "10": ["bardic_inspiration_d10", "expertise"],
+      "12": ["ability_score_improvement"],
+      "13": ["song_of_rest_d10"],
+      "14": ["magical_secrets", "bard_college_feature"],
+      "15": ["bardic_inspiration_d12"],
+      "16": ["ability_score_improvement"],
+      "17": ["song_of_rest_d12"],
+      "18": ["magical_secrets"],
+      "19": ["ability_score_improvement"],
+      "20": ["superior_inspiration"]
+    },
+    "subclasses": {
+      "lore": {
+        "3": ["bonus_proficiencies", "cutting_words"],
+        "6": ["additional_magical_secrets"],
+        "14": ["peerless_skill"]
+      },
+      "valor": {
+        "3": ["bonus_proficiencies", "combat_inspiration"],
+        "6": ["extra_attack"],
+        "14": ["battle_magic"]
+      }
+    }
+  },
+  "cleric": {
+    "levels": {
+      "1": ["spellcasting", "divine_domain"],
+      "2": ["channel_divinity_turn_undead", "divine_domain_feature"],
+      "4": ["ability_score_improvement"],
+      "5": ["destroy_undead_cr_1_2"],
+      "6": ["channel_divinity_2_rest", "divine_domain_feature"],
+      "8": ["ability_score_improvement", "destroy_undead_cr_1", "divine_domain_feature"],
+      "10": ["divine_intervention"],
+      "11": ["destroy_undead_cr_2"],
+      "12": ["ability_score_improvement"],
+      "14": ["destroy_undead_cr_3"],
+      "16": ["ability_score_improvement"],
+      "17": ["destroy_undead_cr_4", "divine_domain_feature"],
+      "18": ["channel_divinity_3_rest"],
+      "19": ["ability_score_improvement"],
+      "20": ["divine_intervention_improvement"]
+    },
+    "subclasses": {
+      "knowledge": {
+        "1": ["blessings_of_knowledge"],
+        "2": ["knowledge_of_the_ages"],
+        "6": ["read_thoughts"],
+        "8": ["potent_spellcasting"],
+        "17": ["visions_of_the_past"]
+      },
+      "life": {
+        "1": ["bonus_proficiency", "disciple_of_life"],
+        "2": ["preserve_life"],
+        "6": ["blessed_healer"],
+        "8": ["divine_strike"],
+        "17": ["supreme_healing"]
+      },
+      "light": {
+        "1": ["bonus_cantrip", "warding_flare"],
+        "2": ["radiance_of_the_dawn"],
+        "6": ["improved_flare"],
+        "8": ["potent_spellcasting"],
+        "17": ["corona_of_light"]
+      },
+      "nature": {
+        "1": ["acolyte_of_nature", "bonus_proficiency"],
+        "2": ["charm_animals_and_plants"],
+        "6": ["dampen_elements"],
+        "8": ["divine_strike"],
+        "17": ["master_of_nature"]
+      },
+      "tempest": {
+        "1": ["bonus_proficiencies", "wrath_of_the_storm"],
+        "2": ["destructive_wrath"],
+        "6": ["thunderbolt_strike"],
+        "8": ["divine_strike"],
+        "17": ["stormborn"]
+      },
+      "trickery": {
+        "1": ["blessing_of_the_trickster"],
+        "2": ["invoke_duplicity"],
+        "6": ["cloak_of_shadows"],
+        "8": ["divine_strike"],
+        "17": ["improved_duplicity"]
+      },
+      "war": {
+        "1": ["bonus_proficiencies", "war_priest"],
+        "2": ["guided_strike"],
+        "6": ["war_gods_blessing"],
+        "8": ["divine_strike"],
+        "17": ["avatar_of_battle"]
+      }
+    }
+  },
+  "druid": {
+    "levels": {
+      "1": ["druidic", "spellcasting"],
+      "2": ["wild_shape", "druid_circle"],
+      "4": ["wild_shape_improvement_cr_1_2", "ability_score_improvement"],
+      "6": ["druid_circle_feature"],
+      "8": ["wild_shape_improvement_cr_1", "ability_score_improvement"],
+      "10": ["druid_circle_feature"],
+      "12": ["ability_score_improvement"],
+      "14": ["druid_circle_feature"],
+      "16": ["ability_score_improvement"],
+      "18": ["timeless_body", "beast_spells"],
+      "19": ["ability_score_improvement"],
+      "20": ["archdruid"]
+    },
+    "subclasses": {
+      "land": {
+        "2": ["bonus_cantrip", "natural_recovery"],
+        "3": ["circle_spells"],
+        "6": ["lands_stride"],
+        "10": ["natures_ward"],
+        "14": ["natures_sanctuary"]
+      },
+      "moon": {
+        "2": ["combat_wild_shape", "circle_forms"],
+        "6": ["primal_strike"],
+        "10": ["elemental_wild_shape"],
+        "14": ["thousand_forms"]
+      }
+    }
+  },
+  "fighter": {
+    "levels": {
+      "1": ["fighting_style", "second_wind"],
+      "2": ["action_surge"],
+      "3": ["martial_archetype"],
+      "4": ["ability_score_improvement"],
+      "5": ["extra_attack"],
+      "6": ["ability_score_improvement"],
+      "7": ["martial_archetype_feature"],
+      "8": ["ability_score_improvement"],
+      "9": ["indomitable"],
+      "10": ["martial_archetype_feature"],
+      "11": ["extra_attack_2"],
+      "12": ["ability_score_improvement"],
+      "13": ["indomitable_2"],
+      "14": ["ability_score_improvement"],
+      "15": ["martial_archetype_feature"],
+      "16": ["ability_score_improvement"],
+      "17": ["action_surge_2", "indomitable_3"],
+      "18": ["martial_archetype_feature"],
+      "19": ["ability_score_improvement"],
+      "20": ["extra_attack_3"]
+    },
+    "subclasses": {
+      "champion": {
+        "3": ["improved_critical"],
+        "7": ["remarkable_athlete"],
+        "10": ["additional_fighting_style"],
+        "15": ["superior_critical"],
+        "18": ["survivor"]
+      },
+      "battle_master": {
+        "3": ["combat_superiority", "student_of_war"],
+        "7": ["know_your_enemy"],
+        "10": ["improved_combat_superiority_d10"],
+        "15": ["relentless"],
+        "18": ["improved_combat_superiority_d12"]
+      },
+      "eldritch_knight": {
+        "3": ["spellcasting", "weapon_bond"],
+        "7": ["war_magic"],
+        "10": ["eldritch_strike"],
+        "15": ["arcane_charge"],
+        "18": ["improved_war_magic"]
+      }
+    }
+  },
+  "monk": {
+    "levels": {
+      "1": ["unarmored_defense", "martial_arts"],
+      "2": ["ki", "unarmored_movement"],
+      "3": ["monastic_tradition", "deflect_missiles"],
+      "4": ["ability_score_improvement", "slow_fall"],
+      "5": ["extra_attack", "stunning_strike"],
+      "6": ["ki_empowered_strikes", "monastic_tradition_feature"],
+      "7": ["evasion", "stillness_of_mind"],
+      "8": ["ability_score_improvement"],
+      "9": ["unarmored_movement_improvement"],
+      "10": ["purity_of_body"],
+      "11": ["monastic_tradition_feature"],
+      "12": ["ability_score_improvement"],
+      "13": ["tongue_of_the_sun_and_moon"],
+      "14": ["diamond_soul"],
+      "15": ["timeless_body"],
+      "16": ["ability_score_improvement"],
+      "17": ["monastic_tradition_feature"],
+      "18": ["empty_body"],
+      "19": ["ability_score_improvement"],
+      "20": ["perfect_self"]
+    },
+    "subclasses": {
+      "open_hand": {
+        "3": ["open_hand_technique"],
+        "6": ["wholeness_of_body"],
+        "11": ["tranquility"],
+        "17": ["quivering_palm"]
+      },
+      "shadow": {
+        "3": ["shadow_arts"],
+        "6": ["shadow_step"],
+        "11": ["cloak_of_shadows"],
+        "17": ["opportunist"]
+      },
+      "four_elements": {
+        "3": ["disciple_of_the_elements", "elemental_disciplines"],
+        "6": ["elemental_disciplines_more"],
+        "11": ["elemental_disciplines_more"],
+        "17": ["elemental_disciplines_more"]
+      }
+    }
+  },
+  "paladin": {
+    "levels": {
+      "1": ["divine_sense", "lay_on_hands"],
+      "2": ["fighting_style", "spellcasting", "divine_smite"],
+      "3": ["divine_health", "sacred_oath"],
+      "4": ["ability_score_improvement"],
+      "5": ["extra_attack"],
+      "6": ["aura_of_protection"],
+      "7": ["sacred_oath_feature"],
+      "8": ["ability_score_improvement"],
+      "10": ["aura_of_courage"],
+      "11": ["improved_divine_smite"],
+      "12": ["ability_score_improvement"],
+      "14": ["cleansing_touch"],
+      "15": ["sacred_oath_feature"],
+      "16": ["ability_score_improvement"],
+      "18": ["aura_improvements"],
+      "19": ["ability_score_improvement"],
+      "20": ["sacred_oath_feature"]
+    },
+    "subclasses": {
+      "devotion": {
+        "3": ["sacred_weapon", "turn_the_unholy"],
+        "7": ["aura_of_devotion"],
+        "15": ["purity_of_spirit"],
+        "20": ["holy_nimbus"]
+      },
+      "ancients": {
+        "3": ["natures_wrath", "turn_the_faithless"],
+        "7": ["aura_of_warding"],
+        "15": ["undying_sentinel"],
+        "20": ["elder_champion"]
+      },
+      "vengeance": {
+        "3": ["abjure_enemy", "vow_of_enmity"],
+        "7": ["relentless_avenger"],
+        "15": ["soul_of_vengeance"],
+        "20": ["avenging_angel"]
+      }
+    }
+  },
+  "ranger": {
+    "levels": {
+      "1": ["favored_enemy", "natural_explorer"],
+      "2": ["fighting_style", "spellcasting"],
+      "3": ["primeval_awareness", "ranger_archetype"],
+      "4": ["ability_score_improvement"],
+      "5": ["extra_attack"],
+      "6": ["favored_enemy_and_natural_explorer_improvements"],
+      "7": ["ranger_archetype_feature"],
+      "8": ["ability_score_improvement", "lands_stride"],
+      "10": ["natural_explorer_improvement", "hide_in_plain_sight"],
+      "11": ["ranger_archetype_feature"],
+      "12": ["ability_score_improvement"],
+      "14": ["favored_enemy_improvement", "vanish"],
+      "15": ["ranger_archetype_feature"],
+      "16": ["ability_score_improvement"],
+      "18": ["feral_senses"],
+      "19": ["ability_score_improvement"],
+      "20": ["foe_slayer"]
+    },
+    "subclasses": {
+      "hunter": {
+        "3": ["hunters_prey"],
+        "7": ["defensive_tactics"],
+        "11": ["multiattack"],
+        "15": ["superior_hunters_defense"]
+      },
+      "beast_master": {
+        "3": ["rangers_companion"],
+        "7": ["exceptional_training"],
+        "11": ["bestial_fury"],
+        "15": ["share_spells"]
+      }
+    }
+  },
+  "rogue": {
+    "levels": {
+      "1": ["expertise", "sneak_attack", "thieves_cant"],
+      "2": ["cunning_action"],
+      "3": ["roguish_archetype"],
+      "4": ["ability_score_improvement"],
+      "5": ["uncanny_dodge"],
+      "6": ["expertise"],
+      "7": ["evasion"],
+      "8": ["ability_score_improvement"],
+      "9": ["roguish_archetype_feature"],
+      "10": ["ability_score_improvement"],
+      "11": ["reliable_talent"],
+      "12": ["ability_score_improvement"],
+      "13": ["roguish_archetype_feature"],
+      "14": ["blindsense"],
+      "15": ["slippery_mind"],
+      "16": ["ability_score_improvement"],
+      "17": ["roguish_archetype_feature"],
+      "18": ["elusive"],
+      "19": ["ability_score_improvement"],
+      "20": ["stroke_of_luck"]
+    },
+    "subclasses": {
+      "thief": {
+        "3": ["fast_hands", "second_story_work"],
+        "9": ["supreme_sneak"],
+        "13": ["use_magic_device"],
+        "17": ["thiefs_reflexes"]
+      },
+      "assassin": {
+        "3": ["bonus_proficiencies", "assassinate"],
+        "9": ["infiltration_expertise"],
+        "13": ["impostor"],
+        "17": ["death_strike"]
+      },
+      "arcane_trickster": {
+        "3": ["spellcasting", "mage_hand_legerdemain"],
+        "9": ["magical_ambush"],
+        "13": ["versatile_trickster"],
+        "17": ["spell_thief"]
+      }
+    }
+  },
+  "sorcerer": {
+    "levels": {
+      "1": ["spellcasting", "sorcerous_origin"],
+      "2": ["font_of_magic"],
+      "3": ["metamagic"],
+      "4": ["ability_score_improvement"],
+      "6": ["sorcerous_origin_feature"],
+      "8": ["ability_score_improvement"],
+      "10": ["metamagic"],
+      "12": ["ability_score_improvement"],
+      "14": ["sorcerous_origin_feature"],
+      "16": ["ability_score_improvement"],
+      "17": ["metamagic"],
+      "18": ["sorcerous_origin_feature"],
+      "19": ["ability_score_improvement"],
+      "20": ["sorcerous_restoration"]
+    },
+    "subclasses": {
+      "draconic_bloodline": {
+        "1": ["dragon_ancestor", "draconic_resilience"],
+        "6": ["elemental_affinity"],
+        "14": ["dragon_wings"],
+        "18": ["draconic_presence"]
+      },
+      "wild_magic": {
+        "1": ["wild_magic_surge", "tides_of_chaos"],
+        "6": ["bend_luck"],
+        "14": ["controlled_chaos"],
+        "18": ["spell_bombardment"]
+      }
+    }
+  },
+  "warlock": {
+    "levels": {
+      "1": ["otherworldly_patron", "pact_magic"],
+      "2": ["eldritch_invocations"],
+      "3": ["pact_boon"],
+      "4": ["ability_score_improvement"],
+      "6": ["otherworldly_patron_feature"],
+      "8": ["ability_score_improvement"],
+      "10": ["otherworldly_patron_feature"],
+      "11": ["mystic_arcanum_6th_level"],
+      "12": ["ability_score_improvement"],
+      "13": ["mystic_arcanum_7th_level"],
+      "14": ["otherworldly_patron_feature"],
+      "15": ["mystic_arcanum_8th_level"],
+      "16": ["ability_score_improvement"],
+      "17": ["mystic_arcanum_9th_level"],
+      "19": ["ability_score_improvement"],
+      "20": ["eldritch_master"]
+    },
+    "subclasses": {
+      "archfey": {
+        "1": ["fey_presence"],
+        "6": ["misty_escape"],
+        "10": ["beguiling_defenses"],
+        "14": ["dark_delirium"]
+      },
+      "fiend": {
+        "1": ["dark_ones_blessing"],
+        "6": ["dark_ones_own_luck"],
+        "10": ["fiendish_resilience"],
+        "14": ["hurl_through_hell"]
+      },
+      "great_old_one": {
+        "1": ["awakened_mind"],
+        "6": ["entropic_ward"],
+        "10": ["thought_shield"],
+        "14": ["create_thrall"]
+      }
+    }
+  },
+  "wizard": {
+    "levels": {
+      "1": ["spellcasting", "arcane_recovery"],
+      "2": ["arcane_tradition"],
+      "4": ["ability_score_improvement"],
+      "6": ["arcane_tradition_feature"],
+      "8": ["ability_score_improvement"],
+      "10": ["arcane_tradition_feature"],
+      "12": ["ability_score_improvement"],
+      "14": ["arcane_tradition_feature"],
+      "16": ["ability_score_improvement"],
+      "18": ["spell_mastery"],
+      "19": ["ability_score_improvement"],
+      "20": ["signature_spells"]
+    },
+    "subclasses": {
+      "abjuration": {
+        "2": ["abjuration_savant", "arcane_ward"],
+        "6": ["projected_ward"],
+        "10": ["improved_abjuration"],
+        "14": ["spell_resistance"]
+      },
+      "conjuration": {
+        "2": ["conjuration_savant", "minor_conjuration"],
+        "6": ["benign_transposition"],
+        "10": ["focused_conjuration"],
+        "14": ["durable_summons"]
+      },
+      "divination": {
+        "2": ["divination_savant", "portent"],
+        "6": ["expert_divination"],
+        "10": ["the_third_eye"],
+        "14": ["greater_portent"]
+      },
+      "enchantment": {
+        "2": ["enchantment_savant", "hypnotic_gaze"],
+        "6": ["instinctive_charm"],
+        "10": ["split_enchantment"],
+        "14": ["alter_memories"]
+      },
+      "evocation": {
+        "2": ["evocation_savant", "sculpt_spells"],
+        "6": ["potent_cantrip"],
+        "10": ["empowered_evocation"],
+        "14": ["overchannel"]
+      },
+      "illusion": {
+        "2": ["illusion_savant", "improved_minor_illusion"],
+        "6": ["malleable_illusions"],
+        "10": ["illusory_self"],
+        "14": ["illusory_reality"]
+      },
+      "necromancy": {
+        "2": ["necromancy_savant", "grim_harvest"],
+        "6": ["undead_thralls"],
+        "10": ["inured_to_undeath"],
+        "14": ["command_undead"]
+      },
+      "transmutation": {
+        "2": ["transmutation_savant", "minor_alchemy"],
+        "6": ["transmuters_stone"],
+        "10": ["shapechanger"],
+        "14": ["master_transmuter"]
+      }
+    }
+  }
+}

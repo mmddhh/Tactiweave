@@ -17,6 +17,7 @@ import net.minecraft.client.Minecraft;
 public final class TacticalOverlay {
     static Document document;
     static MovementRing movementRing;
+    static TacticalJournal journal;
     static PlayerEffects playerEffects;
     static long refreshGeneration = -1;
     private static UUID encounterId;
@@ -55,7 +56,7 @@ public final class TacticalOverlay {
         document.applyViewport(false);
         var size = document.getViewportSize();
         int height = Math.max(1, (int) size.height());
-        double top = TacticalLayout.dockTop(height);
+        double top = TacticalLayout.dockTop((int) size.width(), height);
         double guiTop = document.documentToGuiPosition(new com.sighs.apricityui.layout.Position(0, top)).y;
         int guiHeight = Minecraft.getInstance().getWindow().getGuiScaledHeight();
         return Math.clamp((int) Math.ceil(guiHeight - guiTop + 4), 0, Math.max(0, guiHeight - 60));
@@ -63,6 +64,11 @@ public final class TacticalOverlay {
 
     public static void hideVanillaHotbar(net.neoforged.neoforge.client.event.RenderGuiLayerEvent.Pre event) {
         if (!hudVisible()) return;
+        if (event.getName().equals(net.neoforged.neoforge.client.gui.VanillaGuiLayers.OVERLAY_MESSAGE)) {
+            // NeoForge positions action-bar notices above the taller HUD stack each frame.
+            var gui = Minecraft.getInstance().gui;
+            gui.leftHeight = Math.max(gui.leftHeight, chatBottomInset());
+        }
         if (event.getName().equals(net.neoforged.neoforge.client.gui.VanillaGuiLayers.HOTBAR)
             || event.getName().equals(net.neoforged.neoforge.client.gui.VanillaGuiLayers.SELECTED_ITEM_NAME)
             || event.getName().equals(net.neoforged.neoforge.client.gui.VanillaGuiLayers.EFFECTS))
@@ -96,6 +102,7 @@ public final class TacticalOverlay {
 
     public static boolean closePanel() {
         if (ClientInspection.close()) return true;
+        if (!TacticalInventory.inventoryOpen && journal != null && journal.closeDetail()) return true;
         if (!TacticalInventory.inventoryOpen) return false;
         TacticalInventory.inventoryOpen = false; TacticalBindings.attribute("inventory-panel", "style", "display: none"); return true;
     }
@@ -110,13 +117,14 @@ public final class TacticalOverlay {
         TacticalInput.cancelGesture(); ClientControl.documentClosed(document);
         encounterId = null;
         if (playerEffects != null) playerEffects.clear();
+        if (journal != null) journal.clear();
         TacticalMembers.clearMembers();
         TacticalAbilities.clearBehaviors();
         if (document != null && document.isActive()) {
             for (int i = 0; i < TacticalInventory.inventory.length; i++) {
-                if (document.getElementById("inventory-" + i) instanceof com.sighs.apricityui.element.Item item)
+                if (document.getElementById("inventory-" + i) instanceof com.sighs.apricityui.element.AUIItem item)
                     item.setIngredientStack(net.minecraft.world.item.ItemStack.EMPTY);
-                if (i < 9 && document.getElementById("hotbar-item-" + i) instanceof com.sighs.apricityui.element.Item item)
+                if (i < 9 && document.getElementById("hotbar-item-" + i) instanceof com.sighs.apricityui.element.AUIItem item)
                     item.setIngredientStack(net.minecraft.world.item.ItemStack.EMPTY);
             }
             for (String id : List.of("description", "status", "target", "inspection-content")) TacticalBindings.text(id, "");

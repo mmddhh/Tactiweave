@@ -1,0 +1,15 @@
+<!doctype html>
+<!-- ApricityUI Lite's ToastManager still needs a host during client initialization. -->
+<html>
+<head>
+  <meta name="aui-viewport" content="mode=gui,zoom=0.58,user-scalable=false">
+  <style>
+    html, body { margin: 0; background: transparent; pointer-events: none; }
+    #aui-toast-list { position: fixed; top: 12px; right: 12px; width: 290px; display: flex; flex-direction: column; gap: 6px; }
+    .aui-toast { opacity: 0; transition: opacity 180ms; }
+    .aui-toast-visible { opacity: 1; }
+    .aui-toast-leaving { opacity: 0; }
+  </style>
+</head>
+<body><div id="aui-toast-list"></div></body>
+</html>

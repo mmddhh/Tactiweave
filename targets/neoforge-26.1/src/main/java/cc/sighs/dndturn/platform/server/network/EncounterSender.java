@@ -1,5 +1,6 @@
 package cc.sighs.dndturn.platform.server.network;
 import cc.sighs.dndturn.platform.diagnostics.DebugDiagnostics;
+import cc.sighs.dndturn.platform.network.JournalProtocol;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.registration.NetworkRegistry;
@@ -24,6 +25,11 @@ public final class EncounterSender {
     public static boolean sendEntitySimulation(ServerPlayer player, EntitySimulation state) {
         if (!NetworkRegistry.hasChannel(player.connection, EntitySimulation.TYPE.id())) return false;
         PacketDistributor.sendToPlayer(player, state);
+        return true;
+    }
+    public static boolean sendJournal(ServerPlayer player, JournalProtocol.Batch batch) {
+        if (!NetworkRegistry.hasChannel(player.connection, JournalProtocol.Batch.TYPE.id())) return false;
+        PacketDistributor.sendToPlayer(player, batch);
         return true;
     }
     public static void sendConsentState(ServerPlayer player, ConsentState state) {

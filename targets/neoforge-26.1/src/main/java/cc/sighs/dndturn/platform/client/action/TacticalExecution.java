@@ -4,6 +4,8 @@ import cc.sighs.dndturn.domain.encounter.operation.ActionFailure;
 import cc.sighs.dndturn.domain.encounter.operation.ExecutionConclusion;
 import cc.sighs.dndturn.platform.client.input.CombatControls;
 import cc.sighs.dndturn.platform.client.state.ClientCombatState;
+import cc.sighs.dndturn.platform.client.state.ClientJournal;
+import cc.sighs.dndturn.domain.encounter.operation.OperationRecord;
 import cc.sighs.dndturn.platform.diagnostics.DebugDiagnostics;
 import cc.sighs.dndturn.platform.network.ActionProtocol;
 import cc.sighs.dndturn.platform.network.EncounterProtocol;
@@ -47,6 +49,9 @@ final class TacticalExecution {
                 ClientTacticalPlan.reason += "；控制释放失败，服务端正在核对";
             requested = state.running() ? state.operation() : null;
             if (!state.running()) {
+                if (state.outcome() == OperationRecord.Outcome.REJECTED)
+                    ClientJournal.rejected(state.operation(), player.getUUID(), "行动", state.failure().code(),
+                        state.failure().retry(), state.reason());
                 if (state.failure().code() != ActionFailure.Code.NONE) terminalFailure = ClientTacticalPlan.reason;
                 ClientTacticalPlan.suspendSelection(); projection = null;
                 if (!endAfterCancel) TacticalSelection.refreshSelection();

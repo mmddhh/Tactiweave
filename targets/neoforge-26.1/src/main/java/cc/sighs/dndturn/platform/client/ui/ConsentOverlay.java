@@ -49,6 +49,8 @@ public final class ConsentOverlay {
     private static Element row(int index) {
         while (rowPool.size() <= index) {
             Element row = document.getElementById("consent-roster").appendChild(document.createElement("div"));
+            row.appendChild(document.createElement("span")).setAttribute("class", "consent-name");
+            row.appendChild(document.createElement("span")).setAttribute("class", "consent-vote");
             TacticalButton.style(row, "display: none"); rowPool.add(row);
         }
         return rowPool.get(index);
@@ -62,10 +64,16 @@ public final class ConsentOverlay {
         var viewport = document.getViewportSize();
         if (layoutWidth == viewport.width() && layoutHeight == viewport.height()) return;
         layoutWidth = viewport.width(); layoutHeight = viewport.height();
-        double width = Math.min(480, Math.max(1, viewport.width() - 16));
-        double height = Math.min(390, Math.max(1, viewport.height() - 16));
-        TacticalButton.style(document.getElementById("consent-dialog"), "left: " + (viewport.width() - width) / 2
+        double width = Math.min(464, Math.max(1, viewport.width() - 16));
+        double height = Math.min(348, Math.max(1, viewport.height() - 16));
+        Element dialog = document.getElementById("consent-dialog");
+        boolean compact = height < 280 || width < 360;
+        dialog.setAttribute("class", compact ? "compact" : "");
+        TacticalButton.style(dialog, "left: " + (viewport.width() - width) / 2
             + "px; top: " + (viewport.height() - height) / 2 + "px; width: " + width + "px; height: " + height + "px");
+        // Keep the decisions in the same place when the roster changes, with a separate list scrollbar.
+        double rosterHeight = Math.max(34, height - (compact ? 158 : 218));
+        TacticalButton.style(document.getElementById("consent-roster"), "height: " + rosterHeight + "px");
     }
     public static void cancelGesture() {
         if (document == null) return;
@@ -80,9 +88,12 @@ public final class ConsentOverlay {
             if (state == null || state.requestId().equals(next.requestId())) close();
             return;
         }
-        if (state == null || !state.requestId().equals(next.requestId()) || state.revision() != next.revision()) {
+        if (state == null || !state.requestId().equals(next.requestId())) {
             pendingReply = null;
             OverlayUi.resetSession(document);
+        } else if (state.revision() != next.revision()) {
+            pendingReply = null;
+            OverlayUi.resetInteraction(document);
         }
         ClientControl.consent(next);
         tick();
@@ -98,23 +109,32 @@ public final class ConsentOverlay {
         if (document == null || !document.isActive()) return;
         if (renderedState == state && java.util.Objects.equals(renderedPending, pendingReply)) return;
         renderedState = state; renderedPending = pendingReply;
-        text("reason", state.reason());
-        text("deadline", "服务端剩余 " + Math.max(0, (state.deadline() - state.serverTick() + 19) / 20) + " 秒");
-        int index = 0;
-        boolean agreed = false;
+        text("reason", pendingReply == null ? state.reason() : "答复已发送，等待服务器确认…");
+        long seconds = Math.max(0, Math.ceilDiv(state.deadline() - state.serverTick(), 20));
+        text("deadline", seconds == 0 ? "已超时" : "剩余 " + seconds + " 秒");
+        String urgency = seconds <= 5 ? "urgent" : "";
+        if (!urgency.equals(values.put("deadline:class", urgency)))
+            document.getElementById("deadline").setAttribute("class", urgency);
+        int index = 0, approvals = 0;
+        boolean agreed = false, listed = false;
         for (var member : state.members()) {
             Element row = row(index++);
-            TacticalButton.style(row, "display: block");
-            String label = (member.agreed() ? "已同意  " : "待确认  ") + member.name();
-            OverlayUi.text(row, label);
-            if (member.id().equals(game.player.getUUID())) agreed = member.agreed();
+            boolean self = member.id().equals(game.player.getUUID());
+            if (self) { listed = true; agreed = member.agreed(); }
+            if (member.agreed()) approvals++;
+            String style = "consent-row" + (self ? " self" : "") + (member.agreed() ? " ready" : "");
+            if (!style.equals(row.getAttribute("class"))) row.setAttribute("class", style);
+            TacticalButton.style(row, "display: flex");
+            OverlayUi.text(row.getFirstElementChild(), (self ? "你 · " : "") + member.name());
+            OverlayUi.text(row.getLastElementChild(), member.agreed() ? "已同意" : "待确认");
         }
-        for (int i = index; i < rowPool.size(); i++) {
-            TacticalButton.style(rowPool.get(i), "display: none"); OverlayUi.text(rowPool.get(i), "");
-        }
-        boolean expired = state.serverTick() >= state.deadline();
-        enabled("agree", !agreed && !expired && pendingReply == null);
-        enabled("decline", !expired && pendingReply == null);
+        for (int i = index; i < rowPool.size(); i++) hideRow(rowPool.get(i));
+        text("consent-total", "同意 " + approvals + " / " + index);
+        text("agree", agreed ? "已同意" : "同意加入");
+        text("decline", agreed ? "撤回并取消" : "拒绝邀请");
+        boolean available = listed && seconds > 0 && pendingReply == null;
+        enabled("agree", available && !agreed);
+        enabled("decline", available);
         updateLayout();
     }
 
@@ -122,7 +142,8 @@ public final class ConsentOverlay {
         var state = ClientControl.consent();
         if (!visible() || !ClientControl.allowDocument(document) || state == null || pendingReply != null || state.serverTick() >= state.deadline()) return;
         var player = Minecraft.getInstance().player;
-        if (player == null) return;
+        if (player == null || state.members().stream().noneMatch(member ->
+            member.id().equals(player.getUUID()) && (!agree || !member.agreed()))) return;
         pendingReply = UUID.randomUUID();
         ClientPacketDistributor.sendToServer(new EncounterProtocol.ConsentReply(state.generation(), state.requestId(),
             pendingReply, player.getUUID(), state.revision(), agree));
@@ -134,11 +155,18 @@ public final class ConsentOverlay {
         cancelGesture(); ClientControl.documentClosed(document);
         pendingReply = null; renderedState = null; renderedPending = null;
         ClientControl.consent(null);
-        for (var row : rowPool) { TacticalButton.style(row, "display: none"); OverlayUi.text(row, ""); }
+        for (var row : rowPool) hideRow(row);
         if (document != null && document.isActive()) {
-            text("reason", ""); text("deadline", ""); enabled("agree", false); enabled("decline", false);
+            text("reason", ""); text("deadline", ""); text("consent-total", "");
+            enabled("agree", false); enabled("decline", false);
         }
         OverlayUi.resetSession(document);
+    }
+
+    private static void hideRow(Element row) {
+        TacticalButton.style(row, "display: none");
+        OverlayUi.text(row.getFirstElementChild(), "");
+        OverlayUi.text(row.getLastElementChild(), "");
     }
 
     private static void text(String id, String value) {

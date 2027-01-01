@@ -3,7 +3,7 @@ package cc.sighs.dndturn.platform.client.ui;
 import com.sighs.apricityui.dom.TextNode;
 import com.sighs.apricityui.init.Document;
 import com.sighs.apricityui.init.Element;
-import com.sighs.apricityui.render.LayoutCommit;
+import com.sighs.apricityui.layout.LayoutCommit;
 
 /** Client-thread projection boundary for our two AUI documents. Does not advance gameplay or AUI ticks. */
 public final class OverlayUi {
@@ -30,6 +30,7 @@ public final class OverlayUi {
         if (net.minecraft.client.Minecraft.getInstance().getOverlay() != null) return;
         if (reloadPending) {
             reloadPending = false;
+            CharacterFeatures.invalidate();
             refresh(TacticalOverlay.document());
             refresh(ConsentOverlay.document());
         }
@@ -90,7 +91,8 @@ public final class OverlayUi {
         if (document == null || document != TacticalOverlay.document() && document != ConsentOverlay.document()) return true;
         // Both templates load tactical.css asynchronously. This rule is in that stylesheet,
         // not the global defaults or consent's inline styles; no elapsed-frame heuristic.
-        return document.CSSCache.containsKey("#end-control");
+        return document.CSSCache.containsKey("#end-control")
+            && (document != TacticalOverlay.document() || document.CSSCache.containsKey("#initiative"));
     }
 
     public static boolean prepareForDraw(Document document) {

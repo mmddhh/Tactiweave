@@ -2,31 +2,76 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="aui-viewport" content="mode=browser,user-scalable=false">
+  <meta name="aui-viewport" content="mode=gui,zoom=0.55,user-scalable=false">
   <meta name="aui-mouse-events" content="intercept">
   <link rel="stylesheet" href="tactical.css">
   <style>
-    body.ore-theme { margin: 0; width: 100%; height: 100%; background: rgba(0,0,0,.6); font-family: sans-serif; color: #eee9dd; }
-    #consent-dialog { position: fixed; width: 480px; padding: 24px; overflow-y: auto; background: #1a120d; border: 1px solid #c6ad75; }
-    #consent-backdrop { position: fixed; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,.6); pointer-events: auto; }
-    #consent-dialog { z-index: 1; pointer-events: auto; }
-    #consent-dialog h2 { font-family: sans-serif; font-size: 22px; color: #e4c47c; margin: 0 0 16px; }
-    #reason, #deadline { margin-bottom: 12px; font-size: 15px; }
-    #consent-roster { height: 120px; overflow-y: auto; margin-bottom: 16px; }
-    #consent-roster div { height: 26px; line-height: 26px; font-size: 15px; }
-    .notice { font-size: 12px; color: #b6a68d; margin-bottom: 16px; }
-    .choices { display: flex; gap: 16px; }
-    .choices .button { flex: 1; min-width: 0; }
+    #consent-backdrop {
+      position: fixed; left: 0; top: 0; width: 100%; height: 100%;
+      background: rgba(5,10,15,.68); pointer-events: auto;
+    }
+    #consent-dialog {
+      position: fixed; z-index: 1; padding: 16px; overflow-y: auto; pointer-events: auto;
+      background: linear-gradient(#192935, #101a23); color: #f3ead6;
+      border: 1px solid #caa66a; border-radius: 5px;
+    }
+    .invite-heading, .invite-summary, .choices { display: flex; align-items: center; gap: 8px; }
+    .invite-heading { height: 34px; }
+    #consent-title {
+      margin: 0; font-size: 21px; line-height: 28px; color: #f2d599;
+      font-weight: normal; white-space: nowrap;
+    }
+    #deadline {
+      margin-left: auto; padding: 3px 9px; background: #101a23; border: 1px solid #846e49;
+      border-radius: 3px; font-size: 14px; line-height: 20px; color: #f2d599; white-space: nowrap;
+    }
+    #deadline.urgent { color: #ffc1a9; border-color: #ed887a; background: #472327; }
+    .invite-rule { height: 1px; margin: 8px 0; background: linear-gradient(90deg, #caa66a, #65563e, transparent); }
+    .invite-summary { min-height: 24px; margin-bottom: 6px; font-size: 13px; line-height: 18px; }
+    #reason { min-width: 0; color: #c6d4da; }
+    #consent-total { margin-left: auto; white-space: nowrap; color: #78d7be; }
+    #consent-roster { overflow-y: auto; background: #0d171f; border: 1px solid #38505d; }
+    #consent-roster, #consent-dialog { scrollbar-width: thin; scrollbar-color: #ad925f #172530; }
+    .consent-row {
+      height: 32px; padding: 0 10px; font-size: 14px; line-height: 31px;
+      border-bottom: 1px solid #283945; white-space: nowrap;
+    }
+    .consent-row.self { background: #203d44; }
+    .consent-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .consent-vote { margin-left: auto; padding-left: 8px; color: #f2d599; font-size: 13px; }
+    .consent-row.ready .consent-vote { color: #78d7be; }
+    .notice { color: #bbc8cc; margin: 12px 0; font-size: 13px; line-height: 19px; }
+    .choices button {
+      flex: 1; min-width: 0; margin: 0; padding: 0; height: 36px;
+      font-size: 15px; line-height: 32px; border-radius: 3px;
+    }
+    #agree { background: #29564f; border: 1px solid #78d7be; color: #effff7; }
+    #agree:hover { background: #377866; }
+    #decline { background: #221f24; border: 1px solid #966b5f; color: #ffc5aa; }
+    #decline:hover { background: #603637; }
+    .choices button:disabled { opacity: .55; }
+    #consent-dialog.compact { padding: 8px; }
+    .compact .invite-heading { height: 26px; }
+    .compact #consent-title { font-size: 17px; line-height: 24px; }
+    .compact #deadline { padding: 2px 6px; font-size: 13px; line-height: 18px; }
+    .compact .invite-rule { margin: 4px 0; }
+    .compact .invite-summary { min-height: 18px; margin-bottom: 4px; font-size: 12px; }
+    .compact .notice { margin: 6px 0; font-size: 12px; line-height: 16px; }
+    .compact .choices button { height: 32px; font-size: 14px; line-height: 28px; }
   </style>
 </head>
-<body class="ore-theme">
+<body>
   <div id="consent-backdrop"></div>
-  <main id="consent-dialog" role="dialog" aria-modal="true">
-    <h2>加入回合制战斗？</h2>
-    <div id="reason"></div><div id="deadline"></div>
-    <div id="consent-roster"></div>
-    <div class="notice">等待期间世界继续运行。离开后再进入需要重新同意；有人掉线或拒绝将取消请求。</div>
-    <div class="choices"><button id="agree" class="button button-primary">同意</button><button id="decline" class="button">拒绝</button></div>
+  <main id="consent-dialog" role="dialog" aria-modal="true" aria-labelledby="consent-title">
+    <div class="invite-heading">
+      <h2 id="consent-title">回合制战斗邀请</h2>
+      <span id="deadline"></span>
+    </div>
+    <div class="invite-rule"></div>
+    <div class="invite-summary"><span id="reason"></span><span id="consent-total"></span></div>
+    <div id="consent-roster" aria-label="玩家确认情况"></div>
+    <div class="notice">等待时世界照常运行。离开后再进入需重新同意。拒绝、掉线或超时都会取消邀请。</div>
+    <div class="choices"><button id="agree">同意加入</button><button id="decline">拒绝邀请</button></div>
   </main>
 </body>
 </html>

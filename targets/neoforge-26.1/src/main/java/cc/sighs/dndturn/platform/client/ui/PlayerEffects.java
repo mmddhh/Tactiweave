@@ -80,7 +80,7 @@ final class PlayerEffects {
             long remaining = value.instant() || value.rounds() == -1 ? capacity : value.rounds();
             if (entry.remaining != remaining || entry.capacity != capacity) {
                 entry.remaining = remaining; entry.capacity = capacity;
-                entry.ring.renderOperation(g -> MovementRing.paint(g, (int) Math.min(Integer.MAX_VALUE, remaining), (int) Math.min(Integer.MAX_VALUE, capacity)));
+                MovementRing.paint(entry.ring, (int) Math.min(Integer.MAX_VALUE, remaining), (int) Math.min(Integer.MAX_VALUE, capacity));
             }
         }
         capacities.keySet().retainAll(active);

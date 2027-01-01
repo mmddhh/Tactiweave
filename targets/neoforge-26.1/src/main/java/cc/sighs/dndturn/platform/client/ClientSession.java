@@ -7,6 +7,8 @@ import cc.sighs.dndturn.platform.client.simulation.ClientEntitySimulation;
 import cc.sighs.dndturn.platform.client.ui.ConsentOverlay;
 import cc.sighs.dndturn.platform.client.ui.TacticalOverlay;
 import cc.sighs.dndturn.platform.network.EncounterProtocol;
+import cc.sighs.dndturn.platform.network.JournalProtocol;
+import cc.sighs.dndturn.platform.client.state.ClientJournal;
 import java.util.Objects;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
@@ -98,8 +100,22 @@ public final class ClientSession {
             CombatControls.onEncounterState(state);
         });
     }
+    public static void receiveJournal(JournalProtocol.Batch batch, IPayloadContext context) {
+        enqueue(context, () -> ClientJournal.accept(batch, playerId));
+    }
+
     public static void receiveIntentStatus(EncounterProtocol.IntentStatus status, IPayloadContext context) {
-        enqueue(context, () -> { if (ClientCombatState.applyIntentStatus(status)) CombatControls.onIntentStatus(status); });
+        enqueue(context, () -> {
+            if (!ClientCombatState.applyIntentStatus(status)) return;
+            CombatControls.onIntentStatus(status);
+            var state = ClientCombatState.encounter();
+            if (status.accepted() || status.replay() || state == null || !state.encounterId().equals(status.encounterId())) return;
+            String action = switch (status.kind()) {
+                case DASH -> "疾走"; case DODGE -> "回避"; case DISENGAGE -> "撤离";
+                case END_TURN -> "结束回合"; case EXIT -> "逃跑"; case START -> "发起战斗";
+            };
+            ClientJournal.rejected(status.operationId(), playerId, action, status.code(), status.retry(), status.reason());
+        });
     }
 
 }

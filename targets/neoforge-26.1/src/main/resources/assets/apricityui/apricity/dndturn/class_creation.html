@@ -3,104 +3,86 @@
 <head>
   <meta charset="UTF-8">
   <meta name="aui-font-mode" content="web">
-  <meta name="aui-viewport" content="mode=browser">
+  <meta name="aui-viewport" content="mode=gui,zoom=0.42,min-zoom=0.32">
   <meta name="aui-mouse-events" content="intercept">
   <title>Adventurer's Tome</title>
-  <link rel="stylesheet" href="/apricityui/theme/ore/ore.css">
   <link rel="stylesheet" href="choice.css">
   <link rel="stylesheet" href="class_creation.css">
 </head>
-<body class="ore-theme grimoire">
+<body class="grimoire">
   <div class="grimoire-shell">
-
     <header class="grimoire-header">
-      <div class="emblem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5,4 12,6 19,4 19,19 12,21 5,19"/><line x1="12" y1="6" x2="12" y2="21"/></svg></div>
-      <div class="grimoire-headings">
-        <h1 class="grimoire-title"><translation>screen.dndclasses.creation.title</translation></h1>
-        <p class="grimoire-sub">THE ADVENTURER'S TOME | <translation>screen.dndclasses.creation.subtitle</translation></p>
+      <div class="emblem"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.4">
+        <circle cx="24" cy="24" r="18"/>
+        <polygon points="24,2 29,19 46,24 29,29 24,46 19,29 2,24 19,19" fill="#101a23"/>
+        <polygon points="24,13 27,21 35,24 27,27 24,35 21,27 13,24 21,21" fill="currentColor"/>
+        <path d="M10 10 L15 15 M38 10 L33 15 M38 38 L33 33 M10 38 L15 33"/>
+      </svg></div>
+      <h1 id="tome-title"><translation>screen.dndclasses.creation.title</translation></h1>
+      <div class="filigree"></div>
+      <div id="step-tabs" class="step-tabs hidden">
+        <button id="step-race" class="step-tab active" type="button">I　<translation>screen.dndclasses.race.tab</translation></button>
+        <button id="step-class" class="step-tab" type="button">II　<translation>screen.dndclasses.creation.tab_class</translation></button>
       </div>
-      <div class="grimoire-badge"><translation>screen.dndclasses.creation.badge</translation></div>
     </header>
 
     <main class="grimoire-main">
-
-      <section id="col-left" class="card tome tome-left">
-        <div class="step-tabs">
-          <button id="step-race" class="step-tab active" type="button"><translation>screen.dndclasses.race.tab</translation></button>
-          <button id="step-class" class="step-tab" type="button"><translation>screen.dndclasses.creation.tab_class</translation></button>
-        </div>
-        <div class="card-header"><translation>screen.dndclasses.creation.roster</translation></div>
-        <div class="card-body tome-body tome-body-fixed">
+      <section id="col-left" class="tome tome-left hidden">
+        <h2 id="roster-title" class="card-header"></h2>
+        <div class="tome-body roster">
           <div id="race-list" class="race-list"></div>
           <div id="class-list" class="class-list hidden"></div>
         </div>
       </section>
 
-      <section id="col-mid" class="card tome tome-mid">
-        <div class="card-header" id="detail-header"><translation>screen.dndclasses.creation.detail_title</translation></div>
-        <div class="card-body tome-body tome-body-scroll">
+      <section id="col-mid" class="tome tome-mid hidden">
+        <h2 class="card-header" id="detail-header"></h2>
+        <div class="tome-body" id="detail-scroll">
           <div id="race-detail" class="race-detail"></div>
           <div id="detail-body" class="hidden"></div>
         </div>
         <div id="race-footer" class="card-footer">
-          <button id="race-confirm" class="button confirm-button" type="button" disabled><translation>screen.dndclasses.race.confirm</translation></button>
-          <div id="race-msg" class="confirm-msg"></div>
+          <div id="race-msg" class="confirm-msg" role="status"></div>
+          <button id="race-confirm" class="confirm-btn" type="button" disabled><translation>screen.dndclasses.race.confirm</translation></button>
         </div>
       </section>
 
-      <section id="col-right" class="card tome tome-right">
-        <div class="card-header"><translation>screen.dndclasses.creation.ability_points</translation></div>
-        <div class="card-body tome-body tome-body-scroll" id="ability-body"></div>
-        <div class="card-footer">
-          <button id="btn-confirm" class="button confirm-button" type="button" disabled><translation>screen.dndclasses.creation.confirm</translation></button>
-          <div id="confirm-msg" class="confirm-msg"></div>
+      <section id="col-right" class="tome tome-right hidden">
+        <h2 class="card-header"><translation>screen.dndclasses.creation.ability_points</translation></h2>
+        <div class="tome-body" id="ability-body"></div>
+        <div id="creation-actions" class="card-footer creation-actions">
+          <div id="confirm-msg" class="confirm-msg" role="status"></div>
+          <button id="btn-confirm" class="confirm-btn" type="button" disabled><translation>screen.dndclasses.creation.confirm</translation></button>
         </div>
       </section>
 
-      <section id="sheet-view" class="card tome sheet-view hidden">
-        <div class="card-header" id="sheet-header"><translation>screen.dndclasses.sheet.character</translation></div>
-        <div class="card-body tome-body tome-body-scroll" id="character-sheet-body"></div>
+      <section id="sheet-view" class="tome sheet-view hidden">
+        <div class="tome-body" id="character-sheet-body"></div>
         <div id="sheet-actions" class="card-footer sheet-actions">
-          <button id="sheet-asi" class="button confirm-button" type="button"><translation>screen.dndclasses.asi.title</translation></button>
-          <button id="sheet-subclass" class="button confirm-button" type="button"><translation>screen.dndclasses.subclass.title</translation></button>
+          <button id="sheet-asi" class="confirm-btn" type="button"><translation>screen.dndclasses.asi.title</translation></button>
+          <button id="sheet-subclass" class="confirm-btn" type="button"><translation>screen.dndclasses.subclass.title</translation></button>
         </div>
       </section>
-
-      <div id="page-loading" class="page-loading hidden"><translation>screen.dndclasses.creation.loading</translation></div>
-
+      <div id="page-loading" class="page-loading"><translation>screen.dndclasses.creation.loading</translation></div>
     </main>
 
-    <footer id="grimoire-footer" class="grimoire-footer">
-      <div id="footer-summary" class="footer-summary"><translation>screen.dndclasses.creation.footer_no_class</translation></div>
-      <div class="rune-row">
-        <span class="rune">8 -> 0</span>
-        <span class="rune">12 -> 4</span>
-        <span class="rune">14 -> 7</span>
-        <span class="rune">15 -> 9</span>
-      </div>
+    <footer id="grimoire-footer" class="grimoire-footer hidden">
+      <div id="footer-summary"></div>
+      <div id="cost-table" class="rune-row"></div>
     </footer>
-
   </div>
 
-  <input id="class-payload" type="hidden" value="">
-  <input id="sheet-action" type="hidden" value="">
-  <input id="page-state" type="hidden" value="">
-  <input id="race-data" type="hidden" value="">
+  <div id="choice-result" class="choice-idle" role="status"></div>
 
   <div id="sheet-overlay" class="sheet-overlay">
-    <div class="sheet-modal">
-      <div class="sheet-modal-header"><translation>screen.dndclasses.creation.modal_title</translation></div>
-      <div class="sheet-modal-body" id="sheet-body"></div>
-      <div class="sheet-modal-footer">
-        <button id="sheet-cancel" class="button button-tertiary" type="button"><translation>screen.dndclasses.creation.back</translation></button>
-        <button id="sheet-commit" class="button" type="button"><translation>screen.dndclasses.creation.commit</translation></button>
+    <section class="tome sheet-modal" role="dialog" aria-modal="true">
+      <h2 class="card-header"><translation>screen.dndclasses.creation.modal_title</translation></h2>
+      <div class="tome-body" id="sheet-body"></div>
+      <div class="card-footer">
+        <button id="sheet-cancel" type="button"><translation>screen.dndclasses.creation.back</translation></button>
+        <button id="sheet-commit" class="confirm-btn" type="button"><translation>screen.dndclasses.creation.commit</translation></button>
       </div>
-    </div>
+    </section>
   </div>
-
-<script>var dndState = document.getElementById("page-state"); if (dndState) { dndState.value = '{"mode":"create"}'; }</script>
-<script src="class_creation.js"></script>
-<script>if (typeof boot === "function") { boot(); }</script>
 </body>
 </html>
-

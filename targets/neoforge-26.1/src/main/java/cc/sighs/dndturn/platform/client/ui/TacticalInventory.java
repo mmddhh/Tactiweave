@@ -14,7 +14,7 @@ final class TacticalInventory {
     static void toggleInventory() {
         if (!TacticalOverlay.isOpen()) return;
         inventoryOpen = !inventoryOpen;
-        TacticalBindings.attribute("inventory-panel", "style", inventoryOpen ? "display: block" : "display: none");
+        TacticalLayout.updateLayout();
     }
 
     static void updateInventory() {
@@ -29,8 +29,8 @@ final class TacticalInventory {
             if (inventory[i] != null && net.minecraft.world.item.ItemStack.matches(inventory[i], stack)) continue;
             inventory[i] = stack.copy();
             Element node = TacticalOverlay.document.getElementById("inventory-" + i);
-            if (node instanceof com.sighs.apricityui.element.Item item) item.setIngredientStack(stack);
-            if (i < 9 && TacticalOverlay.document.getElementById("hotbar-item-" + i) instanceof com.sighs.apricityui.element.Item item)
+            if (node instanceof com.sighs.apricityui.element.AUIItem item) item.setIngredientStack(stack);
+            if (i < 9 && TacticalOverlay.document.getElementById("hotbar-item-" + i) instanceof com.sighs.apricityui.element.AUIItem item)
                 item.setIngredientStack(stack);
         }
     }

@@ -113,7 +113,8 @@ class Game:
 
 
 def create(server, client):
-    wait_for(lambda: client.query("return String(mc.screen);"), 20, lambda x: "CharacterCreationScreen" in x)
+    wait_for(lambda: client.query('return String(mc.screen).includes("CharacterCreationScreen")'
+                                  ' && !!mc.screen.getLinkedDocument().getElementById("race-human");'), 20, bool)
     who = client.query(script("scenarios/character"))
     wait_for(lambda: client.query("return projection();"), 15, lambda x: x["screen"] == "null")
     state = server.query("player=server.getPlayerList().getPlayer(UUID.fromString(" + json.dumps(who)
